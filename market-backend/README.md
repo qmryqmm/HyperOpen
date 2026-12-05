@@ -45,6 +45,10 @@
    ```bash
    npx wrangler deploy
    ```
+5. 运行本地单元测试与内存 SQLite Worker 集成测试（无需线上凭据）：
+   ```bash
+   node --test test/validator.test.mjs test/worker.test.mjs
+   ```
 
 ---
 
@@ -151,4 +155,4 @@
 - **D1 Free**：每日读行 `5,000,000` 行、写行 `100,000` 行、总容量 `5 GB`。
   - 公开列表接口已接入 Cloudflare Edge Cache (`caches.default`) 并返回 `Cache-Control: public, max-age=30, stale-while-revalidate=60`（无搜索关键字时 `COUNT(*)` 跳过作者表 JOIN 直接命中状态覆盖索引），详情接口采用包含作者信息与关联快捷包状态的动态 `ETag` 支持 `304` 协商，后台审核改态或删除时主动失效详情缓存；
   - 过期 `rate_limits` 记录会在写操作后通过 `ctx.waitUntil` 异步清理，避免长期膨胀；
-  - 若后续分享规模快速增长，建议为列表查询接入 Cloudflare Cache API 或迁移自定义图片到 R2。
+  - 若后续分享规模快速增长，可进一步延长热门列表缓存 TTL 或将自定义图片迁移至 Cloudflare R2。
