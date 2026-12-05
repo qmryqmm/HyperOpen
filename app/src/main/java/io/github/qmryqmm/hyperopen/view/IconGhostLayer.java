@@ -30,6 +30,8 @@ public final class IconGhostLayer {
     private float effectRadiusPx = -1f;
     private RenderEffect blurEffect;
     private CircularBubbleView excludedSource;
+    private long tmpSig;
+    private int tmpOverlapCount;
 
     public IconGhostLayer(@NonNull List<CircularBubbleView> mainBubbles,
                           @NonNull List<CircularBubbleView> subBubbles,
@@ -120,7 +122,8 @@ public final class IconGhostLayer {
         float half = size / 2f;
         float centerX = target.getX() + width / 2f;
         float centerY = target.getY() + height / 2f;
-        if (!hasOverlappingNeighbor(target, centerX, centerY, half)) {
+        computeGhostState(target, size, centerX, centerY, half, blurRadiusPx);
+        if (tmpOverlapCount == 0) {
             discardTargetGhostDisplayList(target);
             return false;
         }
@@ -134,16 +137,22 @@ public final class IconGhostLayer {
             node.setPosition(0, 0, size, size);
             target.ghostNode = node;
             target.ghostSizePx = size;
+            target.ghostRecordValid = false;
         }
 
-        recordExcluding(node, size, target, centerX, centerY, half);
         float effectiveBlur = blurRadiusPx;
-        if (blurEffect == null || Math.abs(effectiveBlur - effectRadiusPx) > 0.5f) {
+        boolean effectChanged = (blurEffect == null || Math.abs(effectiveBlur - effectRadiusPx) > 0.5f);
+        if (effectChanged) {
             effectRadiusPx = effectiveBlur;
             blurEffect = RenderEffect.createBlurEffect(effectiveBlur, effectiveBlur, Shader.TileMode.CLAMP);
         }
-        node.setRenderEffect(blurEffect);
-        node.setAlpha(1f);
+        if (effectChanged || !target.ghostRecordValid || target.ghostRecordSignature != tmpSig || !node.hasDisplayList()) {
+            recordExcluding(node, size, target, centerX, centerY, half);
+            node.setRenderEffect(blurEffect);
+            node.setAlpha(1f);
+            target.ghostRecordSignature = tmpSig;
+            target.ghostRecordValid = true;
+        }
         canvas.save();
         canvas.translate(-half, -half);
         canvas.drawRenderNode(node);
@@ -152,6 +161,8 @@ public final class IconGhostLayer {
     }
 
     private static void discardTargetGhostDisplayList(@NonNull CircularBubbleView target) {
+        target.ghostRecordValid = false;
+        target.ghostRecordSignature = 0L;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 && target.ghostNode != null
                 && target.ghostNode.hasDisplayList()) {
@@ -159,21 +170,33 @@ public final class IconGhostLayer {
         }
     }
 
-    private boolean hasOverlappingNeighbor(@NonNull CircularBubbleView target,
-                                           float centerX,
-                                           float centerY,
-                                           float half) {
+    private void computeGhostState(@NonNull CircularBubbleView target,
+                                   int size,
+                                   float centerX,
+                                   float centerY,
+                                   float half,
+                                   float blurPx) {
+        tmpOverlapCount = 0;
+        long h = 17L;
+        h = 31L * h + size;
+        h = 31L * h + Math.round(centerX * 2f);
+        h = 31L * h + Math.round(centerY * 2f);
+        h = 31L * h + Math.round(blurPx * 2f);
+        h = 31L * h + System.identityHashCode(excludedSource);
+        tmpSig = h;
+
         float targetZ = target.getTranslationZ();
-        return hasOverlappingNeighborInList(mainBubbles, target, centerX, centerY, half, targetZ)
-                || hasOverlappingNeighborInList(subBubbles, target, centerX, centerY, half, targetZ);
+        scanListForGhostState(mainBubbles, target, centerX, centerY, half, targetZ);
+        scanListForGhostState(subBubbles, target, centerX, centerY, half, targetZ);
     }
 
-    private boolean hasOverlappingNeighborInList(@NonNull List<CircularBubbleView> list,
-                                                 @NonNull CircularBubbleView target,
-                                                 float centerX,
-                                                 float centerY,
-                                                 float half,
-                                                 float targetZ) {
+    private void scanListForGhostState(@NonNull List<CircularBubbleView> list,
+                                       @NonNull CircularBubbleView target,
+                                       float centerX,
+                                       float centerY,
+                                       float half,
+                                       float targetZ) {
+        long h = tmpSig;
         for (int index = 0, count = list.size(); index < count; index++) {
             CircularBubbleView neighbor = list.get(index);
             if (!shouldDrawNeighbor(neighbor, target, targetZ)) continue;
@@ -190,10 +213,19 @@ public final class IconGhostLayer {
             float footprintHeight = neighborHeight * scaleY / 2f + half;
             if (Math.abs(neighborX - centerX) <= footprintWidth
                     && Math.abs(neighborY - centerY) <= footprintHeight) {
-                return true;
+                tmpOverlapCount++;
+                h = 31L * h + System.identityHashCode(neighbor);
+                h = 31L * h + Math.round(neighborX * 2f);
+                h = 31L * h + Math.round(neighborY * 2f);
+                h = 31L * h + neighborWidth;
+                h = 31L * h + neighborHeight;
+                h = 31L * h + Math.round(scaleX * 1000f);
+                h = 31L * h + Math.round(scaleY * 1000f);
+                h = 31L * h + Math.round(neighbor.getAlpha() * 255f);
+                h = 31L * h + neighbor.ghostVisualContentSignature();
             }
         }
-        return false;
+        tmpSig = h;
     }
 
     private int footprintSizePx(@NonNull CircularBubbleView target) {

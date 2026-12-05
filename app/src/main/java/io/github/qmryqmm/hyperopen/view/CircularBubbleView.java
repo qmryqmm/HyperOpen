@@ -75,6 +75,9 @@ public class CircularBubbleView extends FrameLayout {
     IconGhostLayer ghostLayer;
     RenderNode ghostNode;
     float ghostSizePx;
+    long ghostRecordSignature;
+    boolean ghostRecordValid;
+    private int iconLoadGeneration = 0;
     private final Path ghostClipPath = new Path();
     private final Rect ghostDrawableBounds = new Rect();
     /** 是否为文件夹展开后的二级子气泡（子气泡基准 Z 轴高于一级文件夹，避免被父级遮挡） */
@@ -598,6 +601,8 @@ public class CircularBubbleView extends FrameLayout {
     }
 
     private void releaseGhostNode() {
+        ghostRecordValid = false;
+        ghostRecordSignature = 0L;
         if (ghostNode != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ghostNode.discardDisplayList();
@@ -835,6 +840,8 @@ public class CircularBubbleView extends FrameLayout {
     }
 
     public void loadItemIcon() {
+        iconLoadGeneration++;
+        ghostRecordValid = false;
         // 统一由 IconGlyphFactory 解析，传入当前实时配置（裁切模式、Miuix 底垫及颜色等）
         Drawable d = IconGlyphFactory.resolve(getContext(), item, config);
         iconView.setImageDrawable(d);
@@ -927,6 +934,19 @@ public class CircularBubbleView extends FrameLayout {
         return isSubBubble;
     }
 
+    long ghostVisualContentSignature() {
+        long h = 17L;
+        h = 31L * h + (bubbleBgEnabled ? 1L : 0L);
+        h = 31L * h + (isSelected ? 1L : 0L);
+        h = 31L * h + lastConfigSignature;
+        h = 31L * h + lastIconConfigSignature;
+        h = 31L * h + iconLoadGeneration;
+        int iconAlphaInt = iconView != null && iconView.getVisibility() == VISIBLE
+                ? Math.round(iconView.getAlpha() * 255f) : -1;
+        h = 31L * h + iconAlphaInt;
+        return h;
+    }
+
     /**
      * 方案一：高斯模糊专用逆缩放 1.0 物理坐标系承载视图。
      * 通过在 onDraw 中绕中心逆缩放 1f/s，抵消父级 CircularBubbleView 的鱼眼缩放 s，
@@ -1010,6 +1030,8 @@ public class CircularBubbleView extends FrameLayout {
         }
 
         private void discardGhostNodeDisplayList() {
+            ghostRecordValid = false;
+            ghostRecordSignature = 0L;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                     && ghostNode != null
                     && ghostNode.hasDisplayList()) {

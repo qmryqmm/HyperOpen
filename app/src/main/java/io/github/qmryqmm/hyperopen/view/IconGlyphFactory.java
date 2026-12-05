@@ -17,6 +17,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.Base64;
 import android.util.Log;
+import android.util.LruCache;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -24,8 +25,8 @@ import androidx.annotation.Nullable;
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
 import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
  * 统一图标解析工厂。
@@ -45,7 +46,7 @@ public final class IconGlyphFactory {
     private static final String TAG = "HyperOpen_IconGlyph";
     public static final String CUSTOM_IMAGE_PREFIX = "base64:";
 
-    private static final Map<String, Drawable.ConstantState> ICON_CACHE = new HashMap<>();
+    private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(64);
 
     /**
      * 已裁切成圆形的图标缓存（key = 包名/自定义标识 + 裁切模式）。
@@ -53,23 +54,17 @@ public final class IconGlyphFactory {
      * 会在 SystemUI 主线程上产生明显卡顿与 GC 压力。缓存的是 ConstantState，
      * 每次返回 newDrawable()：共享同一份像素，但 Drawable 实例互相独立。
      */
-    private static final Map<String, Drawable.ConstantState> PROCESSED_CACHE = new HashMap<>();
+    private static final LruCache<String, Drawable.ConstantState> PROCESSED_CACHE = new LruCache<>(64);
     /** Intent URI → 目标包名（避免每次重新 parseUri + resolveActivity 这类 PackageManager 跨进程调用） */
-    private static final Map<String, String> INTENT_PKG_CACHE = new HashMap<>();
+    private static final LruCache<String, String> INTENT_PKG_CACHE = new LruCache<>(96);
 
     /**
      * 清理图标缓存：当系统主题、浅/深色模式或分辨率 DPI 变更时调用，确保图标实时刷新
      */
     public static void clearCache() {
-        synchronized (ICON_CACHE) {
-            ICON_CACHE.clear();
-        }
-        synchronized (PROCESSED_CACHE) {
-            PROCESSED_CACHE.clear();
-        }
-        synchronized (INTENT_PKG_CACHE) {
-            INTENT_PKG_CACHE.clear();
-        }
+        ICON_CACHE.evictAll();
+        PROCESSED_CACHE.evictAll();
+        INTENT_PKG_CACHE.evictAll();
         Log.i(TAG, "已清空图标解析与位图裁切缓存");
     }
 
@@ -111,24 +106,37 @@ public final class IconGlyphFactory {
         return null;
     }
 
+    @NonNull
+    private static String customImageFingerprint(@NonNull String spec) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(spec.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(32);
+            int len = Math.min(16, digest.length);
+            for (int i = 0; i < len; i++) {
+                int v = digest[i] & 0xFF;
+                if (v < 16) sb.append('0');
+                sb.append(Integer.toHexString(v));
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return spec.hashCode() + "_" + spec.length();
+        }
+    }
+
     @Nullable
     private static Drawable processedCustomImage(@Nullable Context ctx, @Nullable String spec, int cropMode, int cornerRadiusPercent) {
         if (ctx == null || !isCustomImage(spec)) return null;
-        String key = "custom|" + spec.hashCode() + "|" + spec.length() + "|" + cropMode + "|" + cornerRadiusPercent;
-        synchronized (PROCESSED_CACHE) {
-            Drawable.ConstantState cs = PROCESSED_CACHE.get(key);
-            if (cs != null) return cs.newDrawable(ctx.getResources());
-        }
+        String key = "custom|" + customImageFingerprint(spec) + "|" + cropMode + "|" + cornerRadiusPercent;
+        Drawable.ConstantState cached = PROCESSED_CACHE.get(key);
+        if (cached != null) return cached.newDrawable(ctx.getResources());
         Drawable raw = decodeCustomImageDrawable(ctx, spec);
         if (raw == null) return null;
         Drawable out = AppIconCropProcessor.process(raw, cropMode, ctx.getResources(), cornerRadiusPercent);
         if (out == null) out = raw;
         Drawable.ConstantState cs = out.getConstantState();
         if (cs != null) {
-            synchronized (PROCESSED_CACHE) {
-                if (PROCESSED_CACHE.size() > 48) PROCESSED_CACHE.clear();
-                PROCESSED_CACHE.put(key, cs);
-            }
+            PROCESSED_CACHE.put(key, cs);
             return cs.newDrawable(ctx.getResources());
         }
         return out;
@@ -141,20 +149,15 @@ public final class IconGlyphFactory {
             return processedCustomImage(ctx, pkg, cropMode, cornerRadiusPercent);
         }
         String key = pkg + "|" + cropMode + "|" + cornerRadiusPercent;
-        synchronized (PROCESSED_CACHE) {
-            Drawable.ConstantState cs = PROCESSED_CACHE.get(key);
-            if (cs != null) return cs.newDrawable(ctx.getResources());
-        }
+        Drawable.ConstantState cached = PROCESSED_CACHE.get(key);
+        if (cached != null) return cached.newDrawable(ctx.getResources());
         Drawable raw = appIcon(ctx, pkg);
         if (raw == null) return null;
         Drawable out = AppIconCropProcessor.process(raw, cropMode, ctx.getResources(), cornerRadiusPercent);
         if (out == null) return null;
         Drawable.ConstantState cs = out.getConstantState();
         if (cs != null) {
-            synchronized (PROCESSED_CACHE) {
-                if (PROCESSED_CACHE.size() > 48) PROCESSED_CACHE.clear();
-                PROCESSED_CACHE.put(key, cs);
-            }
+            PROCESSED_CACHE.put(key, cs);
             return cs.newDrawable(ctx.getResources());
         }
         return out;
@@ -162,10 +165,8 @@ public final class IconGlyphFactory {
 
     @Nullable
     private static String packageFromIntentCached(@Nullable Context ctx, @NonNull String uri) {
-        synchronized (INTENT_PKG_CACHE) {
-            String hit = INTENT_PKG_CACHE.get(uri);
-            if (hit != null) return hit.isEmpty() ? null : hit;
-        }
+        String hit = INTENT_PKG_CACHE.get(uri);
+        if (hit != null) return hit.isEmpty() ? null : hit;
         String pkg = null;
         try {
             Intent intent = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME);
@@ -182,11 +183,8 @@ public final class IconGlyphFactory {
             Log.d(TAG, "Intent 包名解析失败: " + t.getMessage());
         }
         // 解析失败（包名为空）不缓存，允许之后重试（例如目标应用稍后才安装）
-        if (pkg != null) {
-            synchronized (INTENT_PKG_CACHE) {
-                if (INTENT_PKG_CACHE.size() > 64) INTENT_PKG_CACHE.clear();
-                INTENT_PKG_CACHE.put(uri, pkg);
-            }
+        if (pkg != null && !pkg.isEmpty()) {
+            INTENT_PKG_CACHE.put(uri, pkg);
         }
         return pkg;
     }
@@ -366,19 +364,14 @@ public final class IconGlyphFactory {
         if (isCustomImage(pkg)) {
             return decodeCustomImageDrawable(ctx, pkg);
         }
-        synchronized (ICON_CACHE) {
-            Drawable.ConstantState hit = ICON_CACHE.get(pkg);
-            if (hit != null) return hit.newDrawable(ctx.getResources());
-        }
+        Drawable.ConstantState hit = ICON_CACHE.get(pkg);
+        if (hit != null) return hit.newDrawable(ctx.getResources());
         try {
             Drawable d = ctx.getPackageManager().getApplicationIcon(pkg);
             if (d != null) {
                 Drawable.ConstantState cs = d.getConstantState();
                 if (cs != null) {
-                    synchronized (ICON_CACHE) {
-                        if (ICON_CACHE.size() > 48) ICON_CACHE.clear();
-                        ICON_CACHE.put(pkg, cs);
-                    }
+                    ICON_CACHE.put(pkg, cs);
                     return cs.newDrawable(ctx.getResources());
                 }
                 return d;

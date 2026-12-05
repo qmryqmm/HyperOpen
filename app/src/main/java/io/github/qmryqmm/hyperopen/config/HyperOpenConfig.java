@@ -612,6 +612,8 @@ public class HyperOpenConfig {
         t.setDaemon(true);
         return t;
     });
+    private static final AtomicBoolean sPostSaveRunning = new AtomicBoolean(false);
+    private static volatile boolean sPostSavePending = false;
 
     // ──────────────────────────────────────────────────────────────
     // SystemUI 进程内的配置缓存（异步刷新，展开路径零跨进程调用）
@@ -1790,17 +1792,35 @@ public class HyperOpenConfig {
         }
         editor.apply();
 
-        // 在后台单线程串行执行器上等待 SharedPreferencesImpl 完成写盘（经写锁屏障），
-        // 再恢复 DE 只读权限并通知 SystemUI，避免 apply() 异步落盘把文件权重置回 0660。
+        // 在后台单线程串行执行器上合并连续保存的写屏障等待、DE 只读权限恢复与 SystemUI 广播，
+        // 既确保 editor.apply() 的内存缓存即时对同进程可读，又避免高频滑动时排队重复落盘与广播。
+        schedulePostSaveFlush(appCtx, sp);
+    }
+
+    private static void schedulePostSaveFlush(final Context appCtx, final SharedPreferences sp) {
+        sPostSavePending = true;
+        if (!sPostSaveRunning.compareAndSet(false, true)) {
+            return;
+        }
         SAVE_IO_EXECUTOR.execute(() -> {
             try {
-                sp.edit().commit();
-                io.github.qmryqmm.hyperopen.util.DePrefs.applyWorldReadable(appCtx, PREF_NAME);
-                android.content.Intent intent = new android.content.Intent(ACTION_CONFIG_CHANGED);
-                intent.setPackage("com.android.systemui");
-                appCtx.sendBroadcast(intent);
-            } catch (Throwable t) {
-                Log.w(TAG, "异步落盘或广播配置失败", t);
+                while (sPostSavePending) {
+                    sPostSavePending = false;
+                    try {
+                        sp.edit().commit();
+                        io.github.qmryqmm.hyperopen.util.DePrefs.applyWorldReadable(appCtx, PREF_NAME);
+                        android.content.Intent intent = new android.content.Intent(ACTION_CONFIG_CHANGED);
+                        intent.setPackage("com.android.systemui");
+                        appCtx.sendBroadcast(intent);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "异步落盘或广播配置失败", t);
+                    }
+                }
+            } finally {
+                sPostSaveRunning.set(false);
+            }
+            if (sPostSavePending) {
+                schedulePostSaveFlush(appCtx, sp);
             }
         });
     }

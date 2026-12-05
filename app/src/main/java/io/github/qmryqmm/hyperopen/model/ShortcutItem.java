@@ -28,7 +28,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore;
 import io.github.qmryqmm.hyperopen.util.IpcExecutor;
@@ -1454,11 +1461,81 @@ public class ShortcutItem {
         }
     }
 
+    private static final ExecutorService SHELL_RUNNER_POOL = createShellRunnerPool();
+    private static final ExecutorService STREAM_DRAIN_POOL = createStreamDrainPool();
+
+    private static ExecutorService createShellRunnerPool() {
+        ThreadFactory tf = new ThreadFactory() {
+            private final AtomicInteger seq = new AtomicInteger(1);
+
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "HyperOpen-ShellRunner-" + seq.getAndIncrement());
+                t.setDaemon(true);
+                return t;
+            }
+        };
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                2,
+                4,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(16),
+                tf,
+                (r, executor) -> {
+                    if (!executor.isShutdown()) {
+                        Thread fallback = new Thread(r, "HyperOpen-ShellRunner-Overflow");
+                        fallback.setDaemon(true);
+                        fallback.start();
+                    }
+                }
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    private static ExecutorService createStreamDrainPool() {
+        ThreadFactory tf = new ThreadFactory() {
+            private final AtomicInteger seq = new AtomicInteger(1);
+
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "HyperOpen-StreamDrain-" + seq.getAndIncrement());
+                t.setDaemon(true);
+                return t;
+            }
+        };
+        return new ThreadPoolExecutor(
+                0,
+                8,
+                15L,
+                TimeUnit.SECONDS,
+                new SynchronousQueue<>(),
+                tf,
+                (r, executor) -> {
+                    if (!executor.isShutdown()) {
+                        Thread fallback = new Thread(r, "HyperOpen-StreamDrain-Overflow");
+                        fallback.setDaemon(true);
+                        fallback.start();
+                    }
+                }
+        );
+    }
+
+    private static void awaitFutureQuietly(Future<?> future, long timeoutMs) {
+        if (future == null) return;
+        try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Throwable ignored) {}
+    }
+
     private static void runShellBinaryWithLog(Context context, boolean useRoot, String cmd,
             ShortcutLaunchLogStore.Entry template, boolean checkAmError, long maxSyncWaitMs) {
         final CountDownLatch latch = new CountDownLatch(1);
-        // 走独立的守护线程执行，绝不霸占 IpcExecutor 单线程 HandlerThread 造成 SystemUI IPC 阻塞
-        Thread runner = new Thread(() -> {
+        // 走有界守护线程池执行，绝不霸占 IpcExecutor 单线程 HandlerThread 造成 SystemUI IPC 阻塞
+        SHELL_RUNNER_POOL.execute(() -> {
             try {
                 ShellExecResult res;
                 try {
@@ -1480,9 +1557,7 @@ public class ShortcutItem {
             } finally {
                 latch.countDown();
             }
-        }, "HyperOpen-ShellRunner");
-        runner.setDaemon(true);
-        runner.start();
+        });
 
         if (maxSyncWaitMs > 0 && Looper.myLooper() != Looper.getMainLooper()) {
             try {
@@ -1542,19 +1617,15 @@ public class ShortcutItem {
             final ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
             final ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
 
-            Thread drainIn = new Thread(() -> readBoundedAndDrain(in, outBuf, 2048), "HyperOpen-DrainIn");
-            Thread drainErr = new Thread(() -> readBoundedAndDrain(err, errBuf, 4096), "HyperOpen-DrainErr");
-            drainIn.setDaemon(true);
-            drainErr.setDaemon(true);
-            drainIn.start();
-            drainErr.start();
+            Future<?> drainInFuture = STREAM_DRAIN_POOL.submit(() -> readBoundedAndDrain(in, outBuf, 2048));
+            Future<?> drainErrFuture = STREAM_DRAIN_POOL.submit(() -> readBoundedAndDrain(err, errBuf, 4096));
 
             boolean finished = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
             if (!finished) {
                 Log.w(TAG, usedBin + " 命令执行超时(" + timeoutMs + "ms): " + normalizedCmd);
                 p.destroyForcibly();
-                try { drainIn.join(300L); } catch (InterruptedException ignored) {}
-                try { drainErr.join(300L); } catch (InterruptedException ignored) {}
+                awaitFutureQuietly(drainInFuture, 300L);
+                awaitFutureQuietly(drainErrFuture, 300L);
                 result.durationMs = (System.nanoTime() - startNs) / 1_000_000L;
                 result.timedOut = true;
                 result.success = false;
@@ -1564,8 +1635,8 @@ public class ShortcutItem {
                 return result;
             }
 
-            try { drainIn.join(500L); } catch (InterruptedException ignored) {}
-            try { drainErr.join(500L); } catch (InterruptedException ignored) {}
+            awaitFutureQuietly(drainInFuture, 500L);
+            awaitFutureQuietly(drainErrFuture, 500L);
             result.durationMs = (System.nanoTime() - startNs) / 1_000_000L;
             result.stdout = new String(outBuf.toByteArray(), StandardCharsets.UTF_8).trim();
             result.stderr = new String(errBuf.toByteArray(), StandardCharsets.UTF_8).trim();
