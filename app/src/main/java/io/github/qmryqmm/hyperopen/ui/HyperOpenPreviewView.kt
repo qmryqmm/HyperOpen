@@ -24,6 +24,7 @@ import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory
 import io.github.qmryqmm.hyperopen.layout.ArcFanPacking
 import io.github.qmryqmm.hyperopen.layout.CircularHoneycombPacking
 import io.github.qmryqmm.hyperopen.layout.FolderChildPacking
+import io.github.qmryqmm.hyperopen.layout.FolderKeepAliveZone
 import io.github.qmryqmm.hyperopen.layout.HollowRingPacking
 import io.github.qmryqmm.hyperopen.layout.RingSectorPacking
 import io.github.qmryqmm.hyperopen.layout.StockFanPacking
@@ -141,7 +142,7 @@ class HyperOpenPreviewView(
     private var currentSelectedBubble: CircularBubbleView? = null
     private var pendingFolderBubble: CircularBubbleView? = null
     private var activeFolderBubble: CircularBubbleView? = null
-    private var activeFolderDismissRadius: Float = 0f
+    private var activeFolderKeepAlive: FolderKeepAliveZone? = null
     private val folderSubBubbles = mutableListOf<CircularBubbleView>()
     private val collapsingSubBubbles = mutableListOf<CircularBubbleView>()
     private var hasLastTouch: Boolean = false
@@ -2465,9 +2466,6 @@ class HyperOpenPreviewView(
         if (children.isEmpty()) return
 
         pendingFolderBubble = null
-        val initialTouchDist = if (hasLastTouch && isSectorModeActive()) {
-            Math.hypot((lastTouchX - folderBubble.targetX).toDouble(), (lastTouchY - folderBubble.targetY).toDouble()).toFloat()
-        } else 0f
 
         // 先把文件夹图标完全放大到鱼眼峰值（maxScale），放大动画播完后再展开子项：
         // 避免「边放大边展开」导致子项起点位置与文件夹最终位置错位、观感突兀
@@ -2502,7 +2500,7 @@ class HyperOpenPreviewView(
                     }
                     // 同步 fisheyeScale 字段，保证后续 applyScale 判定基准正确
                     folderBubble.applyScale(config.maxScale)
-                    performFolderExpansion(folderBubble, children, initialTouchDist)
+                    performFolderExpansion(folderBubble, children)
                 }
             })
             .start()
@@ -2512,7 +2510,6 @@ class HyperOpenPreviewView(
     private fun performFolderExpansion(
         folderBubble: CircularBubbleView,
         children: List<ShortcutItem>,
-        initialTouchDist: Float = 0f,
     ) {
         dismissFolderSubBubbles(animated = false)
         activeFolderBubble = folderBubble
@@ -2580,22 +2577,18 @@ class HyperOpenPreviewView(
             config.folderChildDirectionOffsetDeg,
             config.folderChildOrderMode
         )
-        var maxChildDist = pack.radius
-        for (p in pack.points) {
-            val d = Math.hypot((p.x - folderBubble.targetX).toDouble(), (p.y - folderBubble.targetY).toDouble()).toFloat()
-            if (d > maxChildDist) maxChildDist = d
-        }
         val parentIconSizePx = dpToPx(config.iconSize.toFloat())
-        val baseDismissRadius = maxOf(parentIconSizePx * 2.8f, maxChildDist + childIconSizePx * 1.3f)
-        activeFolderDismissRadius = if (isSectorModeActive()) {
-            val liveDist = if (hasLastTouch) {
-                Math.hypot((lastTouchX - folderBubble.targetX).toDouble(), (lastTouchY - folderBubble.targetY).toDouble()).toFloat()
-            } else 0f
-            val sectorGuard = maxOf(initialTouchDist, liveDist) + parentIconSizePx * 1.2f
-            maxOf(baseDismissRadius, sectorGuard)
-        } else {
-            baseDismissRadius
-        }
+        activeFolderKeepAlive = FolderKeepAliveZone(
+            folderBubble.targetX,
+            folderBubble.targetY,
+            pack.points,
+            parentIconSizePx,
+            childIconSizePx,
+            isSectorModeActive(),
+            hasLastTouch,
+            lastTouchX,
+            lastTouchY,
+        )
         val createdSubs = ArrayList<CircularBubbleView>(count)
 
         for (i in 0 until count) {
@@ -2661,6 +2654,7 @@ class HyperOpenPreviewView(
 
         val hitSub = (closestSub != null && minDist < threshold)
         if (hitSub) {
+            activeFolderKeepAlive?.onSubBubbleHit()
             if (currentSelectedSubBubble != closestSub) {
                 currentSelectedSubBubble?.setSelectedState(false)
 
@@ -2679,12 +2673,13 @@ class HyperOpenPreviewView(
                 currentSelectedSubBubble = null
             }
             val folder = activeFolderBubble
-            val distFromFolder = if (folder != null) {
-                Math.hypot((touchX - folder.targetX).toDouble(), (touchY - folder.targetY).toDouble()).toFloat()
-            } else Float.MAX_VALUE
-
-            val dismissThreshold = maxOf(iconSizePx * 2.8f, activeFolderDismissRadius)
-            if (distFromFolder > dismissThreshold) {
+            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(touchX, touchY) ?: run {
+                val distFromFolder = if (folder != null) {
+                    Math.hypot((touchX - folder.targetX).toDouble(), (touchY - folder.targetY).toDouble()).toFloat()
+                } else Float.MAX_VALUE
+                distFromFolder > iconSizePx * 1.55f
+            }
+            if (shouldDismiss) {
                 dismissFolderSubBubbles(animated = true)
                 currentSelectedBubble?.setSelectedState(false)
                 currentSelectedBubble = null
@@ -2724,7 +2719,7 @@ class HyperOpenPreviewView(
         folderSubBubbles.clear()
         currentSelectedSubBubble = null
         activeFolderBubble = null
-        activeFolderDismissRadius = 0f
+        activeFolderKeepAlive = null
         ghostLayer.setExcludedSource(null)
 
         if (!animated) {

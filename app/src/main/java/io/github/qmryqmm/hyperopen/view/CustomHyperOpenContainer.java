@@ -24,6 +24,7 @@ import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory;
 import io.github.qmryqmm.hyperopen.layout.CircularHoneycombPacking;
 import io.github.qmryqmm.hyperopen.layout.ArcFanPacking;
 import io.github.qmryqmm.hyperopen.layout.FolderChildPacking;
+import io.github.qmryqmm.hyperopen.layout.FolderKeepAliveZone;
 import io.github.qmryqmm.hyperopen.layout.HollowRingPacking;
 import io.github.qmryqmm.hyperopen.layout.RingSectorPacking;
 import io.github.qmryqmm.hyperopen.layout.StockFanPacking;
@@ -71,7 +72,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
     private CircularBubbleView currentSelectedBubble = null;
     private CircularBubbleView pendingFolderBubble = null;
     private CircularBubbleView activeFolderBubble = null;
-    private float activeFolderDismissRadius = 0f;
+    private FolderKeepAliveZone activeFolderKeepAlive = null;
     private final List<CircularBubbleView> folderSubBubbles = new ArrayList<>();
     private final List<CircularBubbleView> collapsingSubBubbles = new ArrayList<>();
     private CircularBubbleView currentSelectedSubBubble = null;
@@ -1390,9 +1391,6 @@ public class CustomHyperOpenContainer extends FrameLayout {
         if (children.isEmpty()) return;
 
         pendingFolderBubble = null;
-        final float initialTouchDist = (hasLastTouch && isSectorModeActive())
-                ? (float) Math.hypot(lastTouchX - folderBubble.targetX, lastTouchY - folderBubble.targetY)
-                : 0f;
         final float targetZoom = config != null ? config.maxScale : 1.5f;
 
         // 先把文件夹图标完全放大到鱼眼峰值（maxScale），放大动画播完后再展开子项：
@@ -1428,14 +1426,14 @@ public class CustomHyperOpenContainer extends FrameLayout {
                     }
                     // 同步 fisheyeScale 字段，保证后续 applyScale 判定基准正确
                     folderBubble.applyScale(targetZoom);
-                    performFolderExpansion(folderBubble, children, initialTouchDist);
+                    performFolderExpansion(folderBubble, children);
                 }
             })
             .start();
     }
 
     /** 文件夹图标完全放大后的实际展开：其余普通图标线性恢复原大小（保持变暗），子项从文件夹中心扇形展开 */
-    private void performFolderExpansion(CircularBubbleView folderBubble, List<ShortcutItem> children, float initialTouchDist) {
+    private void performFolderExpansion(CircularBubbleView folderBubble, List<ShortcutItem> children) {
         dismissFolderSubBubbles(false);
         activeFolderBubble = folderBubble;
         ghostLayer.setExcludedSource(folderBubble);
@@ -1506,22 +1504,18 @@ public class CustomHyperOpenContainer extends FrameLayout {
             cfg.folderChildDirectionOffsetDeg,
             cfg.folderChildOrderMode
         );
-        float maxChildDist = pack.radius;
-        for (PointF p : pack.points) {
-            float d = (float) Math.hypot(p.x - folderBubble.targetX, p.y - folderBubble.targetY);
-            if (d > maxChildDist) maxChildDist = d;
-        }
         float parentIconSizePx = dpToPx((float) cfg.iconSize);
-        float baseDismissRadius = Math.max(parentIconSizePx * 2.8f, maxChildDist + childIconSizePx * 1.3f);
-        if (isSectorModeActive()) {
-            float liveDist = hasLastTouch
-                    ? (float) Math.hypot(lastTouchX - folderBubble.targetX, lastTouchY - folderBubble.targetY)
-                    : 0f;
-            float sectorGuard = Math.max(initialTouchDist, liveDist) + parentIconSizePx * 1.2f;
-            activeFolderDismissRadius = Math.max(baseDismissRadius, sectorGuard);
-        } else {
-            activeFolderDismissRadius = baseDismissRadius;
-        }
+        activeFolderKeepAlive = new FolderKeepAliveZone(
+            folderBubble.targetX,
+            folderBubble.targetY,
+            pack.points,
+            parentIconSizePx,
+            childIconSizePx,
+            isSectorModeActive(),
+            hasLastTouch,
+            lastTouchX,
+            lastTouchY
+        );
         List<CircularBubbleView> createdSubs = new ArrayList<>(count);
 
         for (int i = 0; i < count; i++) {
@@ -1587,6 +1581,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
 
         boolean hitSub = (closestSub != null && minDist < threshold);
         if (hitSub) {
+            if (activeFolderKeepAlive != null) {
+                activeFolderKeepAlive.onSubBubbleHit();
+            }
             if (currentSelectedSubBubble != closestSub) {
                 if (currentSelectedSubBubble != null) {
                     currentSelectedSubBubble.setSelectedState(false);
@@ -1605,12 +1602,17 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 currentSelectedSubBubble.setSelectedState(false);
                 currentSelectedSubBubble = null;
             }
-            // 检查手指是否移回主文件夹气泡；若距离主气泡过远，关闭子菜单并当帧重判一级气泡
-            float distFromFolder = (activeFolderBubble != null)
-                ? (float) Math.hypot(touchX - activeFolderBubble.targetX, touchY - activeFolderBubble.targetY)
-                : Float.MAX_VALUE;
-            float dismissThreshold = Math.max(iconSizePx * 2.8f, activeFolderDismissRadius);
-            if (distFromFolder > dismissThreshold) {
+            // 检查手指是否仍位于文件夹核心保活区（父图标 + 子项包络 + 连线走廊）或扇区远程护航走廊内
+            boolean shouldDismiss;
+            if (activeFolderKeepAlive != null) {
+                shouldDismiss = activeFolderKeepAlive.shouldDismiss(touchX, touchY);
+            } else {
+                float distFromFolder = (activeFolderBubble != null)
+                    ? (float) Math.hypot(touchX - activeFolderBubble.targetX, touchY - activeFolderBubble.targetY)
+                    : Float.MAX_VALUE;
+                shouldDismiss = distFromFolder > iconSizePx * 1.55f;
+            }
+            if (shouldDismiss) {
                 dismissFolderSubBubbles(true);
                 if (currentSelectedBubble != null) {
                     currentSelectedBubble.setSelectedState(false);
@@ -1652,7 +1654,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         folderSubBubbles.clear();
         currentSelectedSubBubble = null;
         activeFolderBubble = null;
-        activeFolderDismissRadius = 0f;
+        activeFolderKeepAlive = null;
         ghostLayer.setExcludedSource(null);
 
         if (!animated) {
