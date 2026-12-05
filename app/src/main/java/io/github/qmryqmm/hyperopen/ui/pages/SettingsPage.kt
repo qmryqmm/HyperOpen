@@ -303,20 +303,45 @@ fun SettingsPage(
     }
 }
 
+private val restartingSystemUi = java.util.concurrent.atomic.AtomicBoolean(false)
+
 /** root重启系统界面 (the system relaunches it automatically); toast on failure. */
 fun restartSystemUi(ctx: android.content.Context) {
+    if (!restartingSystemUi.compareAndSet(false, true)) return
+    val appCtx = ctx.applicationContext ?: ctx
     val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    fun toast(msg: String) = handler.post { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
-    Thread {
+    fun toast(msg: String) = handler.post { Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show() }
+    Thread({
+        var p: Process? = null
         try {
-            val p = ProcessBuilder("su", "-c", "pkill -f com.android.systemui || killall com.android.systemui")
+            // 禁止使用不带锚点的 `pkill -f com.android.systemui`：-f 会匹配包含该字符串的父级 sh/su 命令行，
+            // 概率性把自身 shell 进程一起 SIGTERM 掉（退出码 143），导致 SystemUI 已成功重启却误报失败。
+            val cmd =
+                "pids=\$(pidof com.android.systemui 2>/dev/null); " +
+                "if [ -n \"\$pids\" ]; then " +
+                "ok=0; for pid in \$pids; do kill \"\$pid\" 2>/dev/null && ok=1; done; " +
+                "[ \"\$ok\" -eq 1 ] && exit 0; " +
+                "fi; " +
+                "killall com.android.systemui 2>/dev/null || pkill -f '^com\\.android\\.systemui\$' 2>/dev/null"
+            p = ProcessBuilder("su", "-c", cmd)
                 .redirectErrorStream(true)
                 .start()
-            if (p.waitFor() != 0) toast("重启失败：请确认已授予 Root 权限")
+            runCatching { p.outputStream.close() }
+            val finished = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                runCatching { p.destroyForcibly() }
+                toast("重启超时：请在 Root 管理器中确认授权")
+            } else if (p.exitValue() != 0) {
+                toast("重启失败：请确认已授予 Root 权限")
+            }
         } catch (t: Throwable) {
             toast("重启失败：未获取到 Root 权限")
+        } finally {
+            runCatching { p?.inputStream?.close() }
+            runCatching { p?.destroy() }
+            restartingSystemUi.set(false)
         }
-    }.start()
+    }, "HyperOpen-RestartSystemUI").start()
 }
 @Composable
 fun AboutLine(label: String, value: String, url: String? = null) {
