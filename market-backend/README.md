@@ -6,9 +6,15 @@
 
 - `wrangler.jsonc`：Worker 配置与 D1 数据库绑定（不含任何密钥）
 - `schema.sql`：D1 数据库表结构与索引定义（7 张表 + 13 个索引）
-- `src/index.js`：Worker HTTP 路由、鉴权、作者唯一绑定、限流、去重与 D1 读写入口
-- `src/validator.js`：配置白名单（119 键，纯外观化校验并剥离快捷方式）、快捷项规范化、`base64:` 图片魔数校验与高危动作检测
+- `src/index.js`：Worker HTTP 路由总入口与异常统一映射
+- `src/http.js`：公私路由分级 CORS、CSP 安全头、加盐 IP 哈希、常量时间鉴权与分页/请求体读取工具
+- `src/rateLimit.js`：基于 D1 `ON CONFLICT DO UPDATE ... RETURNING` 的单事务原子限流与失败回退
+- `src/cache.js`：Cloudflare `caches.default` 公开列表/详情边缘缓存与管理写操作主动失效
+- `src/formatters.js`：作者、配置与快捷项 D1 行序列化格式化
+- `src/routes/`：`authors.js`、`configs.js`、`shortcuts.js`、`common.js`（自删与举报）与 `admin.js`
+- `src/validator.js`：配置白名单（120 键，纯外观化校验并剥离快捷方式）、快捷项规范化、`base64:` 图片魔数校验与高危动作检测
 - `src/admin.js`：`/admin` 单页审核台与作者管理 HTML/CSS/JS
+- `test/validator.test.mjs` & `test/worker.test.mjs`：前后端一致性校验及端到端内存 SQLite Worker 集成测试
 
 ---
 
@@ -25,13 +31,15 @@
    ```bash
    npx wrangler d1 execute hyperopen-market --remote --file=./schema.sql
    ```
-3. 设置管理员密钥 `ADMIN_TOKEN`：
+3. 设置管理员密钥 `ADMIN_TOKEN` 与限流/举报 IP 加盐密钥 `IP_HASH_SALT`：
    ```bash
    npx wrangler secret put ADMIN_TOKEN
+   npx wrangler secret put IP_HASH_SALT
    ```
-   本地调试时可创建 `market-backend/.dev.vars`（已被 `.gitignore` 忽略）：
+   如需允许额外管理台域名跨域调用 `/api/admin/*`，可按逗号分隔配置 `ADMIN_ALLOWED_ORIGINS`；本地调试时可创建 `market-backend/.dev.vars`（已被 `.gitignore` 忽略）：
    ```env
    ADMIN_TOKEN=your-local-dev-token
+   IP_HASH_SALT=your-local-ip-hash-salt
    ```
 4. 部署 Worker：
    ```bash
@@ -103,7 +111,7 @@
 ### 服务端校验与限额
 
 - **单次请求体上限**：`512 KB`（超出返回 `413`）
-- **配置白名单**：严格对齐客户端 `ConfigBackup.ALLOWED_KEY_TYPES` 119 键，强制剥离顶层 `shortcuts`、`values.shortcuts_json`、`safety_*`、`hook_*`、`last_real_fod_*`、`__de_migrated_v1` 及本机 App 界面偏好键，拒绝 `NaN`/`Infinity` 并按客户端边界钳制数值
+- **配置白名单**：严格对齐客户端 `ConfigBackup.ALLOWED_KEY_TYPES` 120 键，强制剥离顶层 `shortcuts`、`values.shortcuts_json`、`safety_*`、`hook_*`、`last_real_fod_*`、`__de_migrated_v1` 及本机 App 界面偏好键，拒绝 `NaN`/`Infinity` 并按客户端边界钳制数值
 - **作者唯一绑定与防重名**：
   - 每台设备通过 `X-Author-Secret`（SHA-256 存为 `secret_hash`）唯一绑定 1 个作者记录
   - 昵称去除首尾空格后 `1..40` 字，禁止控制字符/换行，不做保留词屏蔽，`normalized_name = displayName.toLowerCase()` 全站唯一（撞名返回 `409 Conflict`）
@@ -120,7 +128,10 @@
   - 顶层 `<= 50` 项，含文件夹子项总数 `<= 100` 项，禁止文件夹嵌套文件夹
 - **自定义图标校验**：仅允许标准 Base64 编码的 `PNG` / `JPEG` / `WEBP`（校验魔数），单张解码体积 `<= 64 KB`，单次上传总数 `<= 24` 张
 - **SHA-256 去重**：同市场存在相同规范化内容的未隐藏条目时返回 `409 Conflict`
-- **IP 限流**：上传每小时 ≤ `5` 次、每日 ≤ `15` 次；举报每小时 ≤ `10` 次（超出返回 `429` + `Retry-After`）
+- **IP 限流与管理接口安全**：
+  - 上传每小时 ≤ `5` 次、每日 ≤ `15` 次；举报每小时 ≤ `10` 次；改名每小时 ≤ `3` 次（基于单条 `ON CONFLICT ... RETURNING count` 在 D1 事务内原子校验，超限返回 `429` + `Retry-After` 且自动回退兄弟桶计数）；
+  - IP 哈希优先使用环境变量 `env.IP_HASH_SALT` 构造带盐摘要；
+  - `/api/admin/*` 严格禁用 `Access-Control-Allow-Origin: *`，仅允许同源及可选 `ADMIN_ALLOWED_ORIGINS` 白名单来源，并附带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`；`/admin` 页面附带 `Content-Security-Policy` 限制脚本/图片/外连权限。
 
 ### 管理员接口（均需 `Authorization: Bearer <ADMIN_TOKEN>`）
 
@@ -138,6 +149,6 @@
 
 - **Workers Free**：每日 `100,000` 次请求、单次请求 CPU 时间上限 `10 ms`。本服务限制单请求 `512 KB`、单图 `64 KB` 且最多 `24` 张，避免 Base64 解码与 JSON 序列化超出 CPU 限制。
 - **D1 Free**：每日读行 `5,000,000` 行、写行 `100,000` 行、总容量 `5 GB`。
-  - 公开列表接口返回 `Cache-Control: public, max-age=30, stale-while-revalidate=60`，详情接口采用包含作者信息与关联快捷包状态的动态 `ETag` 支持 `304` 协商，既减少重复 D1 读取又避免改名/徽章/解绑后返回过期缓存；
+  - 公开列表接口已接入 Cloudflare Edge Cache (`caches.default`) 并返回 `Cache-Control: public, max-age=30, stale-while-revalidate=60`（无搜索关键字时 `COUNT(*)` 跳过作者表 JOIN 直接命中状态覆盖索引），详情接口采用包含作者信息与关联快捷包状态的动态 `ETag` 支持 `304` 协商，后台审核改态或删除时主动失效详情缓存；
   - 过期 `rate_limits` 记录会在写操作后通过 `ctx.waitUntil` 异步清理，避免长期膨胀；
   - 若后续分享规模快速增长，建议为列表查询接入 Cloudflare Cache API 或迁移自定义图片到 R2。

@@ -24,5 +24,7 @@
     }
   ]
   // Secrets (never put in this file):
-  //   ADMIN_TOKEN -> wrangler secret put ADMIN_TOKEN
+  //   ADMIN_TOKEN           -> wrangler secret put ADMIN_TOKEN
+  //   IP_HASH_SALT          -> wrangler secret put IP_HASH_SALT
+  //   ADMIN_ALLOWED_ORIGINS -> optional comma-separated extra origins for /api/admin/* CORS
 }
