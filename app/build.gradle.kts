@@ -21,6 +21,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -61,4 +65,7 @@ dependencies {
     // 隐藏 API 豁免：让 App 进程也能反射 ViewRootImpl.createBackgroundBlurDrawable，
     // 与 SystemUI 侧真实渲染完全同源（SurfaceFlinger 硬件毛玻璃）
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

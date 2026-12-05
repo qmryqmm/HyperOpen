@@ -745,6 +745,408 @@ public class HyperOpenConfig {
         });
     }
 
+    interface ValueSource {
+        boolean contains(String key);
+        int getInt(String key, int def);
+        float getFloat(String key, float def);
+        boolean getBoolean(String key, boolean def);
+        String getString(String key, String def);
+    }
+
+    private static ValueSource fromBundle(final android.os.Bundle bundle) {
+        return new ValueSource() {
+            @Override
+            public boolean contains(String key) {
+                return bundle != null && bundle.containsKey(key);
+            }
+
+            @Override
+            public int getInt(String key, int def) {
+                return bundle != null ? bundle.getInt(key, def) : def;
+            }
+
+            @Override
+            public float getFloat(String key, float def) {
+                if (bundle == null) return def;
+                float v = bundle.getFloat(key, def);
+                return Float.isNaN(v) || Float.isInfinite(v) ? def : v;
+            }
+
+            @Override
+            public boolean getBoolean(String key, boolean def) {
+                return bundle != null ? bundle.getBoolean(key, def) : def;
+            }
+
+            @Override
+            public String getString(String key, String def) {
+                return bundle != null ? bundle.getString(key, def) : def;
+            }
+        };
+    }
+
+    private static ValueSource fromSharedPreferences(final SharedPreferences sp) {
+        return new ValueSource() {
+            @Override
+            public boolean contains(String key) {
+                return sp != null && sp.contains(key);
+            }
+
+            @Override
+            public int getInt(String key, int def) {
+                return sp != null ? safeGetInt(sp, key, def) : def;
+            }
+
+            @Override
+            public float getFloat(String key, float def) {
+                return sp != null ? safeGetFloat(sp, key, def) : def;
+            }
+
+            @Override
+            public boolean getBoolean(String key, boolean def) {
+                return sp != null ? safeGetBoolean(sp, key, def) : def;
+            }
+
+            @Override
+            public String getString(String key, String def) {
+                return sp != null ? safeGetString(sp, key, def) : def;
+            }
+        };
+    }
+
+    private static ValueSource fromBackupJson(final JSONObject values) {
+        return new ValueSource() {
+            @Override
+            public boolean contains(String key) {
+                return values != null && values.has(key);
+            }
+
+            @Override
+            public int getInt(String key, int def) {
+                return readInt(values, key, def);
+            }
+
+            @Override
+            public float getFloat(String key, float def) {
+                return readFloat(values, key, def);
+            }
+
+            @Override
+            public boolean getBoolean(String key, boolean def) {
+                return readBoolean(values, key, def);
+            }
+
+            @Override
+            public String getString(String key, String def) {
+                return readString(values, key, def);
+            }
+        };
+    }
+
+    /**
+     * 面板参数统一读取核心（ContentProvider Bundle / XSharedPreferences / App SharedPreferences / 备份 JSON 共用）。
+     * 单一来源维护键名、默认值、传统版本迁移与柔光玻璃降级逻辑，防止各端读取漂移。
+     */
+    static HyperOpenConfig fromValueSource(ValueSource src, boolean includeRuntimeFod, boolean softGlassSupported) {
+        HyperOpenConfig config = new HyperOpenConfig();
+        if (src == null) {
+            return config;
+        }
+        config.materialStyle = src.getInt("material_style", MATERIAL_GAUSSIAN_BLUR);
+        config.offsetY = src.getInt("offset_y", 100);
+        config.regionDiameter = src.getInt("region_diameter", 220);
+        config.showRegionBg = src.getBoolean("show_region_bg", false);
+        config.showHeaderPillBg = src.getBoolean("show_header_pill_bg", false);
+        config.showHeaderPill = src.getBoolean("show_header_pill", true);
+        config.headerTopMargin = src.getInt("header_top_margin", 100);
+        config.headerTitleSize = src.getInt("header_title_size", 17);
+        config.headerSubtitleSize = src.getInt("header_subtitle_size", 11);
+        config.headerBlurRadius = src.getInt("header_blur_radius", 25);
+        config.headerTextCentered = src.getBoolean("header_text_centered", true);
+        config.iconSize = src.getInt("icon_size", 60);
+        config.maxIconCount = src.getInt("max_icon_count", 0);
+        config.layoutStyle = src.getInt("layout_style", LAYOUT_HONEYCOMB);
+        config.ringSectorMode = src.getBoolean("ring_sector_mode", true);
+        config.sectorLineColor = src.getInt("sector_line_color", 0xFFBFBFBF);
+        config.sectorLineAlpha = src.getFloat("sector_line_alpha", 0.4f);
+        config.sectorDashLength = src.getInt("sector_dash_length", 6);
+        config.sectorDashGap = src.getInt("sector_dash_gap", 5);
+        config.sectorLineWidth = src.getFloat("sector_line_width", 1.2f);
+        config.sectorHighlightEnabled = src.getBoolean("sector_highlight_enabled", true);
+        config.animDurationMs = src.getInt("anim_duration_ms", 320);
+        config.panelExpandAnimType = normalizePanelExpandAnimType(
+                src.getInt("panel_expand_anim_type", PANEL_EXPAND_BLOOM),
+                config.layoutStyle,
+                src.getBoolean("stock_system_anim", true)
+        );
+        config.panelExpandStaggerMs = src.getInt("panel_expand_stagger_ms", 12);
+        config.dismissAnimEnabled = src.getBoolean("dismiss_anim_enabled", true);
+        config.panelCollapseAnimType = src.getInt("panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP);
+        config.panelCollapseDurationMs = src.getInt("panel_collapse_duration_ms", 120);
+        config.panelCollapseStaggerMs = src.getInt("panel_collapse_stagger_ms", 0);
+        config.panelSelectedPopScale = src.getFloat("panel_selected_pop_scale", 1.30f);
+        config.globalHintColorMode = src.getInt("global_hint_color_mode", HINT_COLOR_MODE_AUTO);
+        config.globalHintCustomColor = src.getInt("global_hint_custom_color", 0xFFFFFFFF);
+        config.defaultHintTextStroke = src.getInt("default_hint_text_stroke", 0);
+        config.defaultHintTextShadow = src.getInt("default_hint_text_shadow", 0);
+        config.defaultHintTextWeight = src.getInt("default_hint_text_weight", 3);
+        config.defaultHintTextLetterSpacing = src.getFloat("default_hint_text_letter_spacing", 0f);
+        config.defaultShowHintTitle = src.getBoolean("default_show_hint_title", true);
+        config.defaultShowHintSubtitle = src.getBoolean("default_show_hint_subtitle", true);
+        config.folderHoverDelayMs = src.getInt("folder_hover_delay_ms", 250);
+        config.stockSystemRegion = src.getBoolean("stock_system_region", true);
+        config.folderChildDisplayRangeScale = src.getFloat("folder_child_display_range_scale", 1f);
+        config.folderChildDirectionMode = normalizeFolderChildDirectionMode(
+                src.getInt("folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
+        );
+        config.folderChildDirectionOffsetDeg = src.getFloat("folder_child_direction_offset_deg", 0f);
+        config.folderChildOrderMode = src.getInt("folder_child_order_mode", 0);
+        config.folderChildMinGapDp = src.getInt("folder_child_min_gap_dp", 8);
+        config.folderChildSizeScale = src.getFloat("folder_child_size_scale", 1f);
+        config.folderChildExpandAnimType = src.getInt("folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING);
+        config.folderChildExpandDurationMs = src.getInt("folder_child_expand_duration_ms", 180);
+        config.folderChildExpandStaggerMs = src.getInt("folder_child_expand_stagger_ms", 15);
+        config.folderChildCollapseAnimType = src.getInt("folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER);
+        config.folderChildCollapseDurationMs = src.getInt("folder_child_collapse_duration_ms", 140);
+        config.folderChildCollapseStaggerMs = src.getInt("folder_child_collapse_stagger_ms", 0);
+        config.folderChildStartScale = src.getFloat("folder_child_start_scale", 0.1f);
+        config.folderChildOvershoot = src.getFloat("folder_child_overshoot", 1.2f);
+        config.maxScale = src.getFloat("max_scale", 1.60f);
+        config.influenceRadius = src.getInt("influence_radius", 70);
+        config.iconAlpha = src.getFloat("icon_alpha", 1.0f);
+        config.fisheyeZoomAlpha = src.getFloat("fisheye_zoom_alpha", 1.0f);
+        config.fisheyeOtherAlpha = src.getFloat("fisheye_other_alpha", 1.0f);
+        config.iconCornerRadius = src.getInt("icon_corner_radius", 50);
+        config.fullscreenBlurMaskAlpha = src.getFloat("fullscreen_blur_mask_alpha", 1.0f);
+        config.fullscreenDimAlpha = src.getFloat("fullscreen_dim_alpha", 0.45f);
+        config.headerDimAlpha = src.getFloat("header_dim_alpha", 0f);
+        config.regionDimAlpha = src.getFloat("region_dim_alpha", 0f);
+        config.bubbleDimAlpha = src.getFloat("bubble_dim_alpha", 0f);
+        config.showDelayMs = src.getInt("show_delay_ms", 500);
+        config.disableSystemEnterAnim = src.getBoolean("disable_system_enter_anim", false);
+        config.faceUnlockQuickOpen = src.getBoolean("face_unlock_quick_open", true);
+        config.bleUnlockQuickOpen = src.getBoolean("ble_unlock_quick_open", true);
+        config.disableBleUnlockToast = src.getBoolean("disable_ble_unlock_toast", false);
+        config.hapticEnabled = src.getBoolean("haptic_enabled", true);
+        config.hapticStrength = src.getInt("haptic_strength", 140);
+        config.hapticDurationMs = src.getInt("haptic_duration_ms", 24);
+        config.hapticMode = src.getInt("haptic_mode", HAPTIC_MODE_STOCK);
+        config.hapticStockWaveExpand = src.getInt("haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS);
+        config.hapticBrakePulse = src.getBoolean("haptic_brake_pulse", false);
+        config.hapticDoubleGapMs = src.getInt("haptic_double_gap_ms", 28);
+        config.hapticSlideEnabled = src.getBoolean("haptic_slide_enabled", true);
+        config.hapticSlideStrength = src.getInt("haptic_slide_strength", 100);
+        config.hapticSlideDurationMs = src.getInt("haptic_slide_duration_ms", 12);
+        config.hapticSlideMode = src.getInt("haptic_slide_mode", HAPTIC_MODE_STOCK);
+        config.hapticStockWaveSlide = src.getInt("haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL);
+        config.hapticSlideBrakePulse = src.getBoolean("haptic_slide_brake_pulse", false);
+        config.hapticSlideDoubleGapMs = src.getInt("haptic_slide_double_gap_ms", 28);
+        if (includeRuntimeFod) {
+            config.lastRealFodX = src.getFloat("last_real_fod_x", 0f);
+            config.lastRealFodY = src.getFloat("last_real_fod_y", 0f);
+        }
+        config.regionBlurRadius = src.getInt("region_blur_radius", 25);
+        config.iconSpacingOffset = src.getInt("icon_spacing_offset", 5);
+        config.bubblePaddingPercent = src.getInt("bubble_padding_percent", 0);
+        config.showBubbleBg = src.contains("show_bubble_bg")
+                ? src.getBoolean("show_bubble_bg", false)
+                : (config.bubblePaddingPercent > 0);
+        config.bubbleBlurRadius = src.getInt("bubble_blur_radius", 25);
+        // 旧版 selected_icon_scale 折算迁移：峰值 maxScale × selectedIconScale 一次性合并进 maxScale
+        migrateLegacySelectedScale(config, src.getFloat("selected_icon_scale", 1.0f));
+        config.appIconCropMode = src.getInt("app_icon_crop_mode", CROP_ADAPTIVE_EXPAND);
+        config.glyphPadEnabled = src.getBoolean("glyph_pad_enabled", true);
+        config.glyphPadColor = src.getInt("glyph_pad_color", 0xFF2A82E4);
+        config.glyphPadMode = src.getInt("glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT);
+        config.iconGlowEffect = false;
+
+        config.glassPreset = src.getInt("glass_preset", GLASS_PRESET_DEFAULT);
+        config.glassRefractIor = src.getFloat("glass_refract_ior", 1.12f);
+        config.glassThickness = src.getFloat("glass_thickness", 1.5f);
+        config.glassSpecular = src.getFloat("glass_specular", 0.8f);
+        config.glassMatteAlpha = src.getFloat("glass_matte_alpha", 0.12f);
+        config.glassBorderLight = src.getFloat("glass_border_light", 0.45f);
+        config.glassBackgroundSaturation = src.getFloat("glass_background_saturation", 1.5f);
+        config.glassBackgroundBrightness = src.getFloat("glass_background_brightness", 0f);
+        config.glassBackgroundBurn = src.getFloat("glass_background_burn", 0f);
+        config.glassMatteWhiteMix = src.getFloat("glass_matte_white_mix", 0f);
+        config.glassMatteColorMix = src.getFloat("glass_matte_color_mix", 0.4f);
+        config.glassMatteColorPower = src.getFloat("glass_matte_color_power", 1.5f);
+        config.glassEdgeRange = src.getFloat("glass_edge_range", 50f);
+        config.glassEdgePower = src.getFloat("glass_edge_power", 4f);
+        config.glassReflectOffset = src.getFloat("glass_reflect_offset", 600f);
+        config.globalBlurRadius = src.getInt("global_blur_radius", 25);
+        config.globalDimAlpha = src.getFloat("global_dim_alpha", 0f);
+        config.bubbleMaterialFollowGlobal = src.getBoolean("bubble_material_follow_global", true);
+        config.regionMaterialFollowGlobal = src.getBoolean("region_material_follow_global", true);
+        config.headerMaterialFollowGlobal = src.getBoolean("header_material_follow_global", true);
+        config.bubbleGlassMatteAlpha = src.getFloat("bubble_glass_matte_alpha", 0.12f);
+        config.regionGlassMatteAlpha = src.getFloat("region_glass_matte_alpha", 0.12f);
+        config.headerGlassMatteAlpha = src.getFloat("header_glass_matte_alpha", 0.12f);
+        config.blurBaselineHealed = src.getBoolean("blur_baseline_healed", false);
+
+        // 旧配置迁移：global_blur_radius key 不存在 = v0.50 时代旧配置
+        if (!src.contains("global_blur_radius")) {
+            migrateFromLegacy(config);
+        }
+        config.healBlurBaselineIfNeeded();
+        adaptUnsupportedSoftGlass(config, softGlassSupported);
+        return config;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void populateAppUiFields(HyperOpenConfig config, ValueSource src) {
+        config.uiStyle = src.getInt("ui_style", UI_STYLE_MATERIAL);
+        config.themeMode = src.getInt("theme_mode", THEME_FOLLOW_SYSTEM);
+        config.monetColors = src.getBoolean("monet_colors", false);
+        config.barBlur = src.getBoolean("bar_blur", true);
+        config.floatingNavBar = src.getBoolean("floating_nav_bar", false);
+        config.predictiveBack = src.getBoolean("predictive_back", true);
+        config.edgeBack = src.getBoolean("edge_back", true);
+        config.pageSwitchGesture = src.getInt("page_switch_gesture", PAGE_GESTURE_HORIZONTAL);
+    }
+
+    /**
+     * 供 {@code SettingsProvider#METHOD_GET_CONFIG} 将 SharedPreferences 打包为跨进程 Bundle。
+     */
+    public static android.os.Bundle exportProviderBundle(SharedPreferences sp) {
+        ValueSource src = fromSharedPreferences(sp);
+        android.os.Bundle bundle = new android.os.Bundle();
+        bundle.putInt("material_style", src.getInt("material_style", MATERIAL_GAUSSIAN_BLUR));
+        bundle.putInt("offset_y", src.getInt("offset_y", 100));
+        bundle.putInt("region_diameter", src.getInt("region_diameter", 220));
+        bundle.putBoolean("show_region_bg", src.getBoolean("show_region_bg", false));
+        bundle.putBoolean("show_header_pill_bg", src.getBoolean("show_header_pill_bg", false));
+        bundle.putBoolean("show_header_pill", src.getBoolean("show_header_pill", true));
+        bundle.putInt("header_top_margin", src.getInt("header_top_margin", 100));
+        bundle.putInt("header_title_size", src.getInt("header_title_size", 17));
+        bundle.putInt("header_subtitle_size", src.getInt("header_subtitle_size", 11));
+        bundle.putInt("header_blur_radius", src.getInt("header_blur_radius", 25));
+        bundle.putBoolean("header_text_centered", src.getBoolean("header_text_centered", true));
+        bundle.putInt("icon_size", src.getInt("icon_size", 60));
+        bundle.putInt("max_icon_count", src.getInt("max_icon_count", 0));
+        int layoutStyle = src.getInt("layout_style", LAYOUT_HONEYCOMB);
+        bundle.putInt("layout_style", layoutStyle);
+        bundle.putBoolean("stock_system_region", src.getBoolean("stock_system_region", true));
+        bundle.putBoolean("ring_sector_mode", src.getBoolean("ring_sector_mode", true));
+        bundle.putInt("sector_line_color", src.getInt("sector_line_color", 0xFFBFBFBF));
+        bundle.putFloat("sector_line_alpha", src.getFloat("sector_line_alpha", 0.4f));
+        bundle.putInt("sector_dash_length", src.getInt("sector_dash_length", 6));
+        bundle.putInt("sector_dash_gap", src.getInt("sector_dash_gap", 5));
+        bundle.putFloat("sector_line_width", src.getFloat("sector_line_width", 1.2f));
+        bundle.putBoolean("sector_highlight_enabled", src.getBoolean("sector_highlight_enabled", true));
+        bundle.putInt("anim_duration_ms", src.getInt("anim_duration_ms", 320));
+        bundle.putInt("panel_expand_anim_type", normalizePanelExpandAnimType(
+                src.getInt("panel_expand_anim_type", PANEL_EXPAND_BLOOM),
+                layoutStyle,
+                src.getBoolean("stock_system_anim", true)
+        ));
+        bundle.putInt("panel_expand_stagger_ms", src.getInt("panel_expand_stagger_ms", 12));
+        bundle.putBoolean("dismiss_anim_enabled", src.getBoolean("dismiss_anim_enabled", true));
+        bundle.putInt("panel_collapse_anim_type", src.getInt("panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP));
+        bundle.putInt("panel_collapse_duration_ms", src.getInt("panel_collapse_duration_ms", 120));
+        bundle.putInt("panel_collapse_stagger_ms", src.getInt("panel_collapse_stagger_ms", 0));
+        bundle.putFloat("panel_selected_pop_scale", src.getFloat("panel_selected_pop_scale", 1.30f));
+        bundle.putInt("global_hint_color_mode", src.getInt("global_hint_color_mode", HINT_COLOR_MODE_AUTO));
+        bundle.putInt("global_hint_custom_color", src.getInt("global_hint_custom_color", 0xFFFFFFFF));
+        bundle.putInt("default_hint_text_stroke", src.getInt("default_hint_text_stroke", 0));
+        bundle.putInt("default_hint_text_shadow", src.getInt("default_hint_text_shadow", 0));
+        bundle.putInt("default_hint_text_weight", src.getInt("default_hint_text_weight", 3));
+        bundle.putFloat("default_hint_text_letter_spacing", src.getFloat("default_hint_text_letter_spacing", 0f));
+        bundle.putBoolean("default_show_hint_title", src.getBoolean("default_show_hint_title", true));
+        bundle.putBoolean("default_show_hint_subtitle", src.getBoolean("default_show_hint_subtitle", true));
+        bundle.putInt("folder_hover_delay_ms", src.getInt("folder_hover_delay_ms", 250));
+        bundle.putFloat("folder_child_display_range_scale", src.getFloat("folder_child_display_range_scale", 1f));
+        bundle.putInt("folder_child_direction_mode", normalizeFolderChildDirectionMode(
+                src.getInt("folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
+        ));
+        bundle.putFloat("folder_child_direction_offset_deg", src.getFloat("folder_child_direction_offset_deg", 0f));
+        bundle.putInt("folder_child_order_mode", src.getInt("folder_child_order_mode", 0));
+        bundle.putInt("folder_child_min_gap_dp", src.getInt("folder_child_min_gap_dp", 8));
+        bundle.putFloat("folder_child_size_scale", src.getFloat("folder_child_size_scale", 1f));
+        bundle.putInt("folder_child_expand_anim_type", src.getInt("folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING));
+        bundle.putInt("folder_child_expand_duration_ms", src.getInt("folder_child_expand_duration_ms", 180));
+        bundle.putInt("folder_child_expand_stagger_ms", src.getInt("folder_child_expand_stagger_ms", 15));
+        bundle.putInt("folder_child_collapse_anim_type", src.getInt("folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER));
+        bundle.putInt("folder_child_collapse_duration_ms", src.getInt("folder_child_collapse_duration_ms", 140));
+        bundle.putInt("folder_child_collapse_stagger_ms", src.getInt("folder_child_collapse_stagger_ms", 0));
+        bundle.putFloat("folder_child_start_scale", src.getFloat("folder_child_start_scale", 0.1f));
+        bundle.putFloat("folder_child_overshoot", src.getFloat("folder_child_overshoot", 1.2f));
+        bundle.putFloat("max_scale", src.getFloat("max_scale", 1.60f));
+        bundle.putInt("influence_radius", src.getInt("influence_radius", 70));
+        bundle.putFloat("icon_alpha", src.getFloat("icon_alpha", 1.0f));
+        bundle.putFloat("fisheye_zoom_alpha", src.getFloat("fisheye_zoom_alpha", 1.0f));
+        bundle.putFloat("fisheye_other_alpha", src.getFloat("fisheye_other_alpha", 1.0f));
+        bundle.putInt("icon_corner_radius", src.getInt("icon_corner_radius", 50));
+        bundle.putFloat("fullscreen_blur_mask_alpha", src.getFloat("fullscreen_blur_mask_alpha", 1.0f));
+        bundle.putFloat("fullscreen_dim_alpha", src.getFloat("fullscreen_dim_alpha", 0.45f));
+        bundle.putFloat("header_dim_alpha", src.getFloat("header_dim_alpha", 0f));
+        bundle.putFloat("region_dim_alpha", src.getFloat("region_dim_alpha", 0f));
+        bundle.putFloat("bubble_dim_alpha", src.getFloat("bubble_dim_alpha", 0f));
+        bundle.putInt("show_delay_ms", src.getInt("show_delay_ms", 500));
+        bundle.putBoolean("disable_system_enter_anim", src.getBoolean("disable_system_enter_anim", false));
+        bundle.putBoolean("face_unlock_quick_open", src.getBoolean("face_unlock_quick_open", true));
+        bundle.putBoolean("ble_unlock_quick_open", src.getBoolean("ble_unlock_quick_open", true));
+        bundle.putBoolean("disable_ble_unlock_toast", src.getBoolean("disable_ble_unlock_toast", false));
+        bundle.putBoolean("haptic_enabled", src.getBoolean("haptic_enabled", true));
+        bundle.putInt("haptic_strength", src.getInt("haptic_strength", 140));
+        bundle.putInt("haptic_duration_ms", src.getInt("haptic_duration_ms", 24));
+        bundle.putInt("haptic_mode", src.getInt("haptic_mode", HAPTIC_MODE_STOCK));
+        bundle.putInt("haptic_stock_wave_expand", src.getInt("haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS));
+        bundle.putBoolean("haptic_brake_pulse", src.getBoolean("haptic_brake_pulse", false));
+        bundle.putInt("haptic_double_gap_ms", src.getInt("haptic_double_gap_ms", 28));
+        bundle.putBoolean("haptic_slide_enabled", src.getBoolean("haptic_slide_enabled", true));
+        bundle.putInt("haptic_slide_strength", src.getInt("haptic_slide_strength", 100));
+        bundle.putInt("haptic_slide_duration_ms", src.getInt("haptic_slide_duration_ms", 12));
+        bundle.putInt("haptic_slide_mode", src.getInt("haptic_slide_mode", HAPTIC_MODE_STOCK));
+        bundle.putInt("haptic_stock_wave_slide", src.getInt("haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL));
+        bundle.putBoolean("haptic_slide_brake_pulse", src.getBoolean("haptic_slide_brake_pulse", false));
+        bundle.putInt("haptic_slide_double_gap_ms", src.getInt("haptic_slide_double_gap_ms", 28));
+        bundle.putFloat("last_real_fod_x", src.getFloat("last_real_fod_x", 0f));
+        bundle.putFloat("last_real_fod_y", src.getFloat("last_real_fod_y", 0f));
+        bundle.putInt("region_blur_radius", src.getInt("region_blur_radius", 25));
+        bundle.putInt("icon_spacing_offset", src.getInt("icon_spacing_offset", 5));
+        int bubblePad = src.getInt("bubble_padding_percent", 0);
+        bundle.putInt("bubble_padding_percent", bubblePad);
+        bundle.putBoolean("show_bubble_bg",
+                src.contains("show_bubble_bg") ? src.getBoolean("show_bubble_bg", false) : (bubblePad > 0));
+        bundle.putInt("bubble_blur_radius", src.getInt("bubble_blur_radius", 25));
+        // 旧版 selected_icon_scale：仅作迁移折算用途传给 SystemUI 侧合并进 max_scale（已废弃的独立参数）
+        bundle.putFloat("selected_icon_scale", src.getFloat("selected_icon_scale", 1.0f));
+        bundle.putInt("app_icon_crop_mode", src.getInt("app_icon_crop_mode", CROP_ADAPTIVE_EXPAND));
+        bundle.putBoolean("glyph_pad_enabled", src.getBoolean("glyph_pad_enabled", true));
+        bundle.putInt("glyph_pad_color", src.getInt("glyph_pad_color", 0xFF2A82E4));
+        bundle.putInt("glyph_pad_mode", src.getInt("glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT));
+        bundle.putBoolean("icon_glow_effect", false);
+        bundle.putInt("glass_preset", src.getInt("glass_preset", GLASS_PRESET_DEFAULT));
+        bundle.putFloat("glass_refract_ior", src.getFloat("glass_refract_ior", 1.12f));
+        bundle.putFloat("glass_thickness", src.getFloat("glass_thickness", 1.5f));
+        bundle.putFloat("glass_specular", src.getFloat("glass_specular", 0.8f));
+        bundle.putFloat("glass_matte_alpha", src.getFloat("glass_matte_alpha", 0.12f));
+        bundle.putFloat("glass_border_light", src.getFloat("glass_border_light", 0.45f));
+        bundle.putFloat("glass_background_saturation", src.getFloat("glass_background_saturation", 1.5f));
+        bundle.putFloat("glass_background_brightness", src.getFloat("glass_background_brightness", 0f));
+        bundle.putFloat("glass_background_burn", src.getFloat("glass_background_burn", 0f));
+        bundle.putFloat("glass_matte_white_mix", src.getFloat("glass_matte_white_mix", 0f));
+        bundle.putFloat("glass_matte_color_mix", src.getFloat("glass_matte_color_mix", 0.4f));
+        bundle.putFloat("glass_matte_color_power", src.getFloat("glass_matte_color_power", 1.5f));
+        bundle.putFloat("glass_edge_range", src.getFloat("glass_edge_range", 50f));
+        bundle.putFloat("glass_edge_power", src.getFloat("glass_edge_power", 4f));
+        bundle.putFloat("glass_reflect_offset", src.getFloat("glass_reflect_offset", 600f));
+        if (src.contains("global_blur_radius")) {
+            bundle.putInt("global_blur_radius", src.getInt("global_blur_radius", 25));
+        }
+        bundle.putFloat("global_dim_alpha", src.getFloat("global_dim_alpha", 0f));
+        bundle.putBoolean("bubble_material_follow_global", src.getBoolean("bubble_material_follow_global", true));
+        bundle.putBoolean("region_material_follow_global", src.getBoolean("region_material_follow_global", true));
+        bundle.putBoolean("header_material_follow_global", src.getBoolean("header_material_follow_global", true));
+        bundle.putFloat("bubble_glass_matte_alpha", src.getFloat("bubble_glass_matte_alpha", 0.12f));
+        bundle.putFloat("region_glass_matte_alpha", src.getFloat("region_glass_matte_alpha", 0.12f));
+        bundle.putFloat("header_glass_matte_alpha", src.getFloat("header_glass_matte_alpha", 0.12f));
+        bundle.putBoolean("blur_baseline_healed", src.getBoolean("blur_baseline_healed", false));
+        bundle.putString("shortcuts_json", src.getString("shortcuts_json", null));
+        return bundle;
+    }
+
     /**
      * SystemUI 优先通过 ContentProvider 查询跨进程配置，失败时回退 XSharedPreferences
      *
@@ -760,146 +1162,9 @@ public class HyperOpenConfig {
                     "get_config", null, null
                 );
                 if (bundle != null && !bundle.isEmpty()) {
-                    HyperOpenConfig config = new HyperOpenConfig();
-                    config.materialStyle = bundle.getInt("material_style", MATERIAL_GAUSSIAN_BLUR);
-                    config.offsetY = bundle.getInt("offset_y", 100);
-                    config.regionDiameter = bundle.getInt("region_diameter", 220);
-                    config.showRegionBg = bundle.getBoolean("show_region_bg", false);
-                    config.showHeaderPillBg = bundle.getBoolean("show_header_pill_bg", false);
-                    config.showHeaderPill = bundle.getBoolean("show_header_pill", true);
-                    config.headerTopMargin = bundle.getInt("header_top_margin", 100);
-                    config.headerTitleSize = bundle.getInt("header_title_size", 17);
-                    config.headerSubtitleSize = bundle.getInt("header_subtitle_size", 11);
-                    config.headerBlurRadius = bundle.getInt("header_blur_radius", 25);
-                    config.headerTextCentered = bundle.getBoolean("header_text_centered", true);
-                    config.iconSize = bundle.getInt("icon_size", 60);
-                    config.maxIconCount = bundle.getInt("max_icon_count", 0);
-                    config.layoutStyle = bundle.getInt("layout_style", LAYOUT_HONEYCOMB);
-                    config.ringSectorMode = bundle.getBoolean("ring_sector_mode", true);
-                    config.sectorLineColor = bundle.getInt("sector_line_color", 0xFFBFBFBF);
-                    config.sectorLineAlpha = bundle.getFloat("sector_line_alpha", 0.4f);
-                    config.sectorDashLength = bundle.getInt("sector_dash_length", 6);
-                    config.sectorDashGap = bundle.getInt("sector_dash_gap", 5);
-                    config.sectorLineWidth = bundle.getFloat("sector_line_width", 1.2f);
-                    config.sectorHighlightEnabled = bundle.getBoolean("sector_highlight_enabled", true);
-                    config.animDurationMs = bundle.getInt("anim_duration_ms", 320);
-                    config.panelExpandAnimType = normalizePanelExpandAnimType(
-                            bundle.getInt("panel_expand_anim_type", PANEL_EXPAND_BLOOM),
-                            config.layoutStyle,
-                            bundle.getBoolean("stock_system_anim", true)
-                    );
-                    config.panelExpandStaggerMs = bundle.getInt("panel_expand_stagger_ms", 12);
-                    config.dismissAnimEnabled = bundle.getBoolean("dismiss_anim_enabled", true);
-                    config.panelCollapseAnimType = bundle.getInt("panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP);
-                    config.panelCollapseDurationMs = bundle.getInt("panel_collapse_duration_ms", 120);
-                    config.panelCollapseStaggerMs = bundle.getInt("panel_collapse_stagger_ms", 0);
-                    config.panelSelectedPopScale = bundle.getFloat("panel_selected_pop_scale", 1.30f);
-                    config.globalHintColorMode = bundle.getInt("global_hint_color_mode", HINT_COLOR_MODE_AUTO);
-                    config.globalHintCustomColor = bundle.getInt("global_hint_custom_color", 0xFFFFFFFF);
-                    config.defaultHintTextStroke = bundle.getInt("default_hint_text_stroke", 0);
-                    config.defaultHintTextShadow = bundle.getInt("default_hint_text_shadow", 0);
-                    config.defaultHintTextWeight = bundle.getInt("default_hint_text_weight", 3);
-                    config.defaultHintTextLetterSpacing = bundle.getFloat("default_hint_text_letter_spacing", 0f);
-                    config.defaultShowHintTitle = bundle.getBoolean("default_show_hint_title", true);
-                    config.defaultShowHintSubtitle = bundle.getBoolean("default_show_hint_subtitle", true);
-                    config.folderHoverDelayMs = bundle.getInt("folder_hover_delay_ms", 250);
-                    config.stockSystemRegion = bundle.getBoolean("stock_system_region", true);
-                    config.folderChildDisplayRangeScale = bundle.getFloat("folder_child_display_range_scale", 1f);
-                    config.folderChildDirectionMode = normalizeFolderChildDirectionMode(
-                            bundle.getInt("folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
-                    );
-                    config.folderChildDirectionOffsetDeg = bundle.getFloat("folder_child_direction_offset_deg", 0f);
-                    config.folderChildOrderMode = bundle.getInt("folder_child_order_mode", 0);
-                    config.folderChildMinGapDp = bundle.getInt("folder_child_min_gap_dp", 8);
-                    config.folderChildSizeScale = bundle.getFloat("folder_child_size_scale", 1f);
-                    config.folderChildExpandAnimType = bundle.getInt("folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING);
-                    config.folderChildExpandDurationMs = bundle.getInt("folder_child_expand_duration_ms", 180);
-                    config.folderChildExpandStaggerMs = bundle.getInt("folder_child_expand_stagger_ms", 15);
-                    config.folderChildCollapseAnimType = bundle.getInt("folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER);
-                    config.folderChildCollapseDurationMs = bundle.getInt("folder_child_collapse_duration_ms", 140);
-                    config.folderChildCollapseStaggerMs = bundle.getInt("folder_child_collapse_stagger_ms", 0);
-                    config.folderChildStartScale = bundle.getFloat("folder_child_start_scale", 0.1f);
-                    config.folderChildOvershoot = bundle.getFloat("folder_child_overshoot", 1.2f);
-                    config.maxScale = bundle.getFloat("max_scale", 1.60f);
-                    config.influenceRadius = bundle.getInt("influence_radius", 70);
-                    config.iconAlpha = bundle.getFloat("icon_alpha", 1.0f);
-                    config.fisheyeZoomAlpha = bundle.getFloat("fisheye_zoom_alpha", 1.0f);
-                    config.fisheyeOtherAlpha = bundle.getFloat("fisheye_other_alpha", 1.0f);
-                    config.iconCornerRadius = bundle.getInt("icon_corner_radius", 50);
-                    config.fullscreenBlurMaskAlpha = bundle.getFloat("fullscreen_blur_mask_alpha", 1.0f);
-                    config.fullscreenDimAlpha = bundle.getFloat("fullscreen_dim_alpha", 0.45f);
-                    config.headerDimAlpha = bundle.getFloat("header_dim_alpha", 0f);
-                    config.regionDimAlpha = bundle.getFloat("region_dim_alpha", 0f);
-                    config.bubbleDimAlpha = bundle.getFloat("bubble_dim_alpha", 0f);
-                    config.showDelayMs = bundle.getInt("show_delay_ms", 500);
-                    config.disableSystemEnterAnim = bundle.getBoolean("disable_system_enter_anim", false);
-                    config.faceUnlockQuickOpen = bundle.getBoolean("face_unlock_quick_open", true);
-                    config.bleUnlockQuickOpen = bundle.getBoolean("ble_unlock_quick_open", true);
-                    config.disableBleUnlockToast = bundle.getBoolean("disable_ble_unlock_toast", false);
-                    config.hapticEnabled = bundle.getBoolean("haptic_enabled", true);
-                    config.hapticStrength = bundle.getInt("haptic_strength", 140);
-                    config.hapticDurationMs = bundle.getInt("haptic_duration_ms", 24);
-                    config.hapticMode = bundle.getInt("haptic_mode", HAPTIC_MODE_STOCK);
-                    config.hapticStockWaveExpand = bundle.getInt("haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS);
-                    config.hapticBrakePulse = bundle.getBoolean("haptic_brake_pulse", false);
-                    config.hapticDoubleGapMs = bundle.getInt("haptic_double_gap_ms", 28);
-                    config.hapticSlideEnabled = bundle.getBoolean("haptic_slide_enabled", true);
-                    config.hapticSlideStrength = bundle.getInt("haptic_slide_strength", 100);
-                    config.hapticSlideDurationMs = bundle.getInt("haptic_slide_duration_ms", 12);
-                    config.hapticSlideMode = bundle.getInt("haptic_slide_mode", HAPTIC_MODE_STOCK);
-                    config.hapticStockWaveSlide = bundle.getInt("haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL);
-                    config.hapticSlideBrakePulse = bundle.getBoolean("haptic_slide_brake_pulse", false);
-                    config.hapticSlideDoubleGapMs = bundle.getInt("haptic_slide_double_gap_ms", 28);
-                    config.lastRealFodX = bundle.getFloat("last_real_fod_x", 0f);
-                    config.lastRealFodY = bundle.getFloat("last_real_fod_y", 0f);
-                    config.regionBlurRadius = bundle.getInt("region_blur_radius", 25);
-                    config.iconSpacingOffset = bundle.getInt("icon_spacing_offset", 5);
-                    config.bubblePaddingPercent = bundle.getInt("bubble_padding_percent", 0);
-                    config.showBubbleBg = bundle.containsKey("show_bubble_bg")
-                            ? bundle.getBoolean("show_bubble_bg", false)
-                            : (config.bubblePaddingPercent > 0);
-                    config.bubbleBlurRadius = bundle.getInt("bubble_blur_radius", 25);
-                    // 旧版 selected_icon_scale 折算迁移：峰值 maxScale × selectedIconScale 一次性合并进 maxScale
-                    migrateLegacySelectedScale(config, bundle.getFloat("selected_icon_scale", 1.0f));
-                    config.appIconCropMode = bundle.getInt("app_icon_crop_mode", CROP_ADAPTIVE_EXPAND);
-                    config.glyphPadEnabled = bundle.getBoolean("glyph_pad_enabled", true);
-                    config.glyphPadColor = bundle.getInt("glyph_pad_color", 0xFF2A82E4);
-                    config.glyphPadMode = bundle.getInt("glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT);
-                    config.iconGlowEffect = false;
-
-                    config.glassPreset = bundle.getInt("glass_preset", GLASS_PRESET_DEFAULT);
-                    config.glassRefractIor = bundle.getFloat("glass_refract_ior", 1.12f);
-                    config.glassThickness = bundle.getFloat("glass_thickness", 1.5f);
-                    config.glassSpecular = bundle.getFloat("glass_specular", 0.8f);
-                    config.glassMatteAlpha = bundle.getFloat("glass_matte_alpha", 0.12f);
-                    config.glassBorderLight = bundle.getFloat("glass_border_light", 0.45f);
-                    config.glassBackgroundSaturation = bundle.getFloat("glass_background_saturation", 1.5f);
-                    config.glassBackgroundBrightness = bundle.getFloat("glass_background_brightness", 0f);
-                    config.glassBackgroundBurn = bundle.getFloat("glass_background_burn", 0f);
-                    config.glassMatteWhiteMix = bundle.getFloat("glass_matte_white_mix", 0f);
-                    config.glassMatteColorMix = bundle.getFloat("glass_matte_color_mix", 0.4f);
-                    config.glassMatteColorPower = bundle.getFloat("glass_matte_color_power", 1.5f);
-                    config.glassEdgeRange = bundle.getFloat("glass_edge_range", 50f);
-                    config.glassEdgePower = bundle.getFloat("glass_edge_power", 4f);
-                    config.glassReflectOffset = bundle.getFloat("glass_reflect_offset", 600f);
-                    config.globalBlurRadius = bundle.getInt("global_blur_radius", 25);
-                    config.globalDimAlpha = bundle.getFloat("global_dim_alpha", 0f);
-                    config.bubbleMaterialFollowGlobal = bundle.getBoolean("bubble_material_follow_global", true);
-                    config.regionMaterialFollowGlobal = bundle.getBoolean("region_material_follow_global", true);
-                    config.headerMaterialFollowGlobal = bundle.getBoolean("header_material_follow_global", true);
-                    config.bubbleGlassMatteAlpha = bundle.getFloat("bubble_glass_matte_alpha", 0.12f);
-                    config.regionGlassMatteAlpha = bundle.getFloat("region_glass_matte_alpha", 0.12f);
-                    config.headerGlassMatteAlpha = bundle.getFloat("header_glass_matte_alpha", 0.12f);
-                    config.blurBaselineHealed = bundle.getBoolean("blur_baseline_healed", false);
-
-                    if (!bundle.containsKey("global_blur_radius")) {
-                        migrateFromLegacy(config);
-                    }
-                    config.healBlurBaselineIfNeeded();
-                    adaptUnsupportedSoftGlass(config);
-
-                    String jsonStr = bundle.getString("shortcuts_json", null);
-                    config.shortcuts = parseShortcutsJson(jsonStr);
+                    ValueSource src = fromBundle(bundle);
+                    HyperOpenConfig config = fromValueSource(src, true, HyperOSMaterialFactory.isSoftGlassSupported());
+                    config.shortcuts = parseShortcutsJson(src.getString("shortcuts_json", null));
                     Log.i(TAG, "成功通过 ContentProvider 读取最新配置: offsetY=" + config.offsetY + ", items=" + config.shortcuts.size());
                     return config;
                 }
@@ -937,147 +1202,9 @@ public class HyperOpenConfig {
             xPrefs.reload();
         }
 
-        HyperOpenConfig config = new HyperOpenConfig();
-        config.materialStyle = safeGetInt(xPrefs, "material_style", MATERIAL_GAUSSIAN_BLUR);
-        config.offsetY = safeGetInt(xPrefs, "offset_y", 100);
-        config.regionDiameter = safeGetInt(xPrefs, "region_diameter", 220);
-        config.showRegionBg = safeGetBoolean(xPrefs, "show_region_bg", false);
-        config.showHeaderPillBg = safeGetBoolean(xPrefs, "show_header_pill_bg", false);
-        config.showHeaderPill = safeGetBoolean(xPrefs, "show_header_pill", true);
-        config.headerTopMargin = safeGetInt(xPrefs, "header_top_margin", 100);
-        config.headerTitleSize = safeGetInt(xPrefs, "header_title_size", 17);
-        config.headerSubtitleSize = safeGetInt(xPrefs, "header_subtitle_size", 11);
-        config.headerBlurRadius = safeGetInt(xPrefs, "header_blur_radius", 25);
-        config.headerTextCentered = safeGetBoolean(xPrefs, "header_text_centered", true);
-        config.iconSize = safeGetInt(xPrefs, "icon_size", 60);
-        config.maxIconCount = safeGetInt(xPrefs, "max_icon_count", 0);
-        config.layoutStyle = safeGetInt(xPrefs, "layout_style", LAYOUT_HONEYCOMB);
-        config.ringSectorMode = safeGetBoolean(xPrefs, "ring_sector_mode", true);
-        config.sectorLineColor = safeGetInt(xPrefs, "sector_line_color", 0xFFBFBFBF);
-        config.sectorLineAlpha = safeGetFloat(xPrefs, "sector_line_alpha", 0.4f);
-        config.sectorDashLength = safeGetInt(xPrefs, "sector_dash_length", 6);
-        config.sectorDashGap = safeGetInt(xPrefs, "sector_dash_gap", 5);
-        config.sectorLineWidth = safeGetFloat(xPrefs, "sector_line_width", 1.2f);
-        config.sectorHighlightEnabled = safeGetBoolean(xPrefs, "sector_highlight_enabled", true);
-        config.animDurationMs = safeGetInt(xPrefs, "anim_duration_ms", 320);
-        config.panelExpandAnimType = normalizePanelExpandAnimType(
-                safeGetInt(xPrefs, "panel_expand_anim_type", PANEL_EXPAND_BLOOM),
-                config.layoutStyle,
-                safeGetBoolean(xPrefs, "stock_system_anim", true)
-        );
-        config.panelExpandStaggerMs = safeGetInt(xPrefs, "panel_expand_stagger_ms", 12);
-        config.dismissAnimEnabled = safeGetBoolean(xPrefs, "dismiss_anim_enabled", true);
-        config.panelCollapseAnimType = safeGetInt(xPrefs, "panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP);
-        config.panelCollapseDurationMs = safeGetInt(xPrefs, "panel_collapse_duration_ms", 120);
-        config.panelCollapseStaggerMs = safeGetInt(xPrefs, "panel_collapse_stagger_ms", 0);
-        config.panelSelectedPopScale = safeGetFloat(xPrefs, "panel_selected_pop_scale", 1.30f);
-        config.globalHintColorMode = safeGetInt(xPrefs, "global_hint_color_mode", HINT_COLOR_MODE_AUTO);
-        config.globalHintCustomColor = safeGetInt(xPrefs, "global_hint_custom_color", 0xFFFFFFFF);
-        config.defaultHintTextStroke = safeGetInt(xPrefs, "default_hint_text_stroke", 0);
-        config.defaultHintTextShadow = safeGetInt(xPrefs, "default_hint_text_shadow", 0);
-        config.defaultHintTextWeight = safeGetInt(xPrefs, "default_hint_text_weight", 3);
-        config.defaultHintTextLetterSpacing = safeGetFloat(xPrefs, "default_hint_text_letter_spacing", 0f);
-        config.defaultShowHintTitle = safeGetBoolean(xPrefs, "default_show_hint_title", true);
-        config.defaultShowHintSubtitle = safeGetBoolean(xPrefs, "default_show_hint_subtitle", true);
-        config.folderHoverDelayMs = safeGetInt(xPrefs, "folder_hover_delay_ms", 250);
-        config.stockSystemRegion = safeGetBoolean(xPrefs, "stock_system_region", true);
-        config.folderChildDisplayRangeScale = safeGetFloat(xPrefs, "folder_child_display_range_scale", 1f);
-        config.folderChildDirectionMode = normalizeFolderChildDirectionMode(
-                safeGetInt(xPrefs, "folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
-        );
-        config.folderChildDirectionOffsetDeg = safeGetFloat(xPrefs, "folder_child_direction_offset_deg", 0f);
-        config.folderChildOrderMode = safeGetInt(xPrefs, "folder_child_order_mode", 0);
-        config.folderChildMinGapDp = safeGetInt(xPrefs, "folder_child_min_gap_dp", 8);
-        config.folderChildSizeScale = safeGetFloat(xPrefs, "folder_child_size_scale", 1f);
-        config.folderChildExpandAnimType = safeGetInt(xPrefs, "folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING);
-        config.folderChildExpandDurationMs = safeGetInt(xPrefs, "folder_child_expand_duration_ms", 180);
-        config.folderChildExpandStaggerMs = safeGetInt(xPrefs, "folder_child_expand_stagger_ms", 15);
-        config.folderChildCollapseAnimType = safeGetInt(xPrefs, "folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER);
-        config.folderChildCollapseDurationMs = safeGetInt(xPrefs, "folder_child_collapse_duration_ms", 140);
-        config.folderChildCollapseStaggerMs = safeGetInt(xPrefs, "folder_child_collapse_stagger_ms", 0);
-        config.folderChildStartScale = safeGetFloat(xPrefs, "folder_child_start_scale", 0.1f);
-        config.folderChildOvershoot = safeGetFloat(xPrefs, "folder_child_overshoot", 1.2f);
-        config.maxScale = safeGetFloat(xPrefs, "max_scale", 1.60f);
-        config.influenceRadius = safeGetInt(xPrefs, "influence_radius", 70);
-        config.iconAlpha = safeGetFloat(xPrefs, "icon_alpha", 1.0f);
-        config.fisheyeZoomAlpha = safeGetFloat(xPrefs, "fisheye_zoom_alpha", 1.0f);
-        config.fisheyeOtherAlpha = safeGetFloat(xPrefs, "fisheye_other_alpha", 1.0f);
-        config.iconCornerRadius = safeGetInt(xPrefs, "icon_corner_radius", 50);
-        config.fullscreenBlurMaskAlpha = safeGetFloat(xPrefs, "fullscreen_blur_mask_alpha", 1.0f);
-        config.fullscreenDimAlpha = safeGetFloat(xPrefs, "fullscreen_dim_alpha", 0.45f);
-        config.headerDimAlpha = safeGetFloat(xPrefs, "header_dim_alpha", 0f);
-        config.regionDimAlpha = safeGetFloat(xPrefs, "region_dim_alpha", 0f);
-        config.bubbleDimAlpha = safeGetFloat(xPrefs, "bubble_dim_alpha", 0f);
-        config.showDelayMs = safeGetInt(xPrefs, "show_delay_ms", 500);
-        config.disableSystemEnterAnim = safeGetBoolean(xPrefs, "disable_system_enter_anim", false);
-        config.faceUnlockQuickOpen = safeGetBoolean(xPrefs, "face_unlock_quick_open", true);
-        config.bleUnlockQuickOpen = safeGetBoolean(xPrefs, "ble_unlock_quick_open", true);
-        config.disableBleUnlockToast = safeGetBoolean(xPrefs, "disable_ble_unlock_toast", false);
-        config.hapticEnabled = safeGetBoolean(xPrefs, "haptic_enabled", true);
-        config.hapticStrength = safeGetInt(xPrefs, "haptic_strength", 140);
-        config.hapticDurationMs = safeGetInt(xPrefs, "haptic_duration_ms", 24);
-        config.hapticMode = safeGetInt(xPrefs, "haptic_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveExpand = safeGetInt(xPrefs, "haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS);
-        config.hapticBrakePulse = safeGetBoolean(xPrefs, "haptic_brake_pulse", false);
-        config.hapticDoubleGapMs = safeGetInt(xPrefs, "haptic_double_gap_ms", 28);
-        config.hapticSlideEnabled = safeGetBoolean(xPrefs, "haptic_slide_enabled", true);
-        config.hapticSlideStrength = safeGetInt(xPrefs, "haptic_slide_strength", 100);
-        config.hapticSlideDurationMs = safeGetInt(xPrefs, "haptic_slide_duration_ms", 12);
-        config.hapticSlideMode = safeGetInt(xPrefs, "haptic_slide_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveSlide = safeGetInt(xPrefs, "haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL);
-        config.hapticSlideBrakePulse = safeGetBoolean(xPrefs, "haptic_slide_brake_pulse", false);
-        config.hapticSlideDoubleGapMs = safeGetInt(xPrefs, "haptic_slide_double_gap_ms", 28);
-        config.lastRealFodX = safeGetFloat(xPrefs, "last_real_fod_x", 0f);
-        config.lastRealFodY = safeGetFloat(xPrefs, "last_real_fod_y", 0f);
-        config.regionBlurRadius = safeGetInt(xPrefs, "region_blur_radius", 25);
-        config.iconSpacingOffset = safeGetInt(xPrefs, "icon_spacing_offset", 5);
-        config.bubblePaddingPercent = safeGetInt(xPrefs, "bubble_padding_percent", 0);
-        config.showBubbleBg = xPrefs.contains("show_bubble_bg")
-                ? safeGetBoolean(xPrefs, "show_bubble_bg", false)
-                : (config.bubblePaddingPercent > 0);
-        config.bubbleBlurRadius = safeGetInt(xPrefs, "bubble_blur_radius", 25);
-        // 旧版 selected_icon_scale 折算迁移：峰值 maxScale × selectedIconScale 一次性合并进 maxScale
-        migrateLegacySelectedScale(config, safeGetFloat(xPrefs, "selected_icon_scale", 1.0f));
-        config.appIconCropMode = safeGetInt(xPrefs, "app_icon_crop_mode", CROP_ADAPTIVE_EXPAND);
-        config.glyphPadEnabled = safeGetBoolean(xPrefs, "glyph_pad_enabled", true);
-        config.glyphPadColor = safeGetInt(xPrefs, "glyph_pad_color", 0xFF2A82E4);
-        config.glyphPadMode = safeGetInt(xPrefs, "glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT);
-        config.iconGlowEffect = false;
-
-        config.glassPreset = safeGetInt(xPrefs, "glass_preset", GLASS_PRESET_DEFAULT);
-        config.glassRefractIor = safeGetFloat(xPrefs, "glass_refract_ior", 1.12f);
-        config.glassThickness = safeGetFloat(xPrefs, "glass_thickness", 1.5f);
-        config.glassSpecular = safeGetFloat(xPrefs, "glass_specular", 0.8f);
-        config.glassMatteAlpha = safeGetFloat(xPrefs, "glass_matte_alpha", 0.12f);
-        config.glassBorderLight = safeGetFloat(xPrefs, "glass_border_light", 0.45f);
-        config.glassBackgroundSaturation = safeGetFloat(xPrefs, "glass_background_saturation", 1.5f);
-        config.glassBackgroundBrightness = safeGetFloat(xPrefs, "glass_background_brightness", 0f);
-        config.glassBackgroundBurn = safeGetFloat(xPrefs, "glass_background_burn", 0f);
-        config.glassMatteWhiteMix = safeGetFloat(xPrefs, "glass_matte_white_mix", 0f);
-        config.glassMatteColorMix = safeGetFloat(xPrefs, "glass_matte_color_mix", 0.4f);
-        config.glassMatteColorPower = safeGetFloat(xPrefs, "glass_matte_color_power", 1.5f);
-        config.glassEdgeRange = safeGetFloat(xPrefs, "glass_edge_range", 50f);
-        config.glassEdgePower = safeGetFloat(xPrefs, "glass_edge_power", 4f);
-        config.glassReflectOffset = safeGetFloat(xPrefs, "glass_reflect_offset", 600f);
-        config.globalBlurRadius = safeGetInt(xPrefs, "global_blur_radius", 25);
-        config.globalDimAlpha = safeGetFloat(xPrefs, "global_dim_alpha", 0f);
-        config.bubbleMaterialFollowGlobal = safeGetBoolean(xPrefs, "bubble_material_follow_global", true);
-        config.regionMaterialFollowGlobal = safeGetBoolean(xPrefs, "region_material_follow_global", true);
-        config.headerMaterialFollowGlobal = safeGetBoolean(xPrefs, "header_material_follow_global", true);
-        config.bubbleGlassMatteAlpha = safeGetFloat(xPrefs, "bubble_glass_matte_alpha", 0.12f);
-        config.regionGlassMatteAlpha = safeGetFloat(xPrefs, "region_glass_matte_alpha", 0.12f);
-        config.headerGlassMatteAlpha = safeGetFloat(xPrefs, "header_glass_matte_alpha", 0.12f);
-        config.blurBaselineHealed = safeGetBoolean(xPrefs, "blur_baseline_healed", false);
-
-        // 旧配置迁移
-        if (!xPrefs.contains("global_blur_radius")) {
-            migrateFromLegacy(config);
-        }
-        config.healBlurBaselineIfNeeded();
-        adaptUnsupportedSoftGlass(config);
-
-        String jsonStr = safeGetString(xPrefs, "shortcuts_json", null);
-        config.shortcuts = parseShortcutsJson(jsonStr);
+        ValueSource src = fromSharedPreferences(xPrefs);
+        HyperOpenConfig config = fromValueSource(src, true, HyperOSMaterialFactory.isSoftGlassSupported());
+        config.shortcuts = parseShortcutsJson(src.getString("shortcuts_json", null));
         return config;
     }
 
@@ -1093,160 +1220,14 @@ public class HyperOpenConfig {
      *
      * @param loadShortcuts true 时解析 shortcuts_json；false 时跳过 JSON 反序列化（供仅更新面板参数的快速保存或预览镜像使用）
      */
-    @SuppressWarnings("deprecation")
     public static HyperOpenConfig loadFromApp(Context context, boolean loadShortcuts) {
         // Direct Boot：配置统一存 DE 存储（旧版 CE 数据由 DePrefs 一次性迁移）
         SharedPreferences sp = io.github.qmryqmm.hyperopen.util.DePrefs.get(context, PREF_NAME);
-        HyperOpenConfig config = new HyperOpenConfig();
-        config.materialStyle = safeGetInt(sp, "material_style", MATERIAL_GAUSSIAN_BLUR);
-        config.uiStyle = safeGetInt(sp, "ui_style", UI_STYLE_MATERIAL);
-        config.themeMode = safeGetInt(sp, "theme_mode", THEME_FOLLOW_SYSTEM);
-        config.monetColors = safeGetBoolean(sp, "monet_colors", false);
-        config.barBlur = safeGetBoolean(sp, "bar_blur", true);
-        config.floatingNavBar = safeGetBoolean(sp, "floating_nav_bar", false);
-        config.predictiveBack = safeGetBoolean(sp, "predictive_back", true);
-        config.edgeBack = safeGetBoolean(sp, "edge_back", true);
-        config.pageSwitchGesture = safeGetInt(sp, "page_switch_gesture", PAGE_GESTURE_HORIZONTAL);
-        config.offsetY = safeGetInt(sp, "offset_y", 100);
-        config.regionDiameter = safeGetInt(sp, "region_diameter", 220);
-        config.showRegionBg = safeGetBoolean(sp, "show_region_bg", false);
-        config.showHeaderPillBg = safeGetBoolean(sp, "show_header_pill_bg", false);
-        config.showHeaderPill = safeGetBoolean(sp, "show_header_pill", true);
-        config.headerTopMargin = safeGetInt(sp, "header_top_margin", 100);
-        config.headerTitleSize = safeGetInt(sp, "header_title_size", 17);
-        config.headerSubtitleSize = safeGetInt(sp, "header_subtitle_size", 11);
-        config.headerBlurRadius = safeGetInt(sp, "header_blur_radius", 25);
-        config.headerTextCentered = safeGetBoolean(sp, "header_text_centered", true);
-        config.iconSize = safeGetInt(sp, "icon_size", 60);
-        config.maxIconCount = safeGetInt(sp, "max_icon_count", 0);
-        config.layoutStyle = safeGetInt(sp, "layout_style", LAYOUT_HONEYCOMB);
-        config.ringSectorMode = safeGetBoolean(sp, "ring_sector_mode", true);
-        config.sectorLineColor = safeGetInt(sp, "sector_line_color", 0xFFBFBFBF);
-        config.sectorLineAlpha = safeGetFloat(sp, "sector_line_alpha", 0.4f);
-        config.sectorDashLength = safeGetInt(sp, "sector_dash_length", 6);
-        config.sectorDashGap = safeGetInt(sp, "sector_dash_gap", 5);
-        config.sectorLineWidth = safeGetFloat(sp, "sector_line_width", 1.2f);
-        config.sectorHighlightEnabled = safeGetBoolean(sp, "sector_highlight_enabled", true);
-        config.animDurationMs = safeGetInt(sp, "anim_duration_ms", 320);
-        config.panelExpandAnimType = normalizePanelExpandAnimType(
-                safeGetInt(sp, "panel_expand_anim_type", PANEL_EXPAND_BLOOM),
-                config.layoutStyle,
-                safeGetBoolean(sp, "stock_system_anim", true)
-        );
-        config.panelExpandStaggerMs = safeGetInt(sp, "panel_expand_stagger_ms", 12);
-        config.dismissAnimEnabled = safeGetBoolean(sp, "dismiss_anim_enabled", true);
-        config.panelCollapseAnimType = safeGetInt(sp, "panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP);
-        config.panelCollapseDurationMs = safeGetInt(sp, "panel_collapse_duration_ms", 120);
-        config.panelCollapseStaggerMs = safeGetInt(sp, "panel_collapse_stagger_ms", 0);
-        config.panelSelectedPopScale = safeGetFloat(sp, "panel_selected_pop_scale", 1.30f);
-        config.globalHintColorMode = safeGetInt(sp, "global_hint_color_mode", HINT_COLOR_MODE_AUTO);
-        config.globalHintCustomColor = safeGetInt(sp, "global_hint_custom_color", 0xFFFFFFFF);
-        config.defaultHintTextStroke = safeGetInt(sp, "default_hint_text_stroke", 0);
-        config.defaultHintTextShadow = safeGetInt(sp, "default_hint_text_shadow", 0);
-        config.defaultHintTextWeight = safeGetInt(sp, "default_hint_text_weight", 3);
-        config.defaultHintTextLetterSpacing = safeGetFloat(sp, "default_hint_text_letter_spacing", 0f);
-        config.defaultShowHintTitle = safeGetBoolean(sp, "default_show_hint_title", true);
-        config.defaultShowHintSubtitle = safeGetBoolean(sp, "default_show_hint_subtitle", true);
-        config.folderHoverDelayMs = safeGetInt(sp, "folder_hover_delay_ms", 250);
-        config.stockSystemRegion = safeGetBoolean(sp, "stock_system_region", true);
-        config.folderChildDisplayRangeScale = safeGetFloat(sp, "folder_child_display_range_scale", 1f);
-        config.folderChildDirectionMode = normalizeFolderChildDirectionMode(
-                safeGetInt(sp, "folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
-        );
-        config.folderChildDirectionOffsetDeg = safeGetFloat(sp, "folder_child_direction_offset_deg", 0f);
-        config.folderChildOrderMode = safeGetInt(sp, "folder_child_order_mode", 0);
-        config.folderChildMinGapDp = safeGetInt(sp, "folder_child_min_gap_dp", 8);
-        config.folderChildSizeScale = safeGetFloat(sp, "folder_child_size_scale", 1f);
-        config.folderChildExpandAnimType = safeGetInt(sp, "folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING);
-        config.folderChildExpandDurationMs = safeGetInt(sp, "folder_child_expand_duration_ms", 180);
-        config.folderChildExpandStaggerMs = safeGetInt(sp, "folder_child_expand_stagger_ms", 15);
-        config.folderChildCollapseAnimType = safeGetInt(sp, "folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER);
-        config.folderChildCollapseDurationMs = safeGetInt(sp, "folder_child_collapse_duration_ms", 140);
-        config.folderChildCollapseStaggerMs = safeGetInt(sp, "folder_child_collapse_stagger_ms", 0);
-        config.folderChildStartScale = safeGetFloat(sp, "folder_child_start_scale", 0.1f);
-        config.folderChildOvershoot = safeGetFloat(sp, "folder_child_overshoot", 1.2f);
-        config.maxScale = safeGetFloat(sp, "max_scale", 1.60f);
-        config.influenceRadius = safeGetInt(sp, "influence_radius", 70);
-        config.iconAlpha = safeGetFloat(sp, "icon_alpha", 1.0f);
-        config.fisheyeZoomAlpha = safeGetFloat(sp, "fisheye_zoom_alpha", 1.0f);
-        config.fisheyeOtherAlpha = safeGetFloat(sp, "fisheye_other_alpha", 1.0f);
-        config.iconCornerRadius = safeGetInt(sp, "icon_corner_radius", 50);
-        config.fullscreenBlurMaskAlpha = safeGetFloat(sp, "fullscreen_blur_mask_alpha", 1.0f);
-        config.fullscreenDimAlpha = safeGetFloat(sp, "fullscreen_dim_alpha", 0.45f);
-        config.headerDimAlpha = safeGetFloat(sp, "header_dim_alpha", 0f);
-        config.regionDimAlpha = safeGetFloat(sp, "region_dim_alpha", 0f);
-        config.bubbleDimAlpha = safeGetFloat(sp, "bubble_dim_alpha", 0f);
-        config.showDelayMs = safeGetInt(sp, "show_delay_ms", 500);
-        config.disableSystemEnterAnim = safeGetBoolean(sp, "disable_system_enter_anim", false);
-        config.faceUnlockQuickOpen = safeGetBoolean(sp, "face_unlock_quick_open", true);
-        config.bleUnlockQuickOpen = safeGetBoolean(sp, "ble_unlock_quick_open", true);
-        config.disableBleUnlockToast = safeGetBoolean(sp, "disable_ble_unlock_toast", false);
-        config.hapticEnabled = safeGetBoolean(sp, "haptic_enabled", true);
-        config.hapticStrength = safeGetInt(sp, "haptic_strength", 140);
-        config.hapticDurationMs = safeGetInt(sp, "haptic_duration_ms", 24);
-        config.hapticMode = safeGetInt(sp, "haptic_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveExpand = safeGetInt(sp, "haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS);
-        config.hapticBrakePulse = safeGetBoolean(sp, "haptic_brake_pulse", false);
-        config.hapticDoubleGapMs = safeGetInt(sp, "haptic_double_gap_ms", 28);
-        config.hapticSlideEnabled = safeGetBoolean(sp, "haptic_slide_enabled", true);
-        config.hapticSlideStrength = safeGetInt(sp, "haptic_slide_strength", 100);
-        config.hapticSlideDurationMs = safeGetInt(sp, "haptic_slide_duration_ms", 12);
-        config.hapticSlideMode = safeGetInt(sp, "haptic_slide_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveSlide = safeGetInt(sp, "haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL);
-        config.hapticSlideBrakePulse = safeGetBoolean(sp, "haptic_slide_brake_pulse", false);
-        config.hapticSlideDoubleGapMs = safeGetInt(sp, "haptic_slide_double_gap_ms", 28);
-        config.lastRealFodX = safeGetFloat(sp, "last_real_fod_x", 0f);
-        config.lastRealFodY = safeGetFloat(sp, "last_real_fod_y", 0f);
-        config.regionBlurRadius = safeGetInt(sp, "region_blur_radius", 25);
-        config.iconSpacingOffset = safeGetInt(sp, "icon_spacing_offset", 5);
-        config.bubblePaddingPercent = safeGetInt(sp, "bubble_padding_percent", 0);
-        config.showBubbleBg = sp.contains("show_bubble_bg")
-                ? safeGetBoolean(sp, "show_bubble_bg", false)
-                : (config.bubblePaddingPercent > 0);
-        config.bubbleBlurRadius = safeGetInt(sp, "bubble_blur_radius", 25);
-        // 旧版 selected_icon_scale 折算迁移：峰值 maxScale × selectedIconScale 一次性合并进 maxScale
-        migrateLegacySelectedScale(config, safeGetFloat(sp, "selected_icon_scale", 1.0f));
-        config.appIconCropMode = safeGetInt(sp, "app_icon_crop_mode", CROP_ADAPTIVE_EXPAND);
-        config.glyphPadEnabled = safeGetBoolean(sp, "glyph_pad_enabled", true);
-        config.glyphPadColor = safeGetInt(sp, "glyph_pad_color", 0xFF2A82E4);
-        config.glyphPadMode = safeGetInt(sp, "glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT);
-        config.iconGlowEffect = false;
-
-        config.glassPreset = safeGetInt(sp, "glass_preset", GLASS_PRESET_DEFAULT);
-        config.glassRefractIor = safeGetFloat(sp, "glass_refract_ior", 1.12f);
-        config.glassThickness = safeGetFloat(sp, "glass_thickness", 1.5f);
-        config.glassSpecular = safeGetFloat(sp, "glass_specular", 0.8f);
-        config.glassMatteAlpha = safeGetFloat(sp, "glass_matte_alpha", 0.12f);
-        config.glassBorderLight = safeGetFloat(sp, "glass_border_light", 0.45f);
-        config.glassBackgroundSaturation = safeGetFloat(sp, "glass_background_saturation", 1.5f);
-        config.glassBackgroundBrightness = safeGetFloat(sp, "glass_background_brightness", 0f);
-        config.glassBackgroundBurn = safeGetFloat(sp, "glass_background_burn", 0f);
-        config.glassMatteWhiteMix = safeGetFloat(sp, "glass_matte_white_mix", 0f);
-        config.glassMatteColorMix = safeGetFloat(sp, "glass_matte_color_mix", 0.4f);
-        config.glassMatteColorPower = safeGetFloat(sp, "glass_matte_color_power", 1.5f);
-        config.glassEdgeRange = safeGetFloat(sp, "glass_edge_range", 50f);
-        config.glassEdgePower = safeGetFloat(sp, "glass_edge_power", 4f);
-        config.glassReflectOffset = safeGetFloat(sp, "glass_reflect_offset", 600f);
-        config.globalBlurRadius = safeGetInt(sp, "global_blur_radius", 25);
-        config.globalDimAlpha = safeGetFloat(sp, "global_dim_alpha", 0f);
-        config.bubbleMaterialFollowGlobal = safeGetBoolean(sp, "bubble_material_follow_global", true);
-        config.regionMaterialFollowGlobal = safeGetBoolean(sp, "region_material_follow_global", true);
-        config.headerMaterialFollowGlobal = safeGetBoolean(sp, "header_material_follow_global", true);
-        config.bubbleGlassMatteAlpha = safeGetFloat(sp, "bubble_glass_matte_alpha", 0.12f);
-        config.regionGlassMatteAlpha = safeGetFloat(sp, "region_glass_matte_alpha", 0.12f);
-        config.headerGlassMatteAlpha = safeGetFloat(sp, "header_glass_matte_alpha", 0.12f);
-        config.blurBaselineHealed = safeGetBoolean(sp, "blur_baseline_healed", false);
-
-        // 旧配置迁移：global_blur_radius key 不存在 = v0.50 时代旧配置
-        if (!sp.contains("global_blur_radius")) {
-            migrateFromLegacy(config);
-        }
-        config.healBlurBaselineIfNeeded();
-        adaptUnsupportedSoftGlass(config);
-
+        ValueSource src = fromSharedPreferences(sp);
+        HyperOpenConfig config = fromValueSource(src, true, HyperOSMaterialFactory.isSoftGlassSupported());
+        populateAppUiFields(config, src);
         if (loadShortcuts) {
-            String jsonStr = safeGetString(sp, "shortcuts_json", null);
-            config.shortcuts = parseShortcutsJson(jsonStr);
+            config.shortcuts = parseShortcutsJson(src.getString("shortcuts_json", null));
         }
         return config;
     }
@@ -1307,141 +1288,11 @@ public class HyperOpenConfig {
      * 使用完全一致的默认值与旧版迁移规则，供差异检测使用（不读取 App 界面设置及 FOD 实测坐标）。
      */
     public static HyperOpenConfig fromBackupValues(JSONObject values) {
-        HyperOpenConfig config = new HyperOpenConfig();
-        config.materialStyle = readInt(values, "material_style", MATERIAL_GAUSSIAN_BLUR);
-        config.offsetY = readInt(values, "offset_y", 100);
-        config.regionDiameter = readInt(values, "region_diameter", 220);
-        config.showRegionBg = readBoolean(values, "show_region_bg", false);
-        config.showHeaderPillBg = readBoolean(values, "show_header_pill_bg", false);
-        config.showHeaderPill = readBoolean(values, "show_header_pill", true);
-        config.headerTopMargin = readInt(values, "header_top_margin", 100);
-        config.headerTitleSize = readInt(values, "header_title_size", 17);
-        config.headerSubtitleSize = readInt(values, "header_subtitle_size", 11);
-        config.headerBlurRadius = readInt(values, "header_blur_radius", 25);
-        config.headerTextCentered = readBoolean(values, "header_text_centered", true);
-        config.iconSize = readInt(values, "icon_size", 60);
-        config.maxIconCount = readInt(values, "max_icon_count", 0);
-        config.layoutStyle = readInt(values, "layout_style", LAYOUT_HONEYCOMB);
-        config.ringSectorMode = readBoolean(values, "ring_sector_mode", true);
-        config.sectorLineColor = readInt(values, "sector_line_color", 0xFFBFBFBF);
-        config.sectorLineAlpha = readFloat(values, "sector_line_alpha", 0.4f);
-        config.sectorDashLength = readInt(values, "sector_dash_length", 6);
-        config.sectorDashGap = readInt(values, "sector_dash_gap", 5);
-        config.sectorLineWidth = readFloat(values, "sector_line_width", 1.2f);
-        config.sectorHighlightEnabled = readBoolean(values, "sector_highlight_enabled", true);
-        config.animDurationMs = readInt(values, "anim_duration_ms", 320);
-        config.panelExpandAnimType = normalizePanelExpandAnimType(
-                readInt(values, "panel_expand_anim_type", PANEL_EXPAND_BLOOM),
-                config.layoutStyle,
-                readBoolean(values, "stock_system_anim", true)
-        );
-        config.panelExpandStaggerMs = readInt(values, "panel_expand_stagger_ms", 12);
-        config.dismissAnimEnabled = readBoolean(values, "dismiss_anim_enabled", true);
-        config.panelCollapseAnimType = readInt(values, "panel_collapse_anim_type", PANEL_COLLAPSE_SELECTED_POP);
-        config.panelCollapseDurationMs = readInt(values, "panel_collapse_duration_ms", 120);
-        config.panelCollapseStaggerMs = readInt(values, "panel_collapse_stagger_ms", 0);
-        config.panelSelectedPopScale = readFloat(values, "panel_selected_pop_scale", 1.30f);
-        config.globalHintColorMode = readInt(values, "global_hint_color_mode", HINT_COLOR_MODE_AUTO);
-        config.globalHintCustomColor = readInt(values, "global_hint_custom_color", 0xFFFFFFFF);
-        config.defaultHintTextStroke = readInt(values, "default_hint_text_stroke", 0);
-        config.defaultHintTextShadow = readInt(values, "default_hint_text_shadow", 0);
-        config.defaultHintTextWeight = readInt(values, "default_hint_text_weight", 3);
-        config.defaultHintTextLetterSpacing = readFloat(values, "default_hint_text_letter_spacing", 0f);
-        config.defaultShowHintTitle = readBoolean(values, "default_show_hint_title", true);
-        config.defaultShowHintSubtitle = readBoolean(values, "default_show_hint_subtitle", true);
-        config.folderHoverDelayMs = readInt(values, "folder_hover_delay_ms", 250);
-        config.stockSystemRegion = readBoolean(values, "stock_system_region", true);
-        config.folderChildDisplayRangeScale = readFloat(values, "folder_child_display_range_scale", 1f);
-        config.folderChildDirectionMode = normalizeFolderChildDirectionMode(
-                readInt(values, "folder_child_direction_mode", FOLDER_CHILD_DIRECTION_OUTWARD)
-        );
-        config.folderChildDirectionOffsetDeg = readFloat(values, "folder_child_direction_offset_deg", 0f);
-        config.folderChildOrderMode = readInt(values, "folder_child_order_mode", 0);
-        config.folderChildMinGapDp = readInt(values, "folder_child_min_gap_dp", 8);
-        config.folderChildSizeScale = readFloat(values, "folder_child_size_scale", 1f);
-        config.folderChildExpandAnimType = readInt(values, "folder_child_expand_anim_type", FOLDER_CHILD_EXPAND_FAN_SPRING);
-        config.folderChildExpandDurationMs = readInt(values, "folder_child_expand_duration_ms", 180);
-        config.folderChildExpandStaggerMs = readInt(values, "folder_child_expand_stagger_ms", 15);
-        config.folderChildCollapseAnimType = readInt(values, "folder_child_collapse_anim_type", FOLDER_CHILD_COLLAPSE_CENTER);
-        config.folderChildCollapseDurationMs = readInt(values, "folder_child_collapse_duration_ms", 140);
-        config.folderChildCollapseStaggerMs = readInt(values, "folder_child_collapse_stagger_ms", 0);
-        config.folderChildStartScale = readFloat(values, "folder_child_start_scale", 0.1f);
-        config.folderChildOvershoot = readFloat(values, "folder_child_overshoot", 1.2f);
-        config.maxScale = readFloat(values, "max_scale", 1.60f);
-        config.influenceRadius = readInt(values, "influence_radius", 70);
-        config.iconAlpha = readFloat(values, "icon_alpha", 1.0f);
-        config.fisheyeZoomAlpha = readFloat(values, "fisheye_zoom_alpha", 1.0f);
-        config.fisheyeOtherAlpha = readFloat(values, "fisheye_other_alpha", 1.0f);
-        config.iconCornerRadius = readInt(values, "icon_corner_radius", 50);
-        config.fullscreenBlurMaskAlpha = readFloat(values, "fullscreen_blur_mask_alpha", 1.0f);
-        config.fullscreenDimAlpha = readFloat(values, "fullscreen_dim_alpha", 0.45f);
-        config.headerDimAlpha = readFloat(values, "header_dim_alpha", 0f);
-        config.regionDimAlpha = readFloat(values, "region_dim_alpha", 0f);
-        config.bubbleDimAlpha = readFloat(values, "bubble_dim_alpha", 0f);
-        config.showDelayMs = readInt(values, "show_delay_ms", 500);
-        config.disableSystemEnterAnim = readBoolean(values, "disable_system_enter_anim", false);
-        config.faceUnlockQuickOpen = readBoolean(values, "face_unlock_quick_open", true);
-        config.bleUnlockQuickOpen = readBoolean(values, "ble_unlock_quick_open", true);
-        config.disableBleUnlockToast = readBoolean(values, "disable_ble_unlock_toast", false);
-        config.hapticEnabled = readBoolean(values, "haptic_enabled", true);
-        config.hapticStrength = readInt(values, "haptic_strength", 140);
-        config.hapticDurationMs = readInt(values, "haptic_duration_ms", 24);
-        config.hapticMode = readInt(values, "haptic_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveExpand = readInt(values, "haptic_stock_wave_expand", HAPTIC_STOCK_WAVE_LONG_PRESS);
-        config.hapticBrakePulse = readBoolean(values, "haptic_brake_pulse", false);
-        config.hapticDoubleGapMs = readInt(values, "haptic_double_gap_ms", 28);
-        config.hapticSlideEnabled = readBoolean(values, "haptic_slide_enabled", true);
-        config.hapticSlideStrength = readInt(values, "haptic_slide_strength", 100);
-        config.hapticSlideDurationMs = readInt(values, "haptic_slide_duration_ms", 12);
-        config.hapticSlideMode = readInt(values, "haptic_slide_mode", HAPTIC_MODE_STOCK);
-        config.hapticStockWaveSlide = readInt(values, "haptic_stock_wave_slide", HAPTIC_STOCK_WAVE_MESH_NORMAL);
-        config.hapticSlideBrakePulse = readBoolean(values, "haptic_slide_brake_pulse", false);
-        config.hapticSlideDoubleGapMs = readInt(values, "haptic_slide_double_gap_ms", 28);
-        config.regionBlurRadius = readInt(values, "region_blur_radius", 25);
-        config.iconSpacingOffset = readInt(values, "icon_spacing_offset", 5);
-        config.bubblePaddingPercent = readInt(values, "bubble_padding_percent", 0);
-        config.showBubbleBg = (values != null && values.has("show_bubble_bg"))
-                ? readBoolean(values, "show_bubble_bg", false)
-                : (config.bubblePaddingPercent > 0);
-        config.bubbleBlurRadius = readInt(values, "bubble_blur_radius", 25);
-        migrateLegacySelectedScale(config, readFloat(values, "selected_icon_scale", 1.0f));
-        config.appIconCropMode = readInt(values, "app_icon_crop_mode", CROP_ADAPTIVE_EXPAND);
-        config.glyphPadEnabled = readBoolean(values, "glyph_pad_enabled", true);
-        config.glyphPadColor = readInt(values, "glyph_pad_color", 0xFF2A82E4);
-        config.glyphPadMode = readInt(values, "glyph_pad_mode", GLYPH_PAD_MODE_TRANSLUCENT);
-        config.iconGlowEffect = false;
+        return fromBackupValues(values, HyperOSMaterialFactory.isSoftGlassSupported());
+    }
 
-        config.glassPreset = readInt(values, "glass_preset", GLASS_PRESET_DEFAULT);
-        config.glassRefractIor = readFloat(values, "glass_refract_ior", 1.12f);
-        config.glassThickness = readFloat(values, "glass_thickness", 1.5f);
-        config.glassSpecular = readFloat(values, "glass_specular", 0.8f);
-        config.glassMatteAlpha = readFloat(values, "glass_matte_alpha", 0.12f);
-        config.glassBorderLight = readFloat(values, "glass_border_light", 0.45f);
-        config.glassBackgroundSaturation = readFloat(values, "glass_background_saturation", 1.5f);
-        config.glassBackgroundBrightness = readFloat(values, "glass_background_brightness", 0f);
-        config.glassBackgroundBurn = readFloat(values, "glass_background_burn", 0f);
-        config.glassMatteWhiteMix = readFloat(values, "glass_matte_white_mix", 0f);
-        config.glassMatteColorMix = readFloat(values, "glass_matte_color_mix", 0.4f);
-        config.glassMatteColorPower = readFloat(values, "glass_matte_color_power", 1.5f);
-        config.glassEdgeRange = readFloat(values, "glass_edge_range", 50f);
-        config.glassEdgePower = readFloat(values, "glass_edge_power", 4f);
-        config.glassReflectOffset = readFloat(values, "glass_reflect_offset", 600f);
-        config.globalBlurRadius = readInt(values, "global_blur_radius", 25);
-        config.globalDimAlpha = readFloat(values, "global_dim_alpha", 0f);
-        config.bubbleMaterialFollowGlobal = readBoolean(values, "bubble_material_follow_global", true);
-        config.regionMaterialFollowGlobal = readBoolean(values, "region_material_follow_global", true);
-        config.headerMaterialFollowGlobal = readBoolean(values, "header_material_follow_global", true);
-        config.bubbleGlassMatteAlpha = readFloat(values, "bubble_glass_matte_alpha", 0.12f);
-        config.regionGlassMatteAlpha = readFloat(values, "region_glass_matte_alpha", 0.12f);
-        config.headerGlassMatteAlpha = readFloat(values, "header_glass_matte_alpha", 0.12f);
-        config.blurBaselineHealed = readBoolean(values, "blur_baseline_healed", false);
-
-        if (values == null || !values.has("global_blur_radius")) {
-            migrateFromLegacy(config);
-        }
-        config.healBlurBaselineIfNeeded();
-        adaptUnsupportedSoftGlass(config);
-        return config;
+    static HyperOpenConfig fromBackupValues(JSONObject values, boolean softGlassSupported) {
+        return fromValueSource(fromBackupJson(values), false, softGlassSupported);
     }
 
     /** 逐项比对面板参数是否完全一致（忽略 App 界面设置、运行时状态及快捷方式列表）。 */
@@ -1589,6 +1440,13 @@ public class HyperOpenConfig {
         JSONObject item = values.optJSONObject(key);
         if (item == null || item.isNull("v")) return def;
         return item.optBoolean("v", def);
+    }
+
+    private static String readString(JSONObject values, String key, String def) {
+        if (values == null) return def;
+        JSONObject item = values.optJSONObject(key);
+        if (item == null || item.isNull("v")) return def;
+        return item.optString("v", def);
     }
 
     /**
