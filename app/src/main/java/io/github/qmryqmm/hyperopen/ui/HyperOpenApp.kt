@@ -1793,46 +1793,7 @@ fun HyperOpenApp(
         persistParamsImmediate()
     }
 
-    // 拦截系统返回键与手势返回：在二级页或多选时优先处理
-    LaunchedEffect(
-        activity,
-        subPage,
-        page,
-        shortcutsTreeState.multiSelect,
-        configProfileSelectionState.multiSelect,
-    ) {
-        activity?.backPressConsumer = {
-            if (subPage == 0 && page == 1 && shortcutsTreeState.multiSelect) {
-                shortcutsTreeState.interactionState.clearSelection()
-                true
-            } else if (subPage == 0 && page == 2 && configProfileSelectionState.multiSelect) {
-                configProfileSelectionState.clear()
-                true
-            } else {
-                when (subPage) {
-                    2 -> {
-                        requestEditBackTrigger++
-                        true
-                    }
-                    3 -> {
-                        // 排版预览页：有未保存修改时弹「是否保存」，否则直接退出
-                        requestPreviewExit()
-                        true
-                    }
-                    else -> if (subPage != 0) {
-                        subPage = 0
-                        editingItem = null
-                        editingChildFolder = null
-                        editingChildReturnToEditor = false
-                        editingChildFolderIsNew = false
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-        }
-    }
+    // 拦截系统返回键与手势返回：统一由 Compose BackHandler 接入 OnBackPressedDispatcher / Android 13+ 预测性返回
     BackHandler(
         enabled = subPage != 0 ||
             (page == 1 && shortcutsTreeState.multiSelect) ||

@@ -196,8 +196,8 @@ fun SettingsPage(
                     .fillMaxWidth(),
             ) {
                 ArrowPreference(
-                    title = "\u91cd\u542f\u7cfb\u7edf\u754c\u9762",
-                    summary = "\u91cd\u542f SystemUI \u4f7f\u914d\u7f6e\u7acb\u5373\u751f\u6548\uff08\u9700\u8981 Root \u6743\u9650\uff09",
+                    title = "重启系统界面",
+                    summary = "重启 SystemUI 使配置立即生效（需要 Root 权限）",
                     startAction = {
                         Icon(
                             imageVector = MiuixIcons.Reset,
@@ -312,9 +312,9 @@ fun restartSystemUi(ctx: android.content.Context) {
             val p = ProcessBuilder("su", "-c", "pkill -f com.android.systemui || killall com.android.systemui")
                 .redirectErrorStream(true)
                 .start()
-            if (p.waitFor() != 0) toast("\u91cd\u542f\u5931\u8d25\uff1a\u8bf7\u786e\u8ba4\u5df2\u6388\u4e88 Root \u6743\u9650")
+            if (p.waitFor() != 0) toast("重启失败：请确认已授予 Root 权限")
         } catch (t: Throwable) {
-            toast("\u91cd\u542f\u5931\u8d25\uff1a\u672a\u83b7\u53d6\u5230 Root \u6743\u9650")
+            toast("重启失败：未获取到 Root 权限")
         }
     }.start()
 }
@@ -333,7 +333,7 @@ fun AboutLine(label: String, value: String, url: String? = null) {
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         } catch (_: Throwable) {
-                            Toast.makeText(ctx, "\u65e0\u6cd5\u6253\u5f00\u94fe\u63a5", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "无法打开链接", Toast.LENGTH_SHORT).show()
                         }
                     }
                 } else Modifier

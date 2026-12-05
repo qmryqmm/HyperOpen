@@ -10,21 +10,9 @@ import io.github.qmryqmm.hyperopen.util.DePrefs
  * 模块主设置入口 Activity。
  * 承担职责：
  *   1. Direct Boot 开机加密锁定期向设备保护存储 (DE) 的一次性数据迁移；
- *   2. 加载模块持久化配置并在 Compose 运行时提供环境；
- *   3. 挂载返回键拦截分发接口 [backPressConsumer]（供子组件优雅拦截未保存编辑与全屏预览返回）。
+ *   2. 加载模块持久化配置并在 Compose 运行时提供环境（页面返回拦截由 Compose BackHandler / OnBackPressedDispatcher 统一处理）。
  */
 class MainActivity : ComponentActivity() {
-
-    internal var backPressConsumer: (() -> Boolean)? = null
-
-    @Deprecated("Deprecated in Java")
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (backPressConsumer?.invoke() == true) {
-            return
-        }
-        super.onBackPressed()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -31,8 +31,9 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- 关闭系统自动备份：避免市场密钥（author_secret / manage_token_*）与本机 FOD 坐标/安全态随备份迁移或泄露；配置已提供独立 JSON 导入导出 -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"

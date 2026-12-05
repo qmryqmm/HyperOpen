@@ -89,9 +89,11 @@ private fun ApplySystemBars(dark: Boolean, backgroundColor: Color) {
                 appearance,
             )
         } else {
+            @Suppress("DEPRECATION")
             val navFlag = if (Build.VERSION.SDK_INT >= 26) {
                 View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             } else 0
+            @Suppress("DEPRECATION")
             val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or navFlag
             @Suppress("DEPRECATION")
             view.systemUiVisibility = if (dark) {

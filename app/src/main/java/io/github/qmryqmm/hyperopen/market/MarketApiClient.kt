@@ -34,6 +34,10 @@ object MarketApiClient {
     private const val CACHE_DIR_NAME = "market_http_cache"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
+    private const val MAX_CACHE_FILES = 100
+    private const val MAX_CACHE_TOTAL_BYTES = 20L * 1024L * 1024L
+    private const val MAX_CACHE_TMP_AGE_MS = 5L * 60L * 1000L
+    private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     private val CACHE_LOCK = Any()
 
     private data class HttpResult(
@@ -701,7 +705,15 @@ object MarketApiClient {
                 val obj = JSONObject(raw)
                 val etag = obj.optString("etag", "")
                 val body = obj.optString("body", "")
-                if (body.isBlank()) null else CachedEntry(etag = etag, body = body)
+                if (body.isBlank()) {
+                    null
+                } else {
+                    try {
+                        file.setLastModified(System.currentTimeMillis())
+                    } catch (_: Throwable) {
+                    }
+                    CachedEntry(etag = etag, body = body)
+                }
             } catch (_: Throwable) {
                 null
             }
@@ -721,8 +733,51 @@ object MarketApiClient {
                 tmp.writeText(wrapper.toString(), StandardCharsets.UTF_8)
                 if (target.exists()) target.delete()
                 tmp.renameTo(target)
+                pruneCacheDirLocked(target.parentFile)
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    private fun pruneCacheDirLocked(dir: File?) {
+        try {
+            if (dir == null || !dir.isDirectory) return
+            val files = dir.listFiles() ?: return
+            val now = System.currentTimeMillis()
+            val jsonFiles = ArrayList<File>(files.size)
+            for (f in files) {
+                if (!f.isFile) continue
+                val name = f.name
+                if (name.endsWith(".tmp")) {
+                    if (now - f.lastModified() > MAX_CACHE_TMP_AGE_MS) {
+                        f.delete()
+                    }
+                    continue
+                }
+                if (name.endsWith(".json")) {
+                    jsonFiles.add(f)
+                }
+            }
+            var remainingCount = jsonFiles.size
+            var totalBytes = 0L
+            for (f in jsonFiles) {
+                totalBytes += f.length().coerceAtLeast(0L)
+            }
+            if (remainingCount <= MAX_CACHE_FILES && totalBytes <= MAX_CACHE_TOTAL_BYTES) {
+                return
+            }
+            jsonFiles.sortBy { it.lastModified() }
+            for (f in jsonFiles) {
+                if (remainingCount <= MAX_CACHE_FILES && totalBytes <= MAX_CACHE_TOTAL_BYTES) {
+                    break
+                }
+                val len = f.length().coerceAtLeast(0L)
+                if (f.delete()) {
+                    remainingCount--
+                    totalBytes = (totalBytes - len).coerceAtLeast(0L)
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -738,10 +793,19 @@ object MarketApiClient {
     private fun readAllUtf8(input: InputStream): String {
         val bos = ByteArrayOutputStream()
         val buf = ByteArray(8192)
+        var total = 0
         while (true) {
             val n = input.read(buf)
             if (n <= 0) break
+            if (total + n > MAX_RESPONSE_BYTES) {
+                throw MarketApiException(
+                    statusCode = 0,
+                    message = "市场服务器响应体积异常（超过 2 MB 上限）",
+                    isNetworkError = false,
+                )
+            }
             bos.write(buf, 0, n)
+            total += n
         }
         return bos.toString(StandardCharsets.UTF_8.name())
     }
