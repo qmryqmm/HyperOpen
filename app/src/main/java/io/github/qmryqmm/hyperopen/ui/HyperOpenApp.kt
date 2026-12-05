@@ -217,6 +217,7 @@ fun HyperOpenApp(
     var disableSystemEnterAnim by remember { mutableStateOf(initialConfig.disableSystemEnterAnim) }
     var faceUnlockQuickOpen by remember { mutableStateOf(initialConfig.faceUnlockQuickOpen) }
     var bleUnlockQuickOpen by remember { mutableStateOf(initialConfig.bleUnlockQuickOpen) }
+    var disableBleUnlockToast by remember { mutableStateOf(initialConfig.disableBleUnlockToast) }
     var hapticEnabled by remember { mutableStateOf(initialConfig.hapticEnabled) }
     var hapticStrength by remember { mutableFloatStateOf(initialConfig.hapticStrength.toFloat()) }
     var hapticDurationMs by remember { mutableFloatStateOf(initialConfig.hapticDurationMs.toFloat()) }
@@ -404,6 +405,7 @@ fun HyperOpenApp(
         c.disableSystemEnterAnim = disableSystemEnterAnim
         c.faceUnlockQuickOpen = faceUnlockQuickOpen
         c.bleUnlockQuickOpen = bleUnlockQuickOpen
+        c.disableBleUnlockToast = disableBleUnlockToast
         c.hapticEnabled = hapticEnabled
         c.hapticStrength = hapticStrength.toInt()
         c.hapticDurationMs = hapticDurationMs.toInt()
@@ -833,6 +835,7 @@ fun HyperOpenApp(
             disableSystemEnterAnim = config.disableSystemEnterAnim
             faceUnlockQuickOpen = config.faceUnlockQuickOpen
             bleUnlockQuickOpen = config.bleUnlockQuickOpen
+            disableBleUnlockToast = config.disableBleUnlockToast
             hapticEnabled = config.hapticEnabled
             hapticStrength = config.hapticStrength.toFloat()
             hapticDurationMs = config.hapticDurationMs.toFloat()
@@ -1555,6 +1558,7 @@ fun HyperOpenApp(
             this.disableSystemEnterAnim = disableSystemEnterAnim
             this.faceUnlockQuickOpen = faceUnlockQuickOpen
             this.bleUnlockQuickOpen = bleUnlockQuickOpen
+            this.disableBleUnlockToast = disableBleUnlockToast
             this.hapticEnabled = hapticEnabled
             this.hapticStrength = hapticStrength.toInt()
             this.hapticDurationMs = hapticDurationMs.toInt()
@@ -2455,6 +2459,8 @@ fun HyperOpenApp(
                                 onFaceUnlockQuickOpen = { faceUnlockQuickOpen = it; persistParamsImmediate() },
                                 bleUnlockQuickOpen = bleUnlockQuickOpen,
                                 onBleUnlockQuickOpen = { bleUnlockQuickOpen = it; persistParamsImmediate() },
+                                disableBleUnlockToast = disableBleUnlockToast,
+                                onDisableBleUnlockToast = { disableBleUnlockToast = it; persistParamsImmediate() },
                             )
                         }
                         val pagesContent: @Composable () -> Unit = {

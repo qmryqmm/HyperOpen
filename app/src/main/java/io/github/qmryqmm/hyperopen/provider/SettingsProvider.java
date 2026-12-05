@@ -300,6 +300,7 @@ public class SettingsProvider extends ContentProvider {
                 bundle.putBoolean("disable_system_enter_anim", safeGetBoolean(sp, "disable_system_enter_anim", false));
                 bundle.putBoolean("face_unlock_quick_open", safeGetBoolean(sp, "face_unlock_quick_open", true));
                 bundle.putBoolean("ble_unlock_quick_open", safeGetBoolean(sp, "ble_unlock_quick_open", true));
+                bundle.putBoolean("disable_ble_unlock_toast", safeGetBoolean(sp, "disable_ble_unlock_toast", false));
                 bundle.putBoolean("haptic_enabled", safeGetBoolean(sp, "haptic_enabled", true));
                 bundle.putInt("haptic_strength", safeGetInt(sp, "haptic_strength", 140));
                 bundle.putInt("haptic_duration_ms", safeGetInt(sp, "haptic_duration_ms", 24));

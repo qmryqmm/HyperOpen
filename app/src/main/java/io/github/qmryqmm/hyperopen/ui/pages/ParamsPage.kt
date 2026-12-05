@@ -292,6 +292,7 @@ fun ParamsPage(
     disableSystemEnterAnim: Boolean, onDisableSystemEnterAnim: (Boolean) -> Unit,
     faceUnlockQuickOpen: Boolean, onFaceUnlockQuickOpen: (Boolean) -> Unit,
     bleUnlockQuickOpen: Boolean, onBleUnlockQuickOpen: (Boolean) -> Unit,
+    disableBleUnlockToast: Boolean, onDisableBleUnlockToast: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -1021,6 +1022,12 @@ fun ParamsPage(
                         summary = "蓝牙设备或可信设备解锁停留在锁屏时，长按指纹进入桌面并继续唤出快捷方式（短按轻触仅进入桌面）",
                         checked = bleUnlockQuickOpen,
                         onCheckedChange = onBleUnlockQuickOpen,
+                    )
+                    SwitchPreference(
+                        title = "关闭蓝牙解锁成功提示",
+                        summary = "蓝牙设备解锁手机时，拦截系统界面弹出的「已通过蓝牙设备解锁」Toast 提示",
+                        checked = disableBleUnlockToast,
+                        onCheckedChange = onDisableBleUnlockToast,
                     )
                     SmallTitle(text = "面板展开")
                     RadioButtonPreference(

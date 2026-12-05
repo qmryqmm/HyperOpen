@@ -267,6 +267,8 @@ public class HyperOpenConfig {
     public boolean faceUnlockQuickOpen = true;
     /** 蓝牙设备或 Android 可信设备解锁成功停留在锁屏时，按指纹进桌面并支持长按唤出快捷方式 (默认开启) */
     public boolean bleUnlockQuickOpen = true;
+    /** 蓝牙设备解锁成功时，关闭系统界面弹出的「已通过蓝牙设备解锁」Toast 提示 (默认关闭，保持系统原生弹出) */
+    public boolean disableBleUnlockToast = false;
 
     /* ===== 震动反馈配置（进入展开与手指滑动完全解耦独立控制） ===== */
     /** 进入快捷方式展开面板时的震动总开关 */
@@ -831,6 +833,7 @@ public class HyperOpenConfig {
                     config.disableSystemEnterAnim = bundle.getBoolean("disable_system_enter_anim", false);
                     config.faceUnlockQuickOpen = bundle.getBoolean("face_unlock_quick_open", true);
                     config.bleUnlockQuickOpen = bundle.getBoolean("ble_unlock_quick_open", true);
+                    config.disableBleUnlockToast = bundle.getBoolean("disable_ble_unlock_toast", false);
                     config.hapticEnabled = bundle.getBoolean("haptic_enabled", true);
                     config.hapticStrength = bundle.getInt("haptic_strength", 140);
                     config.hapticDurationMs = bundle.getInt("haptic_duration_ms", 24);
@@ -1007,6 +1010,7 @@ public class HyperOpenConfig {
         config.disableSystemEnterAnim = safeGetBoolean(xPrefs, "disable_system_enter_anim", false);
         config.faceUnlockQuickOpen = safeGetBoolean(xPrefs, "face_unlock_quick_open", true);
         config.bleUnlockQuickOpen = safeGetBoolean(xPrefs, "ble_unlock_quick_open", true);
+        config.disableBleUnlockToast = safeGetBoolean(xPrefs, "disable_ble_unlock_toast", false);
         config.hapticEnabled = safeGetBoolean(xPrefs, "haptic_enabled", true);
         config.hapticStrength = safeGetInt(xPrefs, "haptic_strength", 140);
         config.hapticDurationMs = safeGetInt(xPrefs, "haptic_duration_ms", 24);
@@ -1174,6 +1178,7 @@ public class HyperOpenConfig {
         config.disableSystemEnterAnim = safeGetBoolean(sp, "disable_system_enter_anim", false);
         config.faceUnlockQuickOpen = safeGetBoolean(sp, "face_unlock_quick_open", true);
         config.bleUnlockQuickOpen = safeGetBoolean(sp, "ble_unlock_quick_open", true);
+        config.disableBleUnlockToast = safeGetBoolean(sp, "disable_ble_unlock_toast", false);
         config.hapticEnabled = safeGetBoolean(sp, "haptic_enabled", true);
         config.hapticStrength = safeGetInt(sp, "haptic_strength", 140);
         config.hapticDurationMs = safeGetInt(sp, "haptic_duration_ms", 24);
@@ -1375,6 +1380,7 @@ public class HyperOpenConfig {
         config.disableSystemEnterAnim = readBoolean(values, "disable_system_enter_anim", false);
         config.faceUnlockQuickOpen = readBoolean(values, "face_unlock_quick_open", true);
         config.bleUnlockQuickOpen = readBoolean(values, "ble_unlock_quick_open", true);
+        config.disableBleUnlockToast = readBoolean(values, "disable_ble_unlock_toast", false);
         config.hapticEnabled = readBoolean(values, "haptic_enabled", true);
         config.hapticStrength = readInt(values, "haptic_strength", 140);
         config.hapticDurationMs = readInt(values, "haptic_duration_ms", 24);
@@ -1508,6 +1514,7 @@ public class HyperOpenConfig {
                 && disableSystemEnterAnim == other.disableSystemEnterAnim
                 && faceUnlockQuickOpen == other.faceUnlockQuickOpen
                 && bleUnlockQuickOpen == other.bleUnlockQuickOpen
+                && disableBleUnlockToast == other.disableBleUnlockToast
                 && hapticEnabled == other.hapticEnabled
                 && hapticStrength == other.hapticStrength
                 && hapticDurationMs == other.hapticDurationMs
@@ -1718,6 +1725,7 @@ public class HyperOpenConfig {
             .putBoolean("disable_system_enter_anim", disableSystemEnterAnim)
             .putBoolean("face_unlock_quick_open", faceUnlockQuickOpen)
             .putBoolean("ble_unlock_quick_open", bleUnlockQuickOpen)
+            .putBoolean("disable_ble_unlock_toast", disableBleUnlockToast)
             .putBoolean("haptic_enabled", hapticEnabled)
             .putInt("haptic_strength", hapticStrength)
             .putInt("haptic_duration_ms", hapticDurationMs)
