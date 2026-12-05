@@ -1,3 +1,4 @@
+// Worker 端到端集成测试：CORS/CSP、限流回退、作者/配置/快捷方式全流程与管理审核
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,6 +13,7 @@ import { enforceAtomicRateLimits } from "../src/rateLimit.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaSql = fs.readFileSync(path.resolve(__dirname, "../schema.sql"), "utf8");
 
+// 基于 node:sqlite 内存库模拟 Cloudflare D1 接口
 function createMemoryD1() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON;");
@@ -87,6 +89,7 @@ function createMemoryD1() {
   };
 }
 
+// 模拟 Workers ExecutionContext（支持收集并等待 waitUntil 异步任务）
 function createExecContext() {
   const pending = [];
   return {
@@ -99,6 +102,7 @@ function createExecContext() {
   };
 }
 
+// 模拟 Cloudflare 边缘 Cache API
 function createMockEdgeCaches() {
   const store = new Map();
   return {
@@ -207,7 +211,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   const env = makeEnv(db, { ADMIN_ALLOWED_ORIGINS: "https://panel.example.org" });
   const ctx = createExecContext();
 
-  // 1. Public endpoint exposes wildcard CORS without Authorization header
+  // 1. 公开接口返回通配符 CORS，且不包含 Authorization 允许头
   const pubOpt = await worker.fetch(
     makeRequest("/api/configs", {
       method: "OPTIONS",
@@ -220,7 +224,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   assert.equal(pubOpt.headers.get("Access-Control-Allow-Origin"), "*");
   assert.ok(!pubOpt.headers.get("Access-Control-Allow-Headers").includes("Authorization"));
 
-  // 2. Disallowed cross-origin preflight to /api/admin/* returns 403
+  // 2. 未授权跨站来源访问 /api/admin/* 预检返回 403
   const blockedOpt = await worker.fetch(
     makeRequest("/api/admin/items", {
       method: "OPTIONS",
@@ -232,7 +236,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   assert.equal(blockedOpt.status, 403);
   assert.equal(blockedOpt.headers.get("Access-Control-Allow-Origin"), null);
 
-  // 3. Allowed admin origin gets echoed back with Vary: Origin
+  // 3. 允许的管理后台来源原样回显并附带 Vary: Origin
   const sameOpt = await worker.fetch(
     makeRequest("/api/admin/items", {
       method: "OPTIONS",
@@ -256,7 +260,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   assert.equal(allowListedOpt.status, 204);
   assert.equal(allowListedOpt.headers.get("Access-Control-Allow-Origin"), "https://panel.example.org");
 
-  // 4. Unauthorized admin GET on disallowed origin omits wildcard CORS & carries no-store
+  // 4. 非法来源未鉴权请求管理接口：不返回通配符 CORS 且携带 no-store
   const unauthAdmin = await worker.fetch(
     makeRequest("/api/admin/items", {
       method: "GET",
@@ -270,7 +274,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   assert.equal(unauthAdmin.headers.get("Cache-Control"), "no-store");
   assert.equal(unauthAdmin.headers.get("X-Content-Type-Options"), "nosniff");
 
-  // 5. Missing ADMIN_TOKEN returns 500 cleanly without leaking wildcard CORS
+  // 5. 未配置 ADMIN_TOKEN 时返回 500 且不泄露通配符 CORS
   const missingSecretEnv = makeEnv(db, { ADMIN_TOKEN: "" });
   const unconfigured = await worker.fetch(
     makeRequest("/api/admin/items", {
@@ -283,7 +287,7 @@ test("route-scoped CORS, /admin CSP headers, and admin auth enforcement", async 
   assert.equal(unconfigured.status, 500);
   assert.equal(unconfigured.headers.get("Access-Control-Allow-Origin"), null);
 
-  // 6. /admin HTML sets strict CSP and X-Frame-Options
+  // 6. /admin 页面设置严格 CSP 与 X-Frame-Options
   const adminHtml = await worker.fetch(makeRequest("/admin"), env, ctx);
   assert.equal(adminHtml.status, 200);
   assert.equal(adminHtml.headers.get("X-Frame-Options"), "DENY");
@@ -307,7 +311,7 @@ test("atomic rate limits enforce hourly/daily caps, refund sibling buckets, and 
   const ctx = createExecContext();
   const t0 = Date.UTC(2026, 5, 1, 1, 0, 0);
 
-  // 5 uploads allowed in first hour
+  // 首小时允许 5 次上传
   for (let i = 0; i < 5; i++) {
     await enforceAtomicRateLimits(db, ctx, [{ category: "upload", key: "ip-1" }], t0 + i * 1000);
   }
@@ -316,7 +320,7 @@ test("atomic rate limits enforce hourly/daily caps, refund sibling buckets, and 
     (err) => err.status === 429 && err.retryAfterSeconds >= 1
   );
 
-  // Advance +1h twice to reach daily limit (5 + 5 + 5 = 15)
+  // 推进两次 +1 小时以达到每日上限（5 + 5 + 5 = 15）
   const h1 = t0 + 3600_000;
   for (let i = 0; i < 5; i++) {
     await enforceAtomicRateLimits(db, ctx, [{ category: "upload", key: "ip-1" }], h1 + i * 1000);
@@ -326,8 +330,8 @@ test("atomic rate limits enforce hourly/daily caps, refund sibling buckets, and 
     await enforceAtomicRateLimits(db, ctx, [{ category: "upload", key: "ip-1" }], h2 + i * 1000);
   }
 
-  // Advance +1h to h3: hourly bucket starts fresh, daily bucket hits 15 cap -> throws 429,
-  // AND hourly bucket must be refunded back to 0 so sibling counter doesn't leak!
+  // 推进至 h3：新小时桶未超限但日桶已达 15 上限并抛出 429，
+  // 同时必须将新小时桶回退为 0，避免兄弟桶计数泄漏
   const h3 = t0 + 10800_000;
   await assert.rejects(
     () => enforceAtomicRateLimits(db, ctx, [{ category: "upload", key: "ip-1" }], h3),
@@ -338,7 +342,7 @@ test("atomic rate limits enforce hourly/daily caps, refund sibling buckets, and 
     .get();
   assert.equal(Number(hrBucketRow.count), 0);
 
-  // Advance +1 day: expired buckets reset cleanly
+  // 推进至次日：过期桶自动重置
   const nextDay = t0 + 86400_000 + 5000;
   await enforceAtomicRateLimits(db, ctx, [{ category: "upload", key: "ip-1" }], nextDay);
   await ctx.flush();
@@ -356,7 +360,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     const authorSecretA = "author-secret-device-aaa-123456";
     const authorSecretB = "author-secret-device-bbb-654321";
 
-    // 1. Register author A & rename conflict with B
+    // 1. 注册作者 A，并验证作者 B 大小写冲突拦截
     const putAuthor = await worker.fetch(
       makeRequest("/api/author/me", {
         method: "PUT",
@@ -381,7 +385,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     );
     assert.equal(dupAuthor.status, 409);
 
-    // 2. Upload single shortcut -> auto approved & offsets stripped to 0
+    // 2. 上传单个快捷方式 -> 自动过审且坐标偏移归零
     const uploadShortcut = await worker.fetch(
       makeRequest("/api/shortcuts", {
         method: "POST",
@@ -398,7 +402,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     assert.equal(shortcutData.item.previewItem.customOffsetX, 0);
     const shortcutId = shortcutData.id;
 
-    // 3. Upload config linked to the shortcut pack -> auto approved
+    // 3. 上传关联快捷方式包的配置 -> 自动过审
     const uploadConfig = await worker.fetch(
       makeRequest("/api/configs", {
         method: "POST",
@@ -417,7 +421,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     assert.equal(configData.item.linkedShortcutPackId, shortcutId);
     const configId = configData.id;
 
-    // 4. List configs without q (covering count path) & check Edge Cache MISS -> HIT
+    // 4. 无关键词查询列表（覆盖计数分支）并验证边缘缓存 MISS -> HIT
     const list1 = await worker.fetch(makeRequest("/api/configs?pageSize=20&page=1"), env, ctx);
     assert.equal(list1.status, 200);
     assert.equal(list1.headers.get("X-Cache"), "MISS");
@@ -425,12 +429,12 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     assert.equal(list1Json.pagination.total, 1);
     await ctx.flush();
 
-    // Reordered query params hit same canonical cache key
+    // 参数顺序重排后仍命中同一规范化缓存键
     const list2 = await worker.fetch(makeRequest("/api/configs?page=1&pageSize=20"), env, ctx);
     assert.equal(list2.status, 200);
     assert.equal(list2.headers.get("X-Cache"), "HIT");
 
-    // 5. Search shortcuts with q matches items_search_text (action/package/title)
+    // 5. 搜索快捷方式 q 命中 items_search_text（动作/包名/标题）
     const searchShortcut = await worker.fetch(
       makeRequest("/api/shortcuts?entryType=single&q=android.settings"),
       env,
@@ -441,7 +445,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     assert.equal(searchJson.items.length, 1);
     assert.equal(searchJson.items[0].id, shortcutId);
 
-    // 6. Detail Edge Cache + ETag 304 + ?download=1 bypass
+    // 6. 详情边缘缓存 + ETag 304 + ?download=1 旁路计数
     const detail1 = await worker.fetch(makeRequest(`/api/configs/${configId}`), env, ctx);
     assert.equal(detail1.status, 200);
     assert.equal(detail1.headers.get("X-Cache"), "MISS");
@@ -472,7 +476,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     const dlRow = db.sqlite.prepare("SELECT downloads FROM configs WHERE id = ?").get(configId);
     assert.equal(Number(dlRow.downloads), 1);
 
-    // 7. Admin status change evicts cached detail entry
+    // 7. 管理员变更状态时失效详情边缘缓存
     const adminHide = await worker.fetch(
       makeRequest(`/api/admin/items/config/${configId}/status`, {
         method: "POST",
@@ -488,7 +492,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     const afterHide = await worker.fetch(makeRequest(`/api/configs/${configId}`), env, ctx);
     assert.equal(afterHide.status, 404);
 
-    // Restore approved for report auto-hide test
+    // 恢复上架状态，供后续举报自动隐藏测试使用
     const adminRestore = await worker.fetch(
       makeRequest(`/api/admin/items/config/${configId}/status`, {
         method: "POST",
@@ -500,7 +504,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     );
     assert.equal(adminRestore.status, 200);
 
-    // 8. Report duplicate check + auto-hide at 5 distinct IPs
+    // 8. 举报防重校验，以及累计 5 个不同 IP 后自动隐藏
     const r1 = await worker.fetch(
       makeRequest(`/api/configs/${configId}/report`, { method: "POST", ip: "10.0.0.1", body: { reason: "test" } }),
       env,
@@ -525,7 +529,7 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
       assert.equal(rrJson.hidden, i === 5);
     }
 
-    // 9. Delete linked shortcut unlinks parent config & evicts shortcut cache
+    // 9. 删除关联快捷方式包后解除父配置关联并失效快捷方式缓存
     const delShortcut = await worker.fetch(
       makeRequest(`/api/shortcuts/${shortcutId}`, {
         method: "DELETE",

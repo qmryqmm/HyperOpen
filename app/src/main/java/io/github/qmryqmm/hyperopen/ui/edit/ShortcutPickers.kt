@@ -88,13 +88,8 @@ import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 快捷方式动作与图标选择弹窗集合。
- * 包含：
- *   1. [PresetActionPickerDialog] 常用快捷方式预设选择弹窗
- *   2. [AppListPickerDialog] 已安装应用选择弹窗
- *   3. [ActivityPickerDialog] 应用内 Activity 组件精准定位弹窗
- *   4. [MiuixIconPickerDialog] MIUIX 官方扩展矢量图标选择弹窗
- *   5. [RemixIconPickerDialog] Remix Icon 矢量图标网格选择弹窗
+ * 快捷方式动作与图标选择弹窗集合：
+ * 包含预设动作、已安装应用、Activity 组件、Miuix 图标与 Remix Icon 选择器。
  */
 
 data class PresetAction(
@@ -209,7 +204,7 @@ val PRESET_ACTIONS = listOf(
         subtitle = "直接唤起微信官方扫码镜头",
         actionType = ShortcutItem.ACTION_INTENT_URI,
         actionPayload = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10000000;package=com.tencent.mm;component=com.tencent.mm/.plugin.scanner.ui.BaseScanUI;end",
-        // userId 默认 0 = 主空间；要启动应用双开/分身（XSpace user 999）在编辑界面「启动用户」里选择
+        // userId=0 表示主空间，双开/分身可在编辑页「启动用户」中切换
         userId = 0,
         iconGlyph = "remix:qr-scan-2-line",
         tintColor = 0xFFFFFFFF.toInt(),
@@ -496,6 +491,7 @@ val PRESET_ACTIONS = listOf(
     ),
 )
 
+/** 常用快捷方式预设选择弹窗（支持可选过滤器）。 */
 @Composable
 fun PresetActionPickerDialog(
     onDismiss: () -> Unit,
@@ -632,9 +628,7 @@ fun PresetActionPickerDialog(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// 应用选择弹窗组件
-// ─────────────────────────────────────────────────────────────────────
+// 应用与 Activity 选择弹窗
 
 data class AppInfoItem(
     val packageName: String,
@@ -646,9 +640,7 @@ data class AppInfoItem(
 )
 
 /**
- * 进程内轻量应用元数据与图标缩略图缓存：
- * 1) 扫描应用列表时仅缓存包名、应用名、是否系统应用与所属用户空间等轻量元数据，不一次性预加载 300+ 个应用的 Drawable 驻留内存；
- * 2) 列表可见行图标按需在 Dispatchers.IO 加载并渲染为 96×96 ImageBitmap，通过 LruCache（键 "$userId:$packageName"）复用，消除主线程组合期同步绘图卡顿。
+ * 进程内轻量应用元数据与 96×96 缩略图 LRU 缓存（按需在 IO 线程解码，避免主线程卡顿）。
  */
 private object InstalledAppsCache {
     private const val CACHE_TTL_MS = 60_000L
@@ -856,6 +848,7 @@ private fun AppPickerRowIcon(
     }
 }
 
+/** 已安装应用选择弹窗（支持按用户/系统/双开分组筛选与搜索）。 */
 @Composable
 fun AppListPickerDialog(
     onDismiss: () -> Unit,
@@ -1442,10 +1435,9 @@ fun ActivityPickerDialog(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Miuix 矢量图标选择弹窗组件（Miuix 完整库 + Glass 精选 + 5 档粗细切换 + 搜索）
-// ─────────────────────────────────────────────────────────────────────
+// Miuix 矢量图标选择弹窗（支持 Miuix 完整库与 Glass 精选及粗细切换）
 
+/** Miuix 与 Glass 精选矢量图标选择弹窗。 */
 @Composable
 fun MiuixIconPickerDialog(
     currentIconWithWeight: String,
@@ -1661,10 +1653,9 @@ fun MiuixIconPickerDialog(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Remix Icon 矢量图标选择弹窗组件（128款高频锁屏精选 + 分类标签 + 实时搜索）
-// ─────────────────────────────────────────────────────────────────────
+// Remix Icon 矢量图标选择弹窗（分类筛选与搜索）
 
+/** Remix Icon 快捷矢量图标选择弹窗。 */
 @Composable
 fun RemixIconPickerDialog(
     currentIconKey: String,
@@ -1832,8 +1823,4 @@ fun RemixIconPickerDialog(
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────
-// Page1：软件设置（主题入口 / 安全模式 / 关于）
-// ─────────────────────────────────────────────────────────────────────
 

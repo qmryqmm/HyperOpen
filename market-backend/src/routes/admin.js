@@ -1,3 +1,4 @@
+// 管理后台 /api/admin/* 路由处理：条目审核、作者管理与举报详情
 import { evictItemDetailEdgeCache } from "../cache.js";
 import {
   formatAdminAuthor,
@@ -25,6 +26,7 @@ import {
 } from "../validator.js";
 import { executeDeleteItemBatch } from "./common.js";
 
+// 联合分页查询配置与快捷方式条目（支持状态、形态与关键词筛选）
 async function handleAdminListItems(url, request, env) {
   const { page, pageSize, offset } = parsePagination(url);
   const kind = url.searchParams.get("kind") || "all";
@@ -182,6 +184,7 @@ async function handleAdminListItems(url, request, env) {
   });
 }
 
+// 获取条目完整正文、提取的自定义图片、高危摘要与举报记录
 async function handleAdminGetItemDetail(kind, id, url, request, env) {
   if (kind !== "config" && kind !== "shortcut") {
     return adminErrorResponse(request, env, url, 400, "kind 必须是 config 或 shortcut");
@@ -296,6 +299,7 @@ async function handleAdminGetItemDetail(kind, id, url, request, env) {
   });
 }
 
+// 更新条目审核状态并主动失效详情边缘缓存
 async function handleAdminSetStatus(kind, id, url, request, env, ctx) {
   if (kind !== "config" && kind !== "shortcut") {
     return adminErrorResponse(request, env, url, 400, "kind 必须是 config 或 shortcut");
@@ -321,6 +325,7 @@ async function handleAdminSetStatus(kind, id, url, request, env, ctx) {
   return adminJsonResponse(request, env, url, { ok: true, kind, id, status });
 }
 
+// 永久删除条目及关联正文、举报记录，并失效详情缓存
 async function handleAdminDeleteItem(kind, id, url, request, env, ctx) {
   if (kind !== "config" && kind !== "shortcut") {
     return adminErrorResponse(request, env, url, 400, "kind 必须是 config 或 shortcut");
@@ -336,6 +341,7 @@ async function handleAdminDeleteItem(kind, id, url, request, env, ctx) {
   return adminJsonResponse(request, env, url, { ok: true, kind, id, deleted: true });
 }
 
+// 分页查询作者列表及名下作品统计
 async function handleAdminListAuthors(url, request, env) {
   const { page, pageSize, offset } = parsePagination(url);
   const where = [];
@@ -399,6 +405,7 @@ async function handleAdminListAuthors(url, request, env) {
   });
 }
 
+// 修改作者昵称、官方认证标记或徽章文案
 async function handleAdminPatchAuthor(id, url, request, env) {
   const existing = await env.DB
     .prepare(
@@ -484,6 +491,7 @@ async function handleAdminPatchAuthor(id, url, request, env) {
   return adminJsonResponse(request, env, url, { ok: true, author: formatAdminAuthor(updated) });
 }
 
+// 删除作者记录以释放昵称（原作品保留快照作者名并解绑 author_id）
 async function handleAdminDeleteAuthor(id, url, request, env) {
   const existing = await env.DB
     .prepare("SELECT id, display_name FROM authors WHERE id = ?")
@@ -507,6 +515,7 @@ async function handleAdminDeleteAuthor(id, url, request, env) {
   return adminJsonResponse(request, env, url, { ok: true, id, deleted: true });
 }
 
+// 管理接口统一鉴权与子路由分发入口
 export async function handleAdminRequest(pathname, method, url, request, env, ctx) {
   const auth = await verifyAdmin(request, env);
   if (!auth.ok) {

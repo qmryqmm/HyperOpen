@@ -84,18 +84,17 @@ import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import java.util.UUID
 
-/**
- * HyperOpen 设置界面顶层组合容器。
- * 负责主界面整体状态调度、底栏导航（参数、快捷项目、配置管理、设置）、子页面导航栈路由、
- * 配置包导入导出启动器以及全局对话框。
- */
-
+/** 持久化防抖与待写快捷项目标记跟踪器。 */
 private class PersistTracker {
     var debounceJob: kotlinx.coroutines.Job? = null
     var hasPending: Boolean = false
     var pendingWriteShortcuts: Boolean = false
 }
 
+/**
+ * HyperOpen 设置界面顶层组合容器。
+ * 负责主界面状态调度、底栏导航、子页面路由、配置档案与市场交互及全局弹窗。
+ */
 @Composable
 fun HyperOpenApp(
     activity: MainActivity? = null,
@@ -125,7 +124,7 @@ fun HyperOpenApp(
     var pendingExportIncludeShortcuts by rememberSaveable { mutableStateOf(true) }
     var pendingExportCurrentLive by rememberSaveable { mutableStateOf(false) }
 
-    // ── 配置导入 / 导出：SAF 选文件，主线程先拍快照，读写与解析都在 IO 线程 ──
+    // 配置导入/导出：SAF 选文件后在 IO 线程读写解析
     val configScope = rememberCoroutineScope()
     val persistTracker = remember { PersistTracker() }
 
@@ -280,9 +279,7 @@ fun HyperOpenApp(
         }
     }
 
-    // ── 页面滚动位置记忆：状态提升到 HyperOpenApp 顶层，跨底部导航切换与二级页进出持续存活，
-    //    返回页面时停在上次滚动位置而不是回到顶部 ──
-    // 参数页按 Tab 分成 5 页，每页各自记住滚动位置，切 Tab 不会把别页的进度带过去
+    // 各页面及参数分页独立记忆滚动位置，跨导航切换不重置
     val paramsListStates = listOf(
         rememberLazyListState(),
         rememberLazyListState(),
@@ -317,22 +314,19 @@ fun HyperOpenApp(
     var isNewShortcut by remember { mutableStateOf(false) }
     var requestEditBackTrigger by remember { mutableIntStateOf(0) }
     var showNewShortcutPresetDialog by remember { mutableStateOf(false) }
-    // ── 聚合文件夹的「子快捷方式编辑会话」状态 ──
-    // editingChildFolder != null 时表示正在编辑某个文件夹的子项：
-    // editingItem = 子项，editingChildFolder = 文件夹草稿（含子项列表）。
+    // 聚合文件夹子项编辑会话状态（editingChildFolder 非空时表示正在编辑其子项）
     var editingChildFolder by remember { mutableStateOf<ShortcutItem?>(null) }
     /** 子项编辑结束后是否返回文件夹编辑器（false = 返回快捷项目列表） */
     var editingChildReturnToEditor by remember { mutableStateOf(false) }
     /** 该文件夹是否尚未加入快捷项目列表（新建流程，保存仍为「确认添加」） */
     var editingChildFolderIsNew by remember { mutableStateOf(false) }
 
-    // ── 布局容量联动（方案 A）：几何参数决定「图标数量」滑块上限，超额值就地钳制使滑块位置随容量移动 ──
-    // 容量探针与排布引擎同源（同一 dpToPx 管道的 px 值），弧形扇面无几何上限恒为 15
+    // 布局容量联动：按当前几何参数计算图标数量上限（弧形扇面无几何上限恒为 15）
     val density = ctx.resources.displayMetrics.density
     val iconCapacity = state.computeLayoutCapacity(density)
     val enabledShortcutsCount = shortcuts.count { it.enabled }
 
-    // 排版预览页：视图引用（返回确认弹窗需调用 commitLayoutChanges/discardLayoutChanges）与「是否保存」弹窗开关
+    // 排版预览视图引用与返回保存确认弹窗状态
     var previewViewRef by remember { mutableStateOf<HyperOpenPreviewView?>(null) }
     var showLayoutSaveDialog by remember { mutableStateOf(false) }
     // 配置/快捷市场：纯内存沙箱预览会话 & 上传/应用弹窗状态
@@ -359,8 +353,7 @@ fun HyperOpenApp(
             return
         }
         val pv = previewViewRef
-        // 排版模式（isEditMode）本身就意味着"正在修改"，即便签名容差内也弹确认框，
-        // 保证排版界面返回永远触发二次确认弹窗
+        // 排版模式本身即表示处于编辑流程，退出时统一触发保存确认
         if (pv != null && (pv.isEditMode || pv.hasUnsavedLayoutChanges())) {
             showLayoutSaveDialog = true
         } else {
@@ -369,7 +362,7 @@ fun HyperOpenApp(
         }
     }
 
-    // 预览界面进入全屏沉浸模式，与真实锁屏 GxzwWindowFrameLayout 1:1 物理屏幕坐标对齐
+    // 预览页进入全屏沉浸模式，与真实锁屏物理坐标 1:1 对齐
     DisposableEffect(activity, subPage) {
         val isPreview = (subPage == 3)
         val window = activity?.window
@@ -380,8 +373,7 @@ fun HyperOpenApp(
                 WindowCompat.setDecorFitsSystemWindows(window, false)
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
-                // 与真实锁屏窗口同源：FLAG_BLUR_BEHIND 启用 BackgroundBlurDrawable / setBlurBehindRadius；
-                // 透明窗口让壁纸 SurfaceView（窗口后方）可见。壁纸由 WallpaperSurfaceView 绘制。
+                // 启用窗口后方模糊并设为透明，让下层壁纸 SurfaceView 可见
                 window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 window.setBackgroundDrawableResource(android.R.color.transparent)
             } else {
@@ -406,7 +398,7 @@ fun HyperOpenApp(
         }
     }
 
-    // 切换底栏 page 或二级页 subPage 时强制冲刷待执行的防抖持久化，确保绝不丢失最后一次滑块修改
+    // 切换页面或子页前冲刷待执行的防抖持久化，避免丢失最后一次调整
     DisposableEffect(page, subPage) {
         onDispose {
             flushPendingPersist()
@@ -415,7 +407,7 @@ fun HyperOpenApp(
 
     val shortcutsTreeState = rememberShortcutsTreeState(shortcuts = shortcuts, onShortcutsChanged = { persist() })
 
-    // 进入时校准一次：旧配置的「图标数量」可能超过当前几何容量（仅超出时钳制+持久化，0=全部显示不动）
+    // 启动时校准一次图标数量上限，避免旧配置超出当前几何容量
     LaunchedEffect(Unit) {
         val cap = state.computeLayoutCapacity(density)
         if (state.maxIconCount > cap) {
@@ -439,6 +431,7 @@ fun HyperOpenApp(
         )
     }
 
+    // 本地配置档案操作
     fun createConfigProfile(name: String) {
         flushPendingPersist()
         persist()
@@ -800,6 +793,7 @@ fun HyperOpenApp(
         configProfiles.add(destination, profile)
     }
 
+    // 市场配置与快捷包操作
     fun openMarketUpload(targetProfileId: String?) {
         flushPendingPersist()
         if (targetProfileId == null) {
@@ -1205,21 +1199,17 @@ fun HyperOpenApp(
         }
     }
 
-    /**
-     * 恢复全部参数为出厂默认值（视觉 / 物理 / 震动 / 等待时间 / 快捷方式列表）。
-     * 以 HyperOpenConfig 字段初始值 + 默认快捷项为准，统一重置所有可编辑状态并持久化。
-     */
+    /** 恢复面板参数为出厂默认值（保留快捷项目与 App 界面偏好）。 */
     fun resetDefaults() {
         applyConfigToState(
             config = HyperOpenConfig(),
             applyShortcuts = false,
             applyAppUiPrefs = false,
         )
-        // 恢复默认参数：保留现有快捷项目列表与 App 主题/底栏偏好不变，仅重置外观、几何、物理、震动与等待时间等面板参数
         persistParamsImmediate()
     }
 
-    // 拦截系统返回键与手势返回：统一由 Compose BackHandler 接入 OnBackPressedDispatcher / Android 13+ 预测性返回
+    // 拦截系统返回键与手势返回，交由子页与多选模式统一处理
     BackHandler(
         enabled = subPage != 0 ||
             (page == 1 && shortcutsTreeState.multiSelect) ||
@@ -1321,10 +1311,7 @@ fun HyperOpenApp(
                             },
                         )
                     }
-                    // 参数页分页 Tab：跟着顶栏一起折叠上移，所以放在 topBar 里而不是内容区。
-                    // 不用 Miuix 的 TabRow —— 它的 backgroundColor 是「每个 Tab 药丸」的颜色
-                    // （带 selected 参数），整条容器底色不可控，会留下一条与标题栏不同色的白带。
-                    // 这里自绘分段控件，视觉与应用其它白色卡片 + 主色强调保持一致。
+                    // 顶栏分段切换条：随顶栏一同折叠，自绘圆角轨道以保持与页面底色一致
                     if (subPage == 0 && page == 0) {
                         ParamsTabBar(
                             selectedIndex = paramsTab,
@@ -1403,7 +1390,7 @@ fun HyperOpenApp(
                     }
                     2 -> {
                         editingItem?.let { currentEdit ->
-                            // 整段编辑会话抽为独立组合函数（避免 Scaffold content lambda 方法体超 64KB）
+                            // 拆分为独立组合函数以控制单方法体大小
                             ShortcutEditSession(
                                 contentPadding = pagePadding,
                                 shortcuts = shortcuts,
@@ -1431,7 +1418,7 @@ fun HyperOpenApp(
                         }
                     }
                     3 -> {
-                        // 整段预览会话抽为独立 @Composable（避免 Scaffold content 方法体超 64KB），同时承载本地排版与市场沙箱预览
+                        // 拆分为独立组合函数以控制单方法体大小，同时承载本地排版与市场沙箱预览
                         PreviewSessionContent(
                             sandboxPreview = marketSandboxPreview,
                             localConfigProvider = { buildLivePreviewConfig() },
@@ -1563,7 +1550,7 @@ fun HyperOpenApp(
                         )
                     }
                     else -> {
-                        // when(page) 整段抽为局部组合 lambda（编译为独立合成方法，避免 Scaffold content 方法体超 64KB）
+                        // 拆分为局部组合 lambda 以控制单方法体大小
                         val paramsPageContent: @Composable () -> Unit = {
                             ParamsPage(
                                 contentPadding = innerPadding,
@@ -1696,7 +1683,7 @@ fun HyperOpenApp(
                                             showNewShortcutPresetDialog = true
                                         },
                                         onCreateFolder = {
-                                            // 空白聚合文件夹：payload 必须 "[]"（空串会被 parseShortcutsJson 解析成默认项）
+                                            // 空白聚合文件夹 payload 必须为 "[]"，空串会被解析为默认项
                                             val folder = ShortcutItem(
                                                 java.util.UUID.randomUUID().toString(),
                                                 "新聚合文件夹",
@@ -1911,7 +1898,7 @@ fun HyperOpenApp(
                         userId = preset.userId
                         shellUseRoot = preset.shellUseRoot
                         if (this.actionType == ShortcutItem.ACTION_INTENT_URI) {
-                            // 预设 payload 同步写回用户标记，旧版 SystemUI 代码也能识别
+                            // 预设 payload 同步写入用户标记以兼容旧版 SystemUI
                             this.actionPayload = ShortcutItem.syncUserMarker(this.actionPayload, preset.userId)
                         }
                     }
@@ -1924,7 +1911,7 @@ fun HyperOpenApp(
             )
         }
 
-        // ── 恢复默认参数二次确认弹窗（必须在 HyperOpenTheme 内，才能跟随深浅色） ──
+        // 恢复默认参数确认弹窗（置于 HyperOpenTheme 内以跟随深浅色）
         if (showResetDefaultsDialog) {
             AppConfirmDialog(
                 title = "恢复默认参数？",
@@ -1940,7 +1927,7 @@ fun HyperOpenApp(
             )
         }
 
-        // ── 恢复预设布局二次确认弹窗 ──
+        // 恢复预设快捷项目确认弹窗
         if (showResetShortcutsDialog) {
             AppConfirmDialog(
                 title = "恢复预设快捷项目？",
@@ -1959,7 +1946,7 @@ fun HyperOpenApp(
             )
         }
 
-        // ── 排版预览返回确认弹窗：返回键/返回按钮退出排版界面时询问是否保存排版修改 ──
+        // 退出排版预览保存确认弹窗
         if (showLayoutSaveDialog) {
             AppConfirmDialog(
                 title = "保存排版修改？",

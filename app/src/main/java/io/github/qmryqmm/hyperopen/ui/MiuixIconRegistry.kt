@@ -85,10 +85,12 @@ object MiuixIconRegistry {
         return vector
     }
 
+    /** 判断是否为 Glass 精选图标键（glass: 前缀）。 */
     fun isGlassKey(key: String?): Boolean {
         return key?.trim()?.startsWith(GLASS_PREFIX, ignoreCase = true) == true
     }
 
+    /** 从图标键中提取不含前缀与字重的图标名称。 */
     fun iconNameFromKey(key: String?): String {
         val cleanKey = key?.trim().orEmpty()
         val iconKey = if (isGlassKey(cleanKey)) {
@@ -99,6 +101,7 @@ object MiuixIconRegistry {
         return iconKey.split(":").firstOrNull()?.trim().orEmpty()
     }
 
+    /** 从图标键中提取字重，未指定或无效时默认返回 Regular。 */
     fun iconWeightFromKey(key: String?): String {
         val cleanKey = key?.trim().orEmpty()
         val iconKey = if (isGlassKey(cleanKey)) {

@@ -27,11 +27,8 @@ data class AndroidUserOption(
 )
 
 /**
- * Android 多用户/分身空间辅助工具：
- * 1) 零 Root 快速获取主空间与 Profile（应用双开 999、工作资料等）；
- * 2) 可选通过 Root (`pm list users`) 补充独立用户（如手机分身）及系统命名；
- * 3) 检测目标应用在各用户空间中的安装状态；
- * 4) 从快捷方式动作参数中提取目标包名。
+ * Android 多用户/分身空间辅助工具：获取主空间与 Profile，可选通过 Root 补充独立用户，
+ * 并提供包安装状态检测与快捷方式目标包名解析。
  */
 object AndroidUserHelper {
 

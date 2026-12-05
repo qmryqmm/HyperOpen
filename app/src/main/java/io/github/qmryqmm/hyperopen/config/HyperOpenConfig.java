@@ -20,6 +20,7 @@ import io.github.qmryqmm.hyperopen.util.IpcExecutor;
 
 import de.robv.android.xposed.XSharedPreferences;
 
+/** HyperOpen 全局配置模型：统一管理面板参数读写、旧版迁移与 SystemUI 跨进程缓存。 */
 public class HyperOpenConfig {
     private static final String TAG = "HyperOpen_Config";
 
@@ -34,10 +35,7 @@ public class HyperOpenConfig {
     public static final int CROP_BITMAP_CIRCLE = 1;
     public static final int CROP_ADAPTIVE_EXPAND = 2;
 
-    /**
-     * @deprecated 已由 {@link ShortcutItem#glyphPadAlpha}（独立前景色 + 纯色底垫透明度）取代，
-     * 仅保留常量用于旧配置反序列化迁移与 IPC 兼容。
-     */
+    /** @deprecated 已由 ShortcutItem#glyphPadAlpha 取代，仅用于旧配置迁移与 IPC 兼容。 */
     @Deprecated
     public static final int GLYPH_PAD_MODE_SOLID = 0;
     @Deprecated
@@ -123,25 +121,23 @@ public class HyperOpenConfig {
     }
 
     public int materialStyle = MATERIAL_GAUSSIAN_BLUR;
-    /**
-     * 设置界面风格（历史兼容字段，当前 App 统一使用 Miuix Compose UI，仅保留用于旧版 SharedPreferences / ConfigBackup 读写兼容）
-     */
+    /** @deprecated 界面风格兼容字段，仅用于旧版配置读写兼容 */
     @Deprecated
     public int uiStyle = UI_STYLE_MATERIAL;
     /** 主题模式（仅 App 内生效）：THEME_FOLLOW_SYSTEM / THEME_LIGHT / THEME_DARK */
     public int themeMode = THEME_FOLLOW_SYSTEM;
     /** Monet 动态取色（仅 App 内 Material 轨生效） */
     public boolean monetColors = false;
-    /** 顶栏/底栏毛玻璃（历史兼容字段，当前 UI 栏毛玻璃固定由 Miuix 主题驱动，保留用于旧配置读写兼容） */
+    /** 顶栏/底栏毛玻璃（历史兼容字段，保留用于旧配置读写兼容） */
     public boolean barBlur = true;
     /** 悬浮底栏 */
     public boolean floatingNavBar = false;
-    /** 预测性返回手势（Android 13+，历史兼容字段，当前由系统与 BackHandler 统一接管，保留用于配置读写兼容） */
+    /** 预测性返回手势（历史兼容字段，保留用于旧配置读写兼容） */
     public boolean predictiveBack = true;
-    /** 横移返回手势（历史兼容字段，当前 UI 未直接消费，保留用于旧配置读写兼容） */
+    /** @deprecated 横移返回手势兼容字段，保留用于旧配置读写兼容 */
     @Deprecated
     public boolean edgeBack = true;
-    /** 页面切换手势（历史兼容字段，当前 UI 未直接消费，保留用于旧配置读写兼容）：PAGE_GESTURE_OFF / PAGE_GESTURE_HORIZONTAL */
+    /** @deprecated 页面切换手势兼容字段，保留用于旧配置读写兼容 */
     @Deprecated
     public int pageSwitchGesture = PAGE_GESTURE_HORIZONTAL;
     public int offsetY = 100;          // dp
@@ -172,11 +168,7 @@ public class HyperOpenConfig {
     public int layoutStyle = LAYOUT_HONEYCOMB;
     /** 系统经典布局：复用系统原生精准扇区多边形选中算法（关闭则走欧氏距离） */
     public boolean stockSystemRegion = true;
-    /**
-     * 空心圆环「扇区触发」模式：开启且快捷方式少于 6 个时，
-     * 图标沿圆周均分排布，圆内为中心取消区，圆外按图标数量均分为扇形，
-     * 每个扇形触发对应图标；该模式下强制开启图标吸附（禁止关闭吸附）。
-     */
+    /** 空心圆环扇区触发模式：快捷项少于 6 个时按扇形分区触发，并强制开启图标吸附 */
     public boolean ringSectorMode = true;
     /** 扇区分隔线颜色 (ARGB，透明度由 sectorLineAlpha 独立控制，默认淡灰 #FFBFBFBF) */
     public int sectorLineColor = 0xFFBFBFBF;
@@ -270,7 +262,7 @@ public class HyperOpenConfig {
     /** 蓝牙设备解锁成功时，关闭系统界面弹出的「已通过蓝牙设备解锁」Toast 提示 (默认关闭，保持系统原生弹出) */
     public boolean disableBleUnlockToast = false;
 
-    /* ===== 震动反馈配置（进入展开与手指滑动完全解耦独立控制） ===== */
+    // 震动反馈配置（展开与滑动独立控制）
     /** 进入快捷方式展开面板时的震动总开关 */
     public boolean hapticEnabled = true;
     public int hapticStrength = 140;               // 展开震动强度 (1 ~ 255，默认 140)
@@ -298,29 +290,26 @@ public class HyperOpenConfig {
 
     /** 面板图标分布紧凑程度微调 (-10dp ~ 20dp，默认 5dp，负值更紧凑，正值更松散；仅对面板图标生效) */
     public int iconSpacingOffset = 5;
-    /**
-     * 气泡内部留白比例 (0 ~ 40%)：0% 时无外圈留白、材质直接贴合图标本体；
-     * 气泡底衬/模糊/压暗开关由 {@link #showBubbleBg} 独立控制。
-     */
+    /** 气泡内部留白比例 (0 ~ 40%)；底衬材质开关由 showBubbleBg 独立控制 */
     public int bubblePaddingPercent = 0;
     /** 是否启用图标气泡/背景材质（柔光玻璃或高斯模糊、光学边框与压暗）；开启且留白 0% 时材质直接贴合图标本体 */
     public boolean showBubbleBg = false;
     /** 图标气泡留白区域高斯模糊半径 (0 ~ 50 dp，默认 25 dp，0 为关闭模糊，样式与圆形视界底衬一致) */
     public int bubbleBlurRadius = 25;
 
-    /** 应用图标全局默认裁切方案 (CROP_BITMAP_CIRCLE / CROP_ADAPTIVE_EXPAND；单项 ShortcutItem.appIconCropMode 优先，此字段作为全局回退与旧配置兼容保留) */
+    /** 应用图标全局默认裁切方案 (CROP_BITMAP_CIRCLE / CROP_ADAPTIVE_EXPAND)，单项未配置时回退此值 */
     public int appIconCropMode = CROP_ADAPTIVE_EXPAND;
-    /** Miuix 矢量图标全局默认底垫开关（历史兼容字段，现已改为按单项 ShortcutItem.glyphPadEnabled 独立配置，保留用于旧配置与 ConfigBackup 兼容） */
+    /** 矢量图标全局默认底垫开关（历史兼容字段，现按 ShortcutItem 独立配置） */
     public boolean glyphPadEnabled = true;
-    /** Miuix 矢量图标全局默认底垫颜色 (ARGB；历史兼容字段，现已改为按单项 ShortcutItem.glyphPadColor 独立配置，保留用于旧配置与 ConfigBackup 兼容) */
+    /** 矢量图标全局默认底垫颜色 (ARGB；历史兼容字段，现按 ShortcutItem 独立配置) */
     public int glyphPadColor = 0xFF2A82E4;
-    /** Miuix 矢量图标底垫质感模式 (GLYPH_PAD_MODE_SOLID / TRANSLUCENT / INVERTED；历史兼容字段，现已由 ShortcutItem.glyphPadAlpha 取代，保留用于旧配置与 ConfigBackup 兼容) */
+    /** 矢量图标底垫质感模式（历史兼容字段，已由 ShortcutItem.glyphPadAlpha 取代） */
     public int glyphPadMode = GLYPH_PAD_MODE_TRANSLUCENT;
     /** 图标呼吸/激活外发光辉光动效（已移除，保留字段兼容旧配置读取） */
     @Deprecated
     public boolean iconGlowEffect = false;
 
-    // ── 柔光玻璃系统级细调参数 ──
+    // 柔光玻璃系统级细调参数
     public static final int GLASS_PRESET_DEFAULT = 0;
     public static final int GLASS_PRESET_CUSTOM = 1;
 
@@ -355,18 +344,18 @@ public class HyperOpenConfig {
     /** 表面反射纹理偏移 (0 ~ 1200，系统默认 600) */
     public float glassReflectOffset = 600f;
 
-    // ── 全局模糊材质（BlurMaterialSettingsPage）──
+    // 全局模糊材质（BlurMaterialSettingsPage）
     /** 统一模糊半径 (0 ~ 50 dp)，跟随全局时三组件共用 */
     public int globalBlurRadius = 25;
     /** 统一压暗程度 (0.0 ~ 1.0)，跟随全局时三组件共用 */
     public float globalDimAlpha = 0f;
 
-    // ── 每组件材质跟随全局开关 ──
+    // 每组件材质跟随全局开关
     public boolean bubbleMaterialFollowGlobal = true;
     public boolean regionMaterialFollowGlobal = true;
     public boolean headerMaterialFollowGlobal = true;
 
-    // ── 每组件柔光玻璃 matteAlpha（跟随关闭时生效，Plan B 驱动模糊半径）──
+    // 每组件柔光玻璃 matteAlpha（跟随关闭时驱动模糊半径）
     public float bubbleGlassMatteAlpha = 0.12f;
     public float regionGlassMatteAlpha = 0.12f;
     public float headerGlassMatteAlpha = 0.12f;
@@ -374,19 +363,8 @@ public class HyperOpenConfig {
     /** 模糊基线一次性自愈标记（见 {@link #healBlurBaselineIfNeeded}） */
     public boolean blurBaselineHealed = false;
 
-    // ──────────────────────────────────────────────────────────────
-    // 组件级材质有效值解析（唯一数据源）
-    //
-    // 图标气泡 / 图标显示区域底衬 / 顶部提示胶囊三种载体的模糊、压暗与磨砂参数
-    // 必须经由此处的 effective* 系列解析后再喂给渲染层：
-    //   · 模糊半径：以模糊滑块为基准（跟随全局取 globalBlurRadius，否则取组件独立值）；
-    //     柔光玻璃模式下磨砂浓度只做向上增益，绝不把模糊抽空；
-    //   · 磨砂浓度：全局（预设/自定义玻璃参数）或组件级「柔光磨砂浓度」，
-    //     驱动柔光雾面渐变与模糊底色 tint；
-    //   · 「跟随全局材质」关闭时取组件独立参数，开启时取全局参数；
-    // 真机（CustomHyperOpenContainer）与 App 预览（HyperOpenPreviewView / ShortcutCardList）
-    // 都必须走同一入口，禁止任何一侧再各自换算，否则预览与实机效果必然漂移。
-    // ──────────────────────────────────────────────────────────────
+    // 组件级材质有效值解析（唯一数据源）：真机与 App 预览共用，
+    // 跟随全局开启时取全局参数，否则取组件独立值。
 
     /** 材质载体：图标气泡 */
     public static final int COMPONENT_BUBBLE = 0;
@@ -395,11 +373,7 @@ public class HyperOpenConfig {
     /** 材质载体：顶部提示胶囊 */
     public static final int COMPONENT_HEADER = 2;
 
-    /**
-     * 柔光磨砂浓度 (0.0 ~ 0.40) → 模糊半径 dp (0 ~ 50) 的换算。
-     * 仅作为柔光模式下磨砂对模糊的「向上增益」，绝不作为模糊的唯一来源
-     * （历史上以此值整体替换模糊半径，磨砂滑块被拖低时模糊随之塌缩消失）。
-     */
+    /** 将柔光磨砂浓度 (0.0 ~ 0.40) 线性换算为模糊半径 dp (0 ~ 50)。 */
     public static int matteToBlurDp(float matteAlpha) {
         float clamped = Math.max(0f, Math.min(0.40f, matteAlpha));
         return (int) (clamped / 0.40f * 50f);
@@ -423,11 +397,7 @@ public class HyperOpenConfig {
         }
     }
 
-    /**
-     * 该组件最终生效的磨砂浓度：
-     * 跟随全局 → 全局 {@link HyperOSMaterialFactory.GlassParams}（预设或自定义）的 matteAlpha；
-     * 独立 → 组件级「柔光磨砂浓度」滑块值。柔光玻璃的雾面渐变与模糊底色 tint 都用此值。
-     */
+    /** 获取组件最终生效的磨砂浓度（跟随全局取 GlassParams.matteAlpha，否则取组件独立值）。 */
     public float effectiveMatteAlpha(int component) {
         float custom;
         if (materialFollowGlobal(component)) {
@@ -442,15 +412,7 @@ public class HyperOpenConfig {
         return HyperOSMaterialFactory.clampMatte(custom);
     }
 
-    /**
-     * 该组件最终生效的模糊半径 (dp)：
-     * <ul>
-     *   <li>柔光玻璃模式：直接由当前组件生效的磨砂浓度（{@link #effectiveMatteAlpha} → {@link #matteToBlurDp}）
-     *       全段线性驱动（5%~40% 对应 6~50dp），不被高斯模式残留的 globalBlurRadius / *BlurRadius 锁死；</li>
-     *   <li>高斯模糊模式（含不支持柔光玻璃设备经 {@link #adaptUnsupportedSoftGlass} 降级后）：
-     *       跟随全局取 globalBlurRadius，否则取组件独立模糊滑块值，设 0 即关闭模糊。</li>
-     * </ul>
-     */
+    /** 获取组件最终生效的模糊半径 (dp)：柔光模式由磨砂浓度映射，高斯模式取全局或组件独立滑块值。 */
     public int effectiveBlurRadiusDp(int component) {
         if (materialStyle == MATERIAL_SOFT_GLASS) {
             return matteToBlurDp(effectiveMatteAlpha(component));
@@ -459,30 +421,14 @@ public class HyperOpenConfig {
         return Math.max(0, base);
     }
 
-    /**
-     * 全屏模糊半径的本地近似值（px）。
-     *
-     * <p>SystemUI 侧真实半径由 {@code BlurUtils#blurRadiusOfRatio} 计算：
-     * {@code lerp(min_window_blur_radius, max_window_blur_radius, ratio)}。
-     * App 进程拿不到该实例，这里按同一语义使用 1px ~ 100px 近似；
-     * 真机侧会优先传入 {@code BlurUtils} 算出的精确 px 值。</p>
-     */
+    /** 计算全屏模糊半径的本地近似值 (px)，按 1px ~ 100px 线性映射（SystemUI 侧优先传入 BlurUtils 精确值）。 */
     public float approximateFullscreenBlurRadiusPx() {
         float ratio = Math.max(0f, Math.min(1f, fullscreenBlurMaskAlpha));
         return ratio <= 0.001f ? 0f : (1f + 99f * ratio);
     }
 
     /**
-     * 「全屏模糊 + 组件自身模糊」叠加后的组件模糊半径 (dp)。
-     *
-     * <p>两个 BackgroundBlurDrawable 不会在同一窗口里做物理两级采样：
-     * 气泡/底衬区域会用自己的半径覆盖窗口级全屏模糊，半径小于全屏时就会出现
-     * 一块比周围更清晰的「洞」。这里用高斯近似的组合半径
-     * {@code sqrt(r_fullscreen² + r_component²)}，保证组件区域永远不比全屏更清晰，
-     * 同时保留组件自身的额外磨砂强度。</p>
-     *
-     * <p>组件自身模糊为 0 时返回 0：不注册自己的 drawable，直接继承窗口级全屏模糊。</p>
-     *
+     * 计算全屏模糊与组件自身模糊叠加后的半径 (dp)，避免组件区域比全屏更清晰；组件模糊为 0 时返回 0。
      * @param fullscreenBlurPx 全屏模糊半径 px；传负数时使用本地近似值
      */
     public float stackedBlurRadiusDp(int component, float density, float fullscreenBlurPx) {
@@ -494,11 +440,7 @@ public class HyperOpenConfig {
         return (float) Math.sqrt(componentPx * componentPx + fsPx * fsPx) / d;
     }
 
-    /**
-     * 该组件最终生效的压暗程度 (0.0 ~ 1.0)：
-     * 柔光玻璃模式下不叠加高斯模式的黑底压暗蒙层（避免柔光下残留无法关闭的黑底）；
-     * 高斯模式下跟随全局用 globalDimAlpha，否则用组件独立值。
-     */
+    /** 获取组件最终生效的压暗程度 (0.0 ~ 1.0)；柔光玻璃模式固定返回 0。 */
     public float effectiveDimAlpha(int component) {
         if (materialStyle == MATERIAL_SOFT_GLASS) {
             return 0f;
@@ -516,16 +458,7 @@ public class HyperOpenConfig {
         return Math.max(0f, Math.min(1f, v));
     }
 
-    /**
-     * 模糊/压暗基线一次性自愈（所有加载入口统一调用）。
-     * <p>
-     * 历史背景：重构前真机侧恒以组件独立 *BlurRadius / *DimAlpha 渲染，
-     * 「跟随全局」与全局滑块从未在真机生效，于是配置里残留了
-     * 「globalBlurRadius=0 / globalDimAlpha=0，但组件值 >0 且跟随全局=开」的
-     * 陷阱状态（多为调试滑块时留下）。统一生效链路后若不治愈，模糊/压暗会整体消失。
-     * 此处一次性把全局值提升为跟随中的组件最大值；治愈标记持久化后，
-     * 用户再显式设置的 0（已关闭模糊/不压暗）会被尊重，不再干预。
-     */
+    /** 一次性自愈旧版全局模糊/压暗基线：当全局值为 0 且跟随全局开启时，提升为跟随组件中的最大值。 */
     public void healBlurBaselineIfNeeded() {
         if (blurBaselineHealed) return;
         blurBaselineHealed = true;
@@ -545,18 +478,12 @@ public class HyperOpenConfig {
         }
     }
 
-    /**
-     * 在不支持柔光玻璃材质的设备上，统一将柔光玻璃配置降级为高斯模糊并做模糊半径补偿。
-     * 所有加载入口与备份对比共用此规则，确保降级应用后的生效配置与导入/预览基线一致。
-     */
+    /** 在不支持柔光玻璃的设备上降级为高斯模糊并补偿模糊半径，保证各端基线一致。 */
     public static void adaptUnsupportedSoftGlass(HyperOpenConfig config) {
         adaptUnsupportedSoftGlass(config, HyperOSMaterialFactory.isSoftGlassSupported());
     }
 
-    /**
-     * 在不支持柔光玻璃材质的设备上，统一将柔光玻璃配置降级为高斯模糊并做模糊半径补偿。
-     * 所有加载入口、沙箱预览与备份对比共用此规则，确保降级应用后的生效配置与导入/预览基线一致。
-     */
+    /** 在不支持柔光玻璃的设备上降级为高斯模糊并补偿模糊半径，保证各端基线一致。 */
     public static void adaptUnsupportedSoftGlass(HyperOpenConfig config, boolean softGlassSupported) {
         if (config == null || softGlassSupported) {
             return;
@@ -595,10 +522,7 @@ public class HyperOpenConfig {
         config.materialStyle = MATERIAL_GAUSSIAN_BLUR;
     }
 
-    /**
-     * 该组件最终生效的玻璃光学参数：全局 GlassParams 基础上叠加组件级磨砂浓度。
-     * 图标气泡、图标显示区域底衬、顶部提示胶囊必须共用此入口，保证严格同一套材质参数。
-     */
+    /** 获取组件最终生效的玻璃光学参数（全局 GlassParams 叠加组件级磨砂浓度）。 */
     public HyperOSMaterialFactory.GlassParams glassParamsFor(int component) {
         return HyperOSMaterialFactory.GlassParams.fromConfig(this).withMatteAlpha(effectiveMatteAlpha(component));
     }
@@ -615,9 +539,7 @@ public class HyperOpenConfig {
     private static final AtomicBoolean sPostSaveRunning = new AtomicBoolean(false);
     private static volatile boolean sPostSavePending = false;
 
-    // ──────────────────────────────────────────────────────────────
-    // SystemUI 进程内的配置缓存（异步刷新，展开路径零跨进程调用）
-    // ──────────────────────────────────────────────────────────────
+    // SystemUI 进程内配置缓存（异步刷新，展开路径零跨进程调用）
 
     /** 配置异步刷新完成回调（总在主线程回调） */
     public interface OnConfigUpdatedListener {
@@ -637,11 +559,7 @@ public class HyperOpenConfig {
         sListener = l;
     }
 
-    /**
-     * 立即返回当前缓存的配置，绝不发起跨进程调用。
-     * 缓存尚未建立时以 XSharedPreferences（本地文件读取）兜底。
-     * 供 SystemUI 主线程 / 手势线程上的展开路径使用。
-     */
+    /** 立即返回当前缓存配置（不发起跨进程调用），未就绪时以 XSharedPreferences 兜底。 */
     public static HyperOpenConfig getCached() {
         HyperOpenConfig c = sCached;
         if (c != null) {
@@ -660,10 +578,7 @@ public class HyperOpenConfig {
         return sCached;
     }
 
-    /**
-     * 节流版刷新：距上次刷新不足 {@link #PASSIVE_REFRESH_INTERVAL_MS} 时直接忽略。
-     * 用于展开路径的兜底同步，避免每次呼出面板都去唤醒可能被冻结的模块进程。
-     */
+    /** 节流版异步刷新：距上次刷新不足 PASSIVE_REFRESH_INTERVAL_MS 时忽略，避免频繁唤醒模块进程。 */
     public static void refreshAsyncThrottled(Context context) {
         if (System.currentTimeMillis() - sLastRefreshAt < PASSIVE_REFRESH_INTERVAL_MS) {
             return;
@@ -671,10 +586,7 @@ public class HyperOpenConfig {
         refreshAsync(context);
     }
 
-    /**
-     * 在后台 IPC 线程通过 ContentProvider 拉取最新配置，完成后更新缓存并在主线程回调。
-     * 多次并发请求会被合并；刷新进行中收到的新请求会在本轮结束后补跑一次，保证不丢更新。
-     */
+    /** 在后台 IPC 线程通过 ContentProvider 拉取最新配置并主线程回调，并发请求自动合并。 */
     public static void refreshAsync(Context context) {
         if (context == null) {
             return;
@@ -842,10 +754,7 @@ public class HyperOpenConfig {
         };
     }
 
-    /**
-     * 面板参数统一读取核心（ContentProvider Bundle / XSharedPreferences / App SharedPreferences / 备份 JSON 共用）。
-     * 单一来源维护键名、默认值、传统版本迁移与柔光玻璃降级逻辑，防止各端读取漂移。
-     */
+    /** 面板参数统一读取核心，各端共用同一套键名、默认值、旧版迁移与柔光降级逻辑。 */
     static HyperOpenConfig fromValueSource(ValueSource src, boolean includeRuntimeFod, boolean softGlassSupported) {
         HyperOpenConfig config = new HyperOpenConfig();
         if (src == null) {
@@ -1005,9 +914,7 @@ public class HyperOpenConfig {
         config.pageSwitchGesture = src.getInt("page_switch_gesture", PAGE_GESTURE_HORIZONTAL);
     }
 
-    /**
-     * 供 {@code SettingsProvider#METHOD_GET_CONFIG} 将 SharedPreferences 打包为跨进程 Bundle。
-     */
+    /** 将 SharedPreferences 打包为跨进程 Bundle，供 SettingsProvider 读取。 */
     public static android.os.Bundle exportProviderBundle(SharedPreferences sp) {
         ValueSource src = fromSharedPreferences(sp);
         android.os.Bundle bundle = new android.os.Bundle();
@@ -1147,13 +1054,7 @@ public class HyperOpenConfig {
         return bundle;
     }
 
-    /**
-     * SystemUI 优先通过 ContentProvider 查询跨进程配置，失败时回退 XSharedPreferences
-     *
-     * 注意：这是同步跨进程调用，耗时不可控（模块进程可能被冻结/未启动）。
-     * SystemUI 侧禁止在主线程 / 手势线程直接调用，请使用 {@link #getCached()} +
-     * {@link #refreshAsync(Context)}。
-     */
+    /** SystemUI 优先通过 ContentProvider 读取配置，失败时回退 XSharedPreferences（禁止在主线程/手势线程直接调用）。 */
     public static HyperOpenConfig load(Context context) {
         if (context != null) {
             try {
@@ -1215,11 +1116,7 @@ public class HyperOpenConfig {
         return loadFromApp(context, true);
     }
 
-    /**
-     * 模块配置 Activity 加载配置
-     *
-     * @param loadShortcuts true 时解析 shortcuts_json；false 时跳过 JSON 反序列化（供仅更新面板参数的快速保存或预览镜像使用）
-     */
+    /** 从模块 App 的 DE 存储加载配置（loadShortcuts=false 时跳过快捷方式反序列化）。 */
     public static HyperOpenConfig loadFromApp(Context context, boolean loadShortcuts) {
         // Direct Boot：配置统一存 DE 存储（旧版 CE 数据由 DePrefs 一次性迁移）
         SharedPreferences sp = io.github.qmryqmm.hyperopen.util.DePrefs.get(context, PREF_NAME);
@@ -1283,10 +1180,7 @@ public class HyperOpenConfig {
         }
     }
 
-    /**
-     * 从备份 JSON 的 {@code values} 对象构建规范化面板配置，与 {@link #loadFromApp}
-     * 使用完全一致的默认值与旧版迁移规则，供差异检测使用（不读取 App 界面设置及 FOD 实测坐标）。
-     */
+    /** 从备份 JSON 的 values 构建规范化面板配置，供差异检测使用（不含 App UI 设置与 FOD 坐标）。 */
     public static HyperOpenConfig fromBackupValues(JSONObject values) {
         return fromBackupValues(values, HyperOSMaterialFactory.isSoftGlassSupported());
     }
@@ -1449,14 +1343,7 @@ public class HyperOpenConfig {
         return item.optString("v", def);
     }
 
-    /**
-     * v0.50 旧配置迁移：global_blur_radius 等字段不存在时自动适配。
-     * <p>
-     * 旧配置中 bubbleBlurRadius/regionBlurRadius/headerBlurRadius 是独立生效的，
-     * 新增的 followGlobal=true + globalBlurRadius 会覆盖它们。
-     * 迁移策略：followGlobal=false 保留旧值；同时反推 *GlassMatteAlpha 使
-     * Plan B 映射 matteToBlur(matteAlpha) 还原旧模糊半径。
-     */
+    /** v0.50 旧配置迁移：无 global_blur_radius 时保留各组件独立模糊值，并反推对应的磨砂浓度。 */
     private static void migrateFromLegacy(HyperOpenConfig config) {
         config.bubbleMaterialFollowGlobal = false;
         config.regionMaterialFollowGlobal = false;
@@ -1473,11 +1360,7 @@ public class HyperOpenConfig {
         return Math.max(0.05f, Math.min(0.40f, v));
     }
 
-    /**
-     * 旧版参数迁移：命中图标最终倍率从 maxScale × selectedIconScale 改为 maxScale 单值，
-     * 老用户的旧 selected_icon_scale ≠ 1.0 时，把乘积一次性折算进 maxScale，保证命中峰值不缩水
-     * （如 1.40 × 1.15 ≈ 1.61x）。新装用户旧键缺失时传入 1.0f，等价于不迁移。
-     */
+    /** 旧版缩放迁移：将 selected_icon_scale 一次性折算进 maxScale（上限 2.00x）。 */
     private static void migrateLegacySelectedScale(HyperOpenConfig config, float legacySelectedScale) {
         if (legacySelectedScale > 1.001f) {
             float merged = config.maxScale * legacySelectedScale;
@@ -1493,12 +1376,7 @@ public class HyperOpenConfig {
         save(context, true);
     }
 
-    /**
-     * 保存配置 (支持全局只读分享给 SystemUI + 实时广播通知)
-     *
-     * @param writeShortcuts true 时将 {@link #shortcuts} 序列化写入 {@code shortcuts_json}；
-     *                       false 时保留 SharedPreferences 中已有的 {@code shortcuts_json}，避免纯参数滑块调整时重复序列化全部快捷项
-     */
+    /** 保存配置到 DE 存储并触发异步落盘与 SystemUI 广播（writeShortcuts=false 时保留已有快捷项）。 */
     @SuppressWarnings("deprecation")
     public void save(Context context, boolean writeShortcuts) {
         if (context == null) {
@@ -1650,8 +1528,7 @@ public class HyperOpenConfig {
         }
         editor.apply();
 
-        // 在后台单线程串行执行器上合并连续保存的写屏障等待、DE 只读权限恢复与 SystemUI 广播，
-        // 既确保 editor.apply() 的内存缓存即时对同进程可读，又避免高频滑动时排队重复落盘与广播。
+        // 在后台单线程串行执行器上合并连续保存的落盘、DE 只读权限恢复与 SystemUI 广播
         schedulePostSaveFlush(appCtx, sp);
     }
 

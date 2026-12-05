@@ -1,3 +1,4 @@
+// 基于 D1 的原子化多桶限流与过期桶异步清理
 import { RateLimitError } from "./http.js";
 
 export const UPLOAD_HOURLY_LIMIT = 5;
@@ -27,6 +28,7 @@ const REFUND_RATE_LIMIT_SQL = `
   WHERE bucket_key = ? AND reset_at = ? AND count > 0
 `;
 
+// 依据检查项生成对应的小时/日限流桶描述
 export function buildRateLimitSpecs(checks, now = Date.now()) {
   if (!checks || checks.length === 0) return [];
   const hourBucket = Math.floor(now / 3600000);
@@ -68,6 +70,7 @@ export function buildRateLimitSpecs(checks, now = Date.now()) {
   return specs;
 }
 
+// 回退已扣减但后续事务失败的限流桶计数
 export async function refundRateLimitBuckets(db, buckets) {
   if (!db || !buckets || buckets.length === 0) return;
   const stmts = buckets.map((b) =>
@@ -76,6 +79,7 @@ export async function refundRateLimitBuckets(db, buckets) {
   await db.batch(stmts);
 }
 
+// 异步清理已过期的限流记录，避免表膨胀
 export function scheduleRateLimitCleanup(db, ctx, now = Date.now()) {
   if (!ctx || typeof ctx.waitUntil !== "function") return;
   ctx.waitUntil(

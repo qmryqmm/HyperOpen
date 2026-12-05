@@ -1,3 +1,4 @@
+// validator.js 单元测试：与 Android 端键表一致性、配置规范化与快捷方式校验
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -45,7 +46,7 @@ test("Android ConfigBackup.ALLOWED_KEY_TYPES and skip sets match validator.js 1:
     "app/src/main/java/io/github/qmryqmm/hyperopen/util/DePrefs.java"
   );
 
-  // Extract static { ... ALLOWED_KEY_TYPES = Collections.unmodifiableMap(m); } block
+  // 提取 static { ... ALLOWED_KEY_TYPES = Collections.unmodifiableMap(m); } 代码块
   const allowBlockMatch = configBackupSrc.match(
     /static\s*\{([\s\S]*?)ALLOWED_KEY_TYPES\s*=\s*Collections\.unmodifiableMap\(m\);/
   );
@@ -65,7 +66,7 @@ test("Android ConfigBackup.ALLOWED_KEY_TYPES and skip sets match validator.js 1:
     assert.equal(ALLOWED_KEY_TYPES[k], t, `Type mismatch for key ${k}`);
   }
 
-  // Extract APP_UI_SKIP_KEYS
+  // 提取 APP_UI_SKIP_KEYS 集合
   const appUiMatch = configBackupSrc.match(
     /APP_UI_SKIP_KEYS\s*=\s*new\s+HashSet<>\(Arrays\.asList\(([\s\S]*?)\)\);/
   );
@@ -75,7 +76,7 @@ test("Android ConfigBackup.ALLOWED_KEY_TYPES and skip sets match validator.js 1:
   );
   assert.deepEqual([...APP_UI_SKIP_KEYS].sort(), [...javaAppUi].sort());
 
-  // Extract RUNTIME_SKIP_KEYS (including DePrefs.MIGRATION_MARK)
+  // 提取 RUNTIME_SKIP_KEYS（含 DePrefs.MIGRATION_MARK）
   const runtimeMatch = configBackupSrc.match(
     /RUNTIME_SKIP_KEYS\s*=\s*new\s+HashSet<>\(Arrays\.asList\(([\s\S]*?)\)\);/
   );
@@ -113,15 +114,15 @@ test("validateAndNormalizeConfig strips sensitive/UI keys, clamps bounds, and re
     values: {
       material_style: { t: "i", v: 1 },
       layout_style: { t: "i", v: 2 },
-      icon_size: { t: "i", v: 999 }, // clamps to 200
-      region_diameter: { t: "i", v: 10 }, // clamps to 60
-      haptic_strength: { t: "i", v: 0 }, // clamps to 1
-      default_hint_text_weight: { t: "i", v: 99 }, // clamps to 3
-      max_scale: { t: "f", v: 12.5 }, // clamps to 5.0
-      icon_alpha: { t: "f", v: -0.5 }, // clamps to 0
-      folder_child_direction_offset_deg: { t: "f", v: -999 }, // clamps to -360
+      icon_size: { t: "i", v: 999 }, // 钳位至 200
+      region_diameter: { t: "i", v: 10 }, // 钳位至 60
+      haptic_strength: { t: "i", v: 0 }, // 钳位至 1
+      default_hint_text_weight: { t: "i", v: 99 }, // 钳位至 3
+      max_scale: { t: "f", v: 12.5 }, // 钳位至 5.0
+      icon_alpha: { t: "f", v: -0.5 }, // 钳位至 0
+      folder_child_direction_offset_deg: { t: "f", v: -999 }, // 钳位至 -360
       disable_ble_unlock_toast: { t: "b", v: true },
-      // Keys that must be stripped
+      // 必须剔除的敏感/UI/未知键
       shortcuts_json: { t: "s", v: "[]" },
       safety_safe_mode: { t: "b", v: true },
       hook_active: { t: "b", v: true },
@@ -157,7 +158,7 @@ test("validateAndNormalizeConfig strips sensitive/UI keys, clamps bounds, and re
   assert.equal(canonical.values.folder_child_direction_offset_deg.v, -360);
   assert.deepEqual(canonical.values.disable_ble_unlock_toast, { t: "b", v: true });
 
-  // Error cases
+  // 异常输入校验
   assert.throws(() => validateAndNormalizeConfig(""), ValidationError);
   assert.throws(() => validateAndNormalizeConfig("{bad json"), ValidationError);
   assert.throws(
@@ -228,7 +229,7 @@ test("normalizeShortcuts handles folders, offset zeroing, risk flags, and custom
   assert.equal(normalized.items[0].customOffsetX, 0);
   assert.equal(normalized.items[0].customOffsetY, 0);
 
-  // Nested folder is forbidden
+  // 禁止文件夹嵌套文件夹
   assert.throws(
     () =>
       normalizeShortcuts([
@@ -241,13 +242,13 @@ test("normalizeShortcuts handles folders, offset zeroing, risk flags, and custom
     ValidationError
   );
 
-  // Unsupported actionType throws
+  // 不支持的动作类型应抛出校验异常
   assert.throws(
     () => normalizeShortcuts([{ title: "未知", actionType: "UNKNOWN_ACTION", actionPayload: "" }]),
     ValidationError
   );
 
-  // Image magic & size validation
+  // 图片魔数与大小上限校验
   const okImg = validateBase64CustomImage(pngUri, "item", "iconGlyph");
   assert.equal(okImg.mimeType, "image/png");
 

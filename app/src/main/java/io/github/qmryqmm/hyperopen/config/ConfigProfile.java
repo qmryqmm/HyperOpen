@@ -9,7 +9,10 @@ import java.util.UUID;
 
 import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 
-/** 一份可独立保存、复制、导入和应用的 HyperOpen 配置。 */
+/**
+ * 单份可独立保存、复制、导入和应用的 HyperOpen 面板配置快照。
+ * 持有配置元数据、布局/材质摘要及完整备份 JSON 字符串。
+ */
 public final class ConfigProfile {
 
     public final String id;
@@ -23,6 +26,7 @@ public final class ConfigProfile {
     public final int layoutStyle;
     public final int materialStyle;
 
+    /** 构造不可变的配置快照实例。 */
     public ConfigProfile(
             String id,
             String name,
@@ -47,6 +51,7 @@ public final class ConfigProfile {
         this.materialStyle = materialStyle;
     }
 
+    /** 返回重命名并更新时间戳后的配置副本。 */
     public ConfigProfile renamed(String newName, long time) {
         return new ConfigProfile(
                 id,
@@ -62,6 +67,7 @@ public final class ConfigProfile {
         );
     }
 
+    /** 返回布局样式的中文展示名称。 */
     public String layoutLabel() {
         switch (layoutStyle) {
             case HyperOpenConfig.LAYOUT_RING:
@@ -76,15 +82,18 @@ public final class ConfigProfile {
         }
     }
 
+    /** 返回材质样式的中文展示名称。 */
     public String materialLabel() {
         return materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS ? "柔光玻璃" : "高斯模糊";
     }
 
+    /** 解析该配置快照携带的快捷方式列表，无数据时返回空列表。 */
     public List<ShortcutItem> parseShortcuts() {
         List<ShortcutItem> parsed = ConfigBackup.parseShortcutsFromBackup(backupJson);
         return parsed != null ? parsed : new ArrayList<>();
     }
 
+    /** 序列化为配置包条目 JSON 对象。 */
     public JSONObject toJson() throws JSONException {
         JSONObject root = new JSONObject();
         root.put("id", id);
@@ -100,6 +109,7 @@ public final class ConfigProfile {
         return root;
     }
 
+    /** 从 JSON 对象反序列化配置快照，缺失摘要字段时自动预检补全。 */
     public static ConfigProfile fromJson(JSONObject root) throws JSONException {
         if (root == null) {
             throw new JSONException("配置对象为空");

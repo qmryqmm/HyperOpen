@@ -157,12 +157,14 @@ object RemixIconRegistry {
     private val RAW_MAP: Map<String, IconMeta> = ALL_ICONS.associateBy { it.rawName }
     private val VECTOR_CACHE = HashMap<String, ImageVector?>()
 
+    /** 判断键名是否为已注册的 Remix 图标。 */
     fun isRemixIcon(key: String?): Boolean {
         if (key.isNullOrBlank()) return false
         val clean = key.trim()
         return clean.startsWith(PREFIX) || RAW_MAP.containsKey(clean)
     }
 
+    /** 根据完整键或短名称查找 Remix 图标元数据。 */
     fun findMeta(key: String?): IconMeta? {
         if (key.isNullOrBlank()) return null
         val clean = key.trim()
@@ -173,9 +175,7 @@ object RemixIconRegistry {
         }
     }
 
-    /**
-     * 将 PathData 转换为 Compose 的 ImageVector，支持带内存缓存
-     */
+    /** 将 PathData 转换为 Compose ImageVector（带内存缓存）。 */
     fun find(key: String?): ImageVector? {
         val meta = findMeta(key) ?: return null
         synchronized(VECTOR_CACHE) {

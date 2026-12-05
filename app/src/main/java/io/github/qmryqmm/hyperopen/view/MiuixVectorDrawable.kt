@@ -19,11 +19,8 @@ import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 将 Compose Miuix [ImageVector] 真实矢量指令转为 Android 平台 [Drawable]，
- * 支持独立前景矢量色与纯色+透明度的圆形底垫衬底。
- *
- * 性能优化：对每个 [ImageVector] 的解析后 [android.graphics.Path]、线帽属性与总边界框做进程级静态缓存，
- * 避免每次构建气泡时重复解析 SVG PathNode、矩阵变换与 computeBounds。
+ * 将 Compose Miuix [ImageVector] 转为 Android [Drawable]，支持独立前景色与圆角/圆形底垫，
+ * 并按 [ImageVector] 静态缓存解析后的 Path 与边界以减少重复构建开销。
  */
 class MiuixVectorDrawable @JvmOverloads constructor(
     val vector: ImageVector,
@@ -80,12 +77,12 @@ class MiuixVectorDrawable @JvmOverloads constructor(
         val b: Rect = bounds
         if (b.width() <= 0 || b.height() <= 0) return
 
-        // 1) 绘制圆角/圆形底垫（如启用，不叠加多余描边，保持与气泡材质一致的纯净底色）
+        // 1) 绘制圆角/圆形底垫
         if (padEnabled) {
             val cx = b.exactCenterX()
             val cy = b.exactCenterY()
             val halfRadius = Math.max(1f, Math.min(b.width(), b.height()) / 2f - 1f)
-            // 圆角公式与气泡 Outline / 光学层 / 图标裁切统一（BubbleBlurSpec 唯一实现）
+            // 圆角公式与 BubbleBlurSpec 保持统一
             val cornerRadius = io.github.qmryqmm.hyperopen.util.BubbleBlurSpec.cornerRadiusOfHalfSize(halfRadius, cornerRadiusPercent)
             canvas.drawRoundRect(
                 cx - halfRadius,
@@ -98,8 +95,7 @@ class MiuixVectorDrawable @JvmOverloads constructor(
             )
         }
 
-        // 2) 绘制 Miuix 矢量线条
-        // 自动计算内容实际外接矩形或声明的 viewport，实现精准自适应居中与缩放
+        // 2) 按实际内容边界或 viewport 居中缩放绘制矢量线条
         val hasBounds = totalBounds.width() > 0f && totalBounds.height() > 0f
         val contentW = if (hasBounds) totalBounds.width() else (if (vector.viewportWidth > 0f) vector.viewportWidth else 24f)
         val contentH = if (hasBounds) totalBounds.height() else (if (vector.viewportHeight > 0f) vector.viewportHeight else 24f)

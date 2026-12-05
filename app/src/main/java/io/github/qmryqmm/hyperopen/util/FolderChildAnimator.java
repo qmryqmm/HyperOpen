@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
 import io.github.qmryqmm.hyperopen.view.CircularBubbleView;
 
-/** 文件夹二级子项弹出/收起动画的单一数据源。 */
+/** 文件夹二级子项弹出与收起动画的单一数据源（真实容器与预览共用时序）。 */
 public final class FolderChildAnimator {
 
     private FolderChildAnimator() {}
@@ -43,6 +43,7 @@ public final class FolderChildAnimator {
         };
     }
 
+    /** 按指定顺序与交错延迟播放文件夹子项弹出动画。 */
     public static void playExpand(List<? extends CircularBubbleView> children,
                                   CircularBubbleView folder,
                                   HyperOpenConfig config,
@@ -144,6 +145,7 @@ public final class FolderChildAnimator {
         }
     }
 
+    /** 播放文件夹子项收起动画，全部子项结束后回调 onComplete。 */
     public static void playCollapse(List<? extends CircularBubbleView> children,
                                     CircularBubbleView folder,
                                     HyperOpenConfig config,
@@ -237,10 +239,7 @@ public final class FolderChildAnimator {
         return Math.abs(index - middle) * (long) stagger;
     }
 
-    /**
-     * 反向波浪收拢延迟：两侧边缘先动（delay = 0），向中心依次递增，中心最后收拢。
-     * 采用浮点对称中心 mid = (count - 1) / 2f 与 maxDist = mid，奇偶项下结果均严格非负且左右完全对称。
-     */
+    /** 反向波浪收拢延迟：两侧边缘先动，向中心依次递增，奇偶数量下均左右对称。 */
     private static long reverseWaveDelay(int index, int count, int stagger) {
         if (count <= 1 || stagger <= 0) return 0L;
         float mid = (count - 1) / 2f;

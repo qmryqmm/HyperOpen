@@ -18,13 +18,8 @@ import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
 /**
- * 市场上传脱敏、体积压缩与安全预检引擎（规则与后端 validator.js 严格对齐）。
- *
- * 兼容 Stage 2（配置上传/导入）与 Stage 3（快捷方式包上传/导入）：
- * - 剔除运行时状态键、App 界面键、非白名单键与冗余导出元数据；
- * - 递归扫描顶层与文件夹子项内的 base64: 自定义图标与 Root/高危动作；
- * - 对解码超过 64 KB 的 base64: 图片自动在 IO 线程缩放/重编码压缩至 <= 64 KB；
- * - 支持一键剥离自定义图片，自动回退应用包名或默认矢量符号。
+ * 市场上传脱敏、压缩与安全预检引擎（规则与后端 validator.js 严格对齐）。
+ * 负责剔除运行态/界面键、扫描高危动作与自定义图标，并将超限 Base64 图标压缩至 <= 64 KB（或一键剥离）。
  */
 object MarketSanitizer {
 

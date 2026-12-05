@@ -1,9 +1,11 @@
+// Cloudflare 边缘缓存工具：规范化缓存键、ETag 命中与详情缓存失效
 import { etagMatches, publicCorsHeaders } from "./http.js";
 
 function getDefaultCache() {
   return typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
 }
 
+// 对查询参数排序以生成规范化缓存 URL，提升缓存命中率
 export function buildCanonicalCacheUrl(rawUrl) {
   const u = new URL(rawUrl);
   const entries = Array.from(u.searchParams.entries());
@@ -17,6 +19,7 @@ export function buildCanonicalCacheUrl(rawUrl) {
   return u.toString();
 }
 
+// 尝试命中边缘缓存，支持 ETag 304 协商响应
 export async function matchPublicEdgeCache(url, request, { etagAware = false } = {}) {
   const cache = getDefaultCache();
   if (!cache) return null;
@@ -48,6 +51,7 @@ export async function matchPublicEdgeCache(url, request, { etagAware = false } =
   });
 }
 
+// 异步写入公开响应到边缘缓存
 export function storePublicEdgeCache(url, response, ctx) {
   const cache = getDefaultCache();
   if (!cache || !ctx || typeof ctx.waitUntil !== "function") return;
@@ -59,6 +63,7 @@ export function storePublicEdgeCache(url, response, ctx) {
   ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
 }
 
+// 在条目状态变更或删除时主动失效其详情页缓存
 export function evictItemDetailEdgeCache(requestUrl, kind, id, ctx) {
   const cache = getDefaultCache();
   if (!cache || !ctx || typeof ctx.waitUntil !== "function") return;

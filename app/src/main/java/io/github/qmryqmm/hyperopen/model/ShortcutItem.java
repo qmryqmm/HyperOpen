@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore;
 import io.github.qmryqmm.hyperopen.util.IpcExecutor;
 
+/** 单个指纹快捷方式的数据模型与动作分发器（应用、Intent URI、Activity、广播、系统开关与 Shell）。 */
 public class ShortcutItem {
     private static final String TAG = "HyperOpen_Shortcut";
     private static final int MAX_VALID_USER_ID = 9999;
@@ -56,11 +57,7 @@ public class ShortcutItem {
     public static final String ACTION_CAMERA = "CAMERA";
     public static final String ACTION_FOLDER = "FOLDER";
 
-    /**
-     * INTENT_URI 内嵌的目标用户标记（URI 写法：i.hyperopen_user=999）。
-     * Intent URI 规范没有 user 字段，跨用户（如 999 = MIUI/HyperOS 应用双开 XSpace/分身）
-     * 只能在发起侧指定；分发时该标记会被剥离，不会传给目标 Activity。
-     */
+    /** INTENT_URI 内嵌的目标用户标记（i.hyperopen_user=999），跨用户启动时在分发侧解析并剥离。 */
     public static final String EXTRA_TARGET_USER = "hyperopen_user";
 
     public String id;
@@ -97,7 +94,7 @@ public class ShortcutItem {
     /** SHELL 动作是否以 root（su）权限执行；false = 普通 shell（sh）身份 */
     public boolean shellUseRoot = false;
 
-    /* ===== 提示文字（顶部胶囊）自定义样式 ===== */
+    // 提示文字（顶部胶囊）自定义样式
     /** 是否跟随全局提示文字样式设置（默认 true；关闭后展开单项专属自定义） */
     public boolean followGlobalHintStyle = true;
     /** 提示标题颜色（0xAARRGGBB）；0 = 跟随 tintColor（旧行为） */
@@ -403,11 +400,7 @@ public class ShortcutItem {
         this.actionPayload = io.github.qmryqmm.hyperopen.config.HyperOpenConfig.serializeShortcutsJson(children);
     }
 
-    /**
-     * 在后台 IPC 线程池中异步执行该快捷方式动作：
-     * 即使其他模块（如 freeformx）挂在 system_server 的 startActivity 路径上造成 Binder 线程拥堵，
-     * 也不会阻塞 SystemUI 主线程与手势收尾。
-     */
+    /** 在后台 IPC 线程池异步执行动作，避免跨进程或 system_server 拥堵阻塞 SystemUI 主线程。 */
     public void executeAsync(final Context context) {
         String defaultSource = isOwnAppProcess(context)
                 ? ShortcutLaunchLogStore.SOURCE_UNKNOWN
@@ -1158,14 +1151,7 @@ public class ShortcutItem {
         return cur;
     }
 
-    /**
-     * 跨用户启动应用（零 Root 优先）：
-     * 1) 校验 userId 合法性；
-     * 2) 优先通过 LauncherApps.getActivityList + startMainActivity 直启目标空间真实入口；
-     * 3) 若 startMainActivity 失败，构造显式 MAIN/LAUNCHER Intent 走 launchAsUser；
-     * 4) 若 LauncherApps 未返回入口，在非 App 进程（SystemUI）尝试 getLaunchIntentForPackage -> launchAsUser；
-     * 5) 最终回退 Root 在目标空间解析并启动。
-     */
+    /** 跨用户启动应用：优先通过 LauncherApps 或显式 Intent 直启，失败时回退 Root 解析启动。 */
     private static void launchAppForUser(Context context, String pkg, int userId,
             ShortcutLaunchLogStore.Entry entry, long startMs) {
         UserHandle targetHandle = resolveUserHandle(userId);
@@ -1231,12 +1217,7 @@ public class ShortcutItem {
         runRootCommand(context, cmd, entry, true);
     }
 
-    /**
-     * 以指定用户身份启动 Activity（如 userId=999 → MIUI/HyperOS 应用双开 XSpace/分身）。
-     * Intent URI 规范里没有 user 字段，用户只能在发起侧指定：
-     * 1) 系统上下文 startActivityAsUser / createContextAsUser（需 INTERACT_ACROSS_USERS[_FULL]，SystemUI/系统签名可直连）
-     * 2) Root 兜底：su -c 'am start --user N "intent:..."'
-     */
+    /** 以指定用户身份启动 Activity（如 999 双开分身），优先系统跨用户接口，失败时回退 Root am start。 */
     private static void launchAsUser(Context context, Intent intent, int userId,
             ShortcutLaunchLogStore.Entry entry, long startMs) {
         UserHandle target = resolveUserHandle(userId);
@@ -1322,11 +1303,7 @@ public class ShortcutItem {
         return user;
     }
 
-    /**
-     * 把 userId 同步写回 payload 的 i.hyperopen_user 标记（保持 payload 是合法 Intent URI）。
-     * 双保险：payload 自描述可携带；且 SystemUI 里跑的旧版模块代码（只认 URI 标记、不认 userId
-     * 字段）同样能按用户启动。userId > 0 写入/替换标记；userId <= 0 剥掉已有标记。
-     */
+    /** 将 userId 同步写入或剥离 INTENT_URI 的 i.hyperopen_user 标记，兼容旧版仅认 URI 标记的逻辑。 */
     public static String syncUserMarker(String payload, int userId) {
         if (payload == null) return null;
         String p = payload.replaceAll(";[iS]\\." + EXTRA_TARGET_USER + "=[^;]*", "");
@@ -1432,12 +1409,7 @@ public class ShortcutItem {
         }
     }
 
-    /**
-     * 把 root/shell 命令桥接给模块 App 进程执行（SettingsProvider 的 run_shell 方法）。
-     * 背景：指纹面板在 SystemUI 进程里执行，su 从系统进程请求 root 时 Magisk 无法弹授权/超时；
-     * 而模块 App 进程的 su 已获授权（编辑界面测试按钮即在该进程执行成功）。
-     * fire-and-forget：返回是否受理，不等待命令结果；若携带日志模板则由模块 App 进程在命令结束后落盘唯一一条日志。
-     */
+    /** 通过 SettingsProvider 的 run_shell 桥接模块 App 执行 root 命令（fire-and-forget），避免 SystemUI 无法弹授权。 */
     private static boolean runRootViaBridge(Context context, String cmd,
             ShortcutLaunchLogStore.Entry template, boolean checkAmError) {
         try {

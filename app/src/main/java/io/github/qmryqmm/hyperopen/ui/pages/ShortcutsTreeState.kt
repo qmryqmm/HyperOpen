@@ -57,7 +57,7 @@ class ShortcutsTreeState(
 
     fun buildNodes(): List<ShortcutRowNode> {
         @Suppress("UNUSED_VARIABLE")
-        val v = version // 建立响应式依赖，确保子项变动时毫秒级重组
+        val v = version // 订阅 version 触发重组，确保子项变动时立即刷新
         val nodes = ArrayList<ShortcutRowNode>(shortcuts.size + 8)
         val seenKeys = HashSet<String>()
 
@@ -97,11 +97,7 @@ class ShortcutsTreeState(
     /** 拖拽期间被自动收起的文件夹 id（松手后恢复其拖拽前的展开状态）。 */
     var dragCollapsedFolderId: String? = null
 
-    /**
-     * 拖拽文件夹卡片开始时自动收起其子项。
-     * 只收起被拖文件夹本身：其子项都排在它下方，收起不影响它自己的 topY，
-     * 拖拽锚点（dragOriginTopY）保持有效，指针零跳动。
-     */
+    /** 拖拽文件夹开始时收起其子项（子项位于下方，不影响自身 topY 与拖拽锚点）。 */
     fun autoCollapseDraggedFolder(folderId: String) {
         if (dragCollapsedFolderId != null) return
         if (folderId in collapsedFolders) return // 本来就是收起态，无需记录
@@ -112,12 +108,7 @@ class ShortcutsTreeState(
     /** 组合拖拽（多选叠起）期间被自动收起的文件夹 id 集合（松手后恢复原展开状态）。 */
     var groupDragCollapsedFolderIds: Set<String> = emptySet()
 
-    /**
-     * 多选叠起开始时收起选中集内的全部展开态文件夹。
-     * 选中集与长按行同 scopeId 校验保证了选中的文件夹与其子项不会同时在选中集里，
-     * 收起不会移除任何携带行；被收起文件夹自身的 topY 也不变（子项都在其下方），
-     * 拖拽锚点（dragOriginTopY）保持有效。
-     */
+    /** 多选叠起时收起选中集内的展开文件夹（同层校验保证不会移除携带行，且不影响自身 topY）。 */
     fun autoCollapseFoldersForGroupDrag(folderIds: Collection<String>) {
         val newlyCollapsed = folderIds.filter { it !in collapsedFolders }
         if (newlyCollapsed.isEmpty()) return
@@ -228,11 +219,7 @@ class ShortcutsTreeState(
         onShortcutsChanged()
     }
 
-    /**
-     * 组合拖拽松手：把整叠的当前顺序写回数据层（散开后按新顺序落位）。
-     * 主卡在中途交换中已重排到新槽位；携带卡按叠中相对顺序紧随主卡插入，
-     * 原本位于主卡与携带卡之间的卡片被顺移到携带卡之后。同层内整体重排。
-     */
+    /** 组合拖拽松手后写回同层排序：将携带卡按相对顺序紧随主卡插入。 */
     fun reorderGroup(mainKey: String, carriedKeys: List<String>) {
         val nodes = buildNodes()
         val mainNode = nodes.firstOrNull { it.key == mainKey } ?: return
@@ -265,12 +252,7 @@ class ShortcutsTreeState(
         onShortcutsChanged()
     }
 
-    /**
-     * 组合拖拽交换：整叠只以主卡一个身份与未叠起卡片换位。
-     * 主卡一次性越过目标卡落到其另一侧（moveNode 是相邻位交换，数据邻位是携带卡时
-     * 会造成"视觉空操作 + 触觉连响 + 补位迟迟不触发"）；中间的携带卡视作不存在、
-     * 数据顺序保持冻结，松手后由 reorderGroup 在新位置展开排列整叠。
-     */
+    /** 组合拖拽换位：以主卡跳过中间携带卡直接与目标卡交换，松手后再由 reorderGroup 落位整叠。 */
     fun moveGroupNode(node: ShortcutRowNode, dir: Int) {
         val nodes = buildNodes()
         val carriedIds = nodes.filter { it.key in interactionState.carriedKeys }.map { it.item.id }.toSet()
@@ -300,9 +282,7 @@ class ShortcutsTreeState(
         onShortcutsChanged()
     }
 
-    /**
-     * 将拖拽的卡片直接移入目标聚合文件夹。
-     */
+    /** 将拖拽的卡片直接移入目标聚合文件夹。 */
     fun dropIntoFolder(draggedKey: String, targetFolderKey: String) {
         val nodes = buildNodes()
         val draggedNode = nodes.firstOrNull { it.key == draggedKey } ?: return
@@ -325,7 +305,7 @@ class ShortcutsTreeState(
             }
         }
 
-        // 2) 移入目标文件夹（如果目标文件夹已存在完全相同的 id，自动生成新唯一 UUID，彻底防止 Compose key 碰撞闪退）
+        // 2) 移入目标文件夹（若 id 冲突则分配新 UUID，防止 Compose key 碰撞）
         val toFi = shortcuts.indexOfFirst { it.id == targetFolder.id }
         if (toFi >= 0) {
             val toFolder = shortcuts[toFi]
@@ -351,9 +331,7 @@ class ShortcutsTreeState(
         Toast.makeText(context, "已将「${draggedItem.title}」放入「${targetFolder.title}」", Toast.LENGTH_SHORT).show()
     }
 
-    /**
-     * 将多个卡片批量移入目标聚合文件夹。
-     */
+    /** 将多个卡片批量移入目标聚合文件夹。 */
     fun dropGroupIntoFolder(keys: List<String>, targetFolderKey: String) {
         val nodes = buildNodes()
         val targetNode = nodes.firstOrNull { it.key == targetFolderKey } ?: return
@@ -426,9 +404,7 @@ class ShortcutsTreeState(
         Toast.makeText(context, "已将 ${targetNodes.size} 个快捷方式放入「${targetFolder.title}」", Toast.LENGTH_SHORT).show()
     }
 
-    /**
-     * 将拖拽的子快捷方式移出文件夹，插入到根目录列表中。
-     */
+    /** 将拖拽的子快捷方式移出文件夹，插入到根目录列表中。 */
     fun dropOutOfFolder(draggedKey: String) {
         val nodes = buildNodes()
         val draggedNode = nodes.firstOrNull { it.key == draggedKey } ?: return
@@ -462,9 +438,7 @@ class ShortcutsTreeState(
         Toast.makeText(context, "已将「${draggedItem.title}」移出到快捷列表", Toast.LENGTH_SHORT).show()
     }
 
-    /**
-     * 将多个选中的子快捷方式批量移出文件夹，插入到根目录列表中。
-     */
+    /** 将多个选中的子快捷方式批量移出文件夹，插入到根目录列表中。 */
     fun dropGroupOutOfFolder(keys: List<String>) {
         val nodes = buildNodes()
         val keySet = keys.toSet()
@@ -565,11 +539,7 @@ class ShortcutsTreeState(
     }
 
     /**
-     * 移动选中项：
-     *  - targetId == "__new__"：新建聚合文件夹并移入；
-     *  - targetId == "__root__"：移到根目录（仅子项）；
-     *  - 否则移入对应 FOLDER 的子项末尾。
-     * 顶层 FOLDER 不参与移动（运行时不支持嵌套文件夹展开）。
+     * 移动选中项到新建文件夹（"__new__"）、根目录（"__root__"）或指定文件夹，跳过顶层文件夹以防嵌套。
      */
     fun moveSelected(targetId: String) {
         val nodes = selectedNodes()
@@ -670,9 +640,7 @@ fun rememberShortcutsTreeState(
     }
 }
 
-/**
- * 多选操作底栏：暂时替代主界面底栏（自动适配悬浮底栏与常规底栏样式）。
- */
+/** 多选操作底栏：暂时替代主界面底栏（自动适配悬浮底栏与常规底栏样式）。 */
 @Composable
 fun ShortcutMultiSelectBottomBar(
     floating: Boolean,

@@ -9,13 +9,8 @@ import android.widget.TextView;
 import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 
 /**
- * 提示胶囊文字样式统一驱动器：把 {@link ShortcutItem} 的 10 个 hint* 字段
- * 应用到标题/副标题 TextView（颜色+透明度 / 投影 / 描边 / 字重 / 字间距 / 显隐），
- * SystemUI 进程（CustomHyperOpenContainer）与模块 App 进程（HyperOpenPreviewView）共用，
- * 保证真机与 1:1 预览渲染完全一致。
- *
- * <p>透明度合成分量：最终 alpha = 基色自带 alpha × hint*Alpha（基色无 alpha 时按 0xFF 计），
- * RGB 保持基色不变；副标题回退链 = hintTextColorSub → 标题色 → tintColor（见 ShortcutItem.resolve*）。
+ * 提示胶囊文字样式驱动器，将 ShortcutItem 的 hint* 配置应用到标题/副标题 TextView。
+ * SystemUI 与应用内预览共用以保证渲染一致；最终透明度为基色 alpha 与 hint*Alpha 的乘积。
  */
 public final class HintTextStyler {
 
@@ -29,11 +24,7 @@ public final class HintTextStyler {
     private HintTextStyler() {
     }
 
-    /**
-     * 选中态应用：按字段设置文案、可见性、
-     * 颜色+透明度、投影、描边、字重（仅标题）、字间距。
-     * 支持传入全局配置以实现智能跟随底色与全局默认质感。
-     */
+    /** 按快捷方式配置应用文案、显隐、颜色透明度、投影、描边、字重（仅标题）与字间距 */
     public static void apply(TextView tv, ShortcutItem item, boolean isTitle) {
         apply(tv, item, isTitle, null);
     }
@@ -107,7 +98,7 @@ public final class HintTextStyler {
         tv.setLetterSpacing(spacing * LETTER_SPACING_UNIT);
     }
 
-    /** 复位到 idle/默认样式（继承全局描边、投影、字重、字间距配置，颜色保持白标题与 0xAA 白副标题） */
+    /** 复位为默认提示样式（白标题 / 0xAA 副标题，质感参数沿用全局配置） */
     public static void reset(TextView tv, boolean isTitle) {
         reset(tv, isTitle, null);
     }
@@ -138,7 +129,7 @@ public final class HintTextStyler {
         }
     }
 
-    /** 四档字重，仅作用于标题：0 Light / 1 Regular / 2 Medium / 3 Bold（假粗体，与旧版一致） */
+    /** 设置标题四档字重：0 Light / 1 Regular / 2 Medium / 3 Bold（假粗体） */
     private static void applyTitleWeight(TextView tv, int weight) {
         switch (weight) {
             case 0:

@@ -1,3 +1,4 @@
+// 配置市场公开路由：列表检索、详情下载（含 ETag）与上传校验
 import { matchPublicEdgeCache, storePublicEdgeCache } from "../cache.js";
 import { formatConfigRow } from "../formatters.js";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../validator.js";
 import { findAuthorBySecretHash, prepareAuthorUpsert } from "./authors.js";
 
+// GET /api/configs：支持关键字、布局/材质筛选、排序与边缘缓存
 export async function handleListConfigs(url, request, env, ctx) {
   const cached = await matchPublicEdgeCache(url, request);
   if (cached) return cached;
@@ -131,6 +133,7 @@ export async function handleListConfigs(url, request, env, ctx) {
   return response;
 }
 
+// GET /api/configs/:id：支持 ETag 协商与 ?download=1 下载计数旁路
 export async function handleGetConfigDetail(id, url, request, env, ctx) {
   const isDownload = url.searchParams.get("download") === "1";
   if (!isDownload) {
@@ -228,6 +231,7 @@ export async function handleGetConfigDetail(id, url, request, env, ctx) {
   return response;
 }
 
+// POST /api/configs：规范化配置正文、校验关联快捷包、限流去重后入库
 export async function handleCreateConfig(request, env, ctx) {
   const { secretHash } = await readAuthorSecret(request, { required: true });
   const body = await readLimitedJsonBody(request);

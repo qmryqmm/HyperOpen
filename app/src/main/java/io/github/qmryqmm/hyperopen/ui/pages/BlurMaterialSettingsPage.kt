@@ -43,7 +43,7 @@ fun BlurMaterialSettingsPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 全局模糊参数 ──
+        // 全局模糊参数
         item(key = "blur_title") { SmallTitle("全局模糊参数") }
         item(key = "blur_card") {
             Card(
@@ -70,7 +70,7 @@ fun BlurMaterialSettingsPage(
             }
         }
 
-        // ── 快捷重置按钮 ──
+        // 快捷重置按钮
         item(key = "reset_card") {
             Card(
                 modifier = Modifier

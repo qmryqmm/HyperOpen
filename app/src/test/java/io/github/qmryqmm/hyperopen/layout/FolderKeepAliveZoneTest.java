@@ -11,6 +11,7 @@ import java.util.List;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+/** 验证文件夹保活区域（核心圆、子气泡迟滞下限、通道及扇区远距护航）判定逻辑。 */
 public class FolderKeepAliveZoneTest {
 
     @Test
@@ -22,7 +23,7 @@ public class FolderKeepAliveZoneTest {
                 false, false, 0f, 0f
         );
 
-        // Moving opposite to sub-bubbles (+Y): within 1.55x keeps alive, outside dismisses
+        // 向子气泡反方向 (+Y) 移动：1.55 倍半径内保活，超出则关闭
         assertTrue(zone.isInCoreZone(0f, 150f));
         assertFalse(zone.shouldDismiss(0f, 150f));
 
@@ -33,15 +34,15 @@ public class FolderKeepAliveZoneTest {
     @Test
     public void subBubbleHysteresisFloorProtectsSmallChildren() {
         List<PointF> subs = Collections.singletonList(new PointF(200f, 0f));
-        // childIconSize = 50 (0.5x parent=100) -> floor is max(1.15 * 100, 1.25 * 50) = 115f
+        // childIconSize=50（父图标 100 的 0.5 倍），下限为 max(1.15*100, 1.25*50) = 115f
         FolderKeepAliveZone zone = new FolderKeepAliveZone(
                 0f, 0f, subs,
                 100f, 50f,
                 false, false, 0f, 0f
         );
 
-        assertFalse(zone.shouldDismiss(310f, 0f)); // 110px past sub center < 115px floor
-        assertTrue(zone.shouldDismiss(320f, 0f));  // 120px past sub center > 115px floor
+        assertFalse(zone.shouldDismiss(310f, 0f)); // 距子气泡中心 110px，小于 115px 下限
+        assertTrue(zone.shouldDismiss(320f, 0f));  // 距子气泡中心 120px，大于 115px 下限
     }
 
     @Test
@@ -53,34 +54,34 @@ public class FolderKeepAliveZoneTest {
                 false, false, 0f, 0f
         );
 
-        // Midpoint between (0,0) and (-120,-240)
+        // (0,0) 与 (-120,-240) 连线中点
         assertFalse(zone.shouldDismiss(-60f, -120f));
-        // Bridge midpoint between the two sub-bubbles at (0,-240) (beyond 155f parent circle & 125f sub circles)
+        // 两子气泡桥接中点 (0,-240)（超出 155f 父圆与 125f 子圆范围，依赖通道保活）
         assertTrue(zone.isInCoreZone(0f, -240f));
         assertFalse(zone.shouldDismiss(0f, -240f));
 
-        // Far off-axis point dismisses immediately
+        // 远离轴线点立即关闭
         assertTrue(zone.shouldDismiss(300f, 300f));
     }
 
     @Test
     public void sectorRemoteEscortApproachesSafelyThenDeactivates() {
         List<PointF> subs = Arrays.asList(new PointF(0f, -220f), new PointF(140f, -180f));
-        // Origin touch is far down along sector approach at (0, 320) while folder is at (0, 0)
+        // 初始触点位于扇区下方接近路径 (0, 320)，文件夹位于 (0, 0)
         FolderKeepAliveZone zone = new FolderKeepAliveZone(
                 0f, 0f, subs,
                 100f, 100f,
                 true, true, 0f, 320f
         );
 
-        // Moving closer toward folder along corridor stays alive
+        // 沿接近通道向文件夹移动保持保活
         assertFalse(zone.shouldDismiss(0f, 260f));
         assertFalse(zone.shouldDismiss(0f, 190f));
 
-        // After advancing to 190f (margin 90 -> maxAllowed = 280), pulling back far (y=310) dismisses
+        // 推进到 190f（余量 90 -> 上限 280）后大幅回撤至 y=310 触发关闭
         assertTrue(zone.shouldDismiss(0f, 310f));
 
-        // Re-create escort and test stepping sideways out of approach corridor
+        // 重建护航并测试横向偏离接近通道
         FolderKeepAliveZone offCorridor = new FolderKeepAliveZone(
                 0f, 0f, subs,
                 100f, 100f,
@@ -88,13 +89,13 @@ public class FolderKeepAliveZoneTest {
         );
         assertTrue(offCorridor.shouldDismiss(160f, 260f));
 
-        // Re-create escort and test onSubBubbleHit / entering core deactivates remote escort
+        // 重建护航并测试进入核心区后关闭远距护航
         FolderKeepAliveZone enteredCore = new FolderKeepAliveZone(
                 0f, 0f, subs,
                 100f, 100f,
                 true, true, 0f, 320f
         );
-        assertFalse(enteredCore.shouldDismiss(0f, 0f)); // entered core -> escort turns off
-        assertTrue(enteredCore.shouldDismiss(0f, 200f)); // back outside core -> dismisses immediately
+        assertFalse(enteredCore.shouldDismiss(0f, 0f)); // 进入核心区后关闭护航
+        assertTrue(enteredCore.shouldDismiss(0f, 200f)); // 再次离开核心区立即关闭
     }
 }

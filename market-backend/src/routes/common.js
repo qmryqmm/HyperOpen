@@ -1,3 +1,4 @@
+// 配置与快捷方式共享的删除鉴权与举报自动隐藏路由
 import { evictItemDetailEdgeCache } from "../cache.js";
 import {
   constantTimeEqual,
@@ -12,6 +13,7 @@ import { ValidationError } from "../validator.js";
 
 export const REPORT_AUTO_HIDE_THRESHOLD = 5;
 
+// 批量删除条目正文、举报记录并解除快捷包关联引用
 export async function executeDeleteItemBatch(db, kind, id) {
   if (kind === "shortcut") {
     const now = Date.now();
@@ -32,6 +34,7 @@ export async function executeDeleteItemBatch(db, kind, id) {
   }
 }
 
+// DELETE 条目：支持作者密钥或条目管理令牌双通道鉴权
 export async function handleDeleteItem(kind, id, request, env, ctx) {
   const table = kind === "config" ? "configs" : "shortcut_packs";
   const authorSecret = (request.headers.get("X-Author-Secret") || "").trim();
@@ -77,6 +80,7 @@ export async function handleDeleteItem(kind, id, request, env, ctx) {
   return jsonResponse({ ok: true, id, deleted: true });
 }
 
+// POST 举报条目：按 IP 去重防刷，达到阈值自动隐藏并失效详情缓存
 export async function handleReportItem(kind, id, request, env, ctx) {
   const table = kind === "config" ? "configs" : "shortcut_packs";
   const target = await env.DB

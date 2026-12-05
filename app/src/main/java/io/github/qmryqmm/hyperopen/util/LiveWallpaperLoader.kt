@@ -27,11 +27,8 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * 实时桌面壁纸加载器：
- * 1. 彻底实现全自动、完全实时的桌面壁纸拉取，绝不依赖外部手动脚本或静态拷贝；
- * 2. 具备壁纸变更动态广播监听 (ACTION_WALLPAPER_CHANGED)，换壁纸即刻无缝自愈刷新；
- * 3. 采用多级高鲁棒性实时拉取管线 (原生系统 API -> Root 管道直读 -> 锁屏原始数据)；
- * 4. 响应式 Compose 状态集成，异步后台协程解码，零卡顿。
+ * 实时桌面壁纸加载器：通过广播监听壁纸变更并异步刷新，
+ * 按 Root 直读 → WallpaperManager → 本地文件兜底的顺序提取当前壁纸。
  */
 object LiveWallpaperLoader {
     private const val TAG = "HyperOpen_LiveWallpaper"
@@ -39,9 +36,7 @@ object LiveWallpaperLoader {
     private var cachedBitmap: Bitmap? = null
     private var lastLoadTimestamp: Long = 0L
 
-    /**
-     * 响应式获取当前系统真实桌面壁纸，并在系统壁纸变更时自动重组刷新
-     */
+    /** 响应式获取当前桌面壁纸，并在系统壁纸变更时自动刷新。 */
     @Composable
     fun rememberLiveWallpaper(context: Context): State<ImageBitmap?> {
         val wallpaperState = remember { mutableStateOf<ImageBitmap?>(cachedBitmap?.asImageBitmap()) }
@@ -97,11 +92,9 @@ object LiveWallpaperLoader {
         return wallpaperState
     }
 
-    /**
-     * 执行底层壁纸真实提取逻辑 (在 IO 线程运行)
-     */
+    /** 提取当前系统桌面壁纸（应在 IO 线程调用）。 */
     fun fetchLiveWallpaperDirectly(context: Context): Bitmap? {
-        // ── 途径 1：利用 Root 管道直接以内存流解码当前系统桌面最新壁纸 (/data/system/users/0/wallpaper) ──
+        // 途径 1：优先通过 Root 管道直读系统壁纸文件 (/data/system/users/0/wallpaper)
         var process: Process? = null
         try {
             process = Runtime.getRuntime().exec(arrayOf("su", "-c", "cat /data/system/users/0/wallpaper"))
@@ -127,7 +120,7 @@ object LiveWallpaperLoader {
             }
         }
 
-        // ── 途径 2：通过系统 WallpaperManager 原生文件流获取 ──
+        // 途径 2：通过 WallpaperManager 文件流读取
         try {
             val wm = WallpaperManager.getInstance(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -145,7 +138,7 @@ object LiveWallpaperLoader {
             Log.d(TAG, "WallpaperManager.getWallpaperFile 失败: ${t.message}")
         }
 
-        // ── 途径 3：通过 WallpaperManager.getDrawable() 兜底 ──
+        // 途径 3：通过 WallpaperManager.drawable 绘制兜底
         try {
             val wm = WallpaperManager.getInstance(context)
             val d = wm.drawable
@@ -165,7 +158,7 @@ object LiveWallpaperLoader {
             Log.d(TAG, "WallpaperManager.drawable 提取失败: ${t.message}")
         }
 
-        // ── 途径 4：直接尝试读取公开可读或已同步的系统壁纸文件 ──
+        // 途径 4：尝试读取本地可读壁纸文件路径
         val candidatePaths = arrayOf(
             "/data/system/users/0/wallpaper",
             "/data/system/users/0/wallpaper_orig",

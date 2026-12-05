@@ -53,11 +53,7 @@ public final class ConfigProfileStore {
     private ConfigProfileStore() {
     }
 
-    /**
-     * 消费一次性「配置库文件损坏已备份恢复」警示标志。
-     * 当 readStateLocked 检测到 config_profiles.json 损坏并重命名为 .corrupt 时置 true，
-     * 供 UI 层（ConfigProfilesPage）进入或刷新时弹窗提醒用户。
-     */
+    /** 消费一次性配置库损坏恢复警示标志，供 UI 层弹窗提醒。 */
     public static boolean consumeCorruptRecoveryWarning() {
         synchronized (LOCK) {
             boolean pending = sPendingCorruptRecoveryWarning;
@@ -282,9 +278,7 @@ public final class ConfigProfileStore {
         }
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 读取与生命周期操作
-    // ──────────────────────────────────────────────────────────────
 
     public static StoreState loadState(Context ctx) {
         synchronized (LOCK) {
@@ -409,12 +403,7 @@ public final class ConfigProfileStore {
         return syncFromCurrent(ctx, id, syncParams, syncShortcuts, false);
     }
 
-    /**
-     * 将当前生效参数和/或快捷项目同步覆盖到指定配置。
-     *
-     * @param preserveSoftGlassMetadata 当目标配置原为柔光玻璃且当前设备不支持柔光玻璃时，
-     *                                  同步参数时保留原配置的 material_style 与 glass_* 参数。
-     */
+    /** 将当前生效参数或快捷项同步覆盖到指定配置；设备不支持柔光时可保留原柔光元数据。 */
     public static ConfigProfile syncFromCurrent(
             Context ctx,
             String id,
@@ -577,9 +566,7 @@ public final class ConfigProfileStore {
         }
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 导入 / 导出
-    // ──────────────────────────────────────────────────────────────
 
     public static String buildExportJson(
             List<ConfigProfile> profiles,
@@ -795,9 +782,7 @@ public final class ConfigProfileStore {
         return "hyperopen-profiles-" + stamp + ".json";
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 内部存储读写与迁移
-    // ──────────────────────────────────────────────────────────────
 
     private static File storeFile(Context ctx) {
         return new File(ctx.getFilesDir(), STORE_FILE_NAME);

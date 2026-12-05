@@ -6,6 +6,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+/** 验证鱼眼缩放曲线与气泡模糊圆角几何规格计算。 */
 public class MathSpecsTest {
 
     @Test

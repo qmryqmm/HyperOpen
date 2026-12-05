@@ -22,6 +22,7 @@ public final class BubblePanelAnimator {
 
     private BubblePanelAnimator() {}
 
+    /** 立即将所有气泡重置为收起隐藏态（归位到 FOD 中心并取消进行中动画）。 */
     public static void applyHiddenState(List<? extends CircularBubbleView> bubbles, float fodX, float fodY) {
         for (CircularBubbleView b : bubbles) {
             b.animate().setListener(null).setUpdateListener(null).cancel();
@@ -36,6 +37,7 @@ public final class BubblePanelAnimator {
         }
     }
 
+    /** 立即将所有气泡重置为完全展开态。 */
     public static void applyShownState(List<? extends CircularBubbleView> bubbles) {
         for (CircularBubbleView b : bubbles) {
             b.animate().setListener(null).setUpdateListener(null).cancel();
@@ -74,6 +76,7 @@ public final class BubblePanelAnimator {
         };
     }
 
+    /** 按配置动画类型与交错延迟播放主面板气泡展开动画。 */
     public static void playExpand(List<? extends CircularBubbleView> bubbles,
                                   float fodX, float fodY,
                                   HyperOpenConfig config) {
@@ -157,6 +160,7 @@ public final class BubblePanelAnimator {
         }
     }
 
+    /** 按配置动画类型播放主面板气泡收起动画，全部结束后回调 onComplete。 */
     public static void playDismiss(List<? extends CircularBubbleView> bubbles,
                                    CircularBubbleView selected,
                                    float fodX, float fodY,

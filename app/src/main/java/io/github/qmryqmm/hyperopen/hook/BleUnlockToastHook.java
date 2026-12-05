@@ -13,14 +13,13 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * 蓝牙设备解锁 Toast 提示拦截 Hook（17.03.260226.r / 20250121.0 / 20240808.0 三版本通用）：
- * 拦截 SystemUI 进程中资源 {@code miui_keyguard_ble_unlock_succeed_msg} 对应的 Toast.makeText，
- * 返回无操作 {@link SilentToast} 替身，在不修改原生解锁关键流的前提下实时受配置开关控制。
+ * 蓝牙解锁 Toast 提示拦截 Hook：拦截 SystemUI 中蓝牙解锁成功提示对应的 Toast.makeText，
+ * 返回空操作 SilentToast，实时响应配置开关且兼容各版本与多语言。
  */
 final class BleUnlockToastHook {
     private static final String TAG = "HyperOpen_Hook";
 
-    /** 系统界面「已通过蓝牙设备解锁」字符串资源名与动态解析缓存（跨版本资源 ID 不同） */
+    /** 系统界面「已通过蓝牙设备解锁」字符串资源名与资源 ID 缓存 */
     private static final String BLE_UNLOCK_TOAST_RES_NAME = "miui_keyguard_ble_unlock_succeed_msg";
     private static volatile int cachedBleUnlockToastResId = 0;
 
@@ -31,13 +30,8 @@ final class BleUnlockToastHook {
     }
 
     static void install() {
-        // 11. Hook Toast.makeText：
-        //     经系统界面 APK 逆向（17.03.260226.r / 20250121.0 / 20240808.0）核对：
-        //     蓝牙解锁成功 Toast 固定在 MiuiBleUnlockHelper#tryUnlockByBle() 与
-        //     KeyguardSecurityContainerController#showNextSecurityScreenOrFinish()（部分版本内联为 $3#dismiss）
-        //     两处调用 Toast.makeText(ctx, R.string.miui_keyguard_ble_unlock_succeed_msg, 0).show()。
-        //     在 SystemUI 进程内统一拦截该资源对应的 Toast.makeText 并返回无操作 SilentToast，
-        //     既避免篡改关键解锁流程及 R8 内联路径，又能实时响应开关且兼容所有系统版本与语言。
+        // Hook Toast.makeText(resId 与 CharSequence 重载)：统一拦截蓝牙解锁成功提示资源，
+        // 避免侵入不同版本与 R8 内联后的解锁业务路径。
         try {
             HyperOpenHook.record(XposedHelpers.findAndHookMethod(
                 Toast.class, "makeText", Context.class, int.class, int.class, new XC_MethodHook() {
@@ -152,7 +146,7 @@ final class BleUnlockToastHook {
         }
     }
 
-    /** 静默 Toast 替身：保证调用方紧随其后的 .show() 安全空操作且不向系统弹窗服务发起展示请求 */
+    /** 空操作 Toast 替身：屏蔽 .show() 的系统弹窗请求 */
     private static final class SilentToast extends Toast {
         SilentToast(Context context) {
             super(context);

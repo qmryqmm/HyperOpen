@@ -44,7 +44,7 @@ fun ThemeSettingsPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 深浅模式选择器 ──
+        // 深浅模式选择器
         item(key = "theme_mode_title") { SmallTitle("深浅模式") }
         item(key = "theme_mode_card") {
             Card(
@@ -85,7 +85,7 @@ fun ThemeSettingsPage(
             }
         }
 
-        // ── Monet 动态取色 ──
+        // Monet 动态取色
         item(key = "monet_title") { SmallTitle("色彩风格") }
         item(key = "monet_card") {
             Card(
@@ -102,7 +102,7 @@ fun ThemeSettingsPage(
             }
         }
 
-        // ── 外观效果 ──
+        // 导航栏样式
         item(key = "appearance_title") { SmallTitle("导航栏样式") }
         item(key = "appearance_card") {
             Card(

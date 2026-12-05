@@ -76,9 +76,7 @@ import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.UUID
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 快捷包解析、包名安装检测、重复目标比对、UUID/偏移清洗辅助函数
-// ─────────────────────────────────────────────────────────────────────────────
+// 快捷包解析、安装状态检测、重复目标比对与 UUID/偏移清洗辅助函数
 
 fun shortcutActionTypeLabel(actionType: String?): String = when (actionType?.trim()) {
     ShortcutItem.ACTION_APP -> "应用"
@@ -386,9 +384,7 @@ fun deduplicateShortcutsForUpload(items: List<ShortcutItem>): List<ShortcutItem>
     return result
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 快捷包详情弹窗（实时包名检测 / 文件夹展开 / 单条与子项添加 / 多选导入 / 整表导入 / 沙箱预览）
-// ─────────────────────────────────────────────────────────────────────────────
+// 快捷包详情弹窗：实时检测应用安装状态，支持文件夹展开、单条/多选/整表导入与沙箱预览
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1328,9 +1324,7 @@ internal fun MarketShortcutTestConfirmDialog(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 导入整个列表二选一确认弹窗（追加 vs 替换 + 替换前备份）
-// ─────────────────────────────────────────────────────────────────────────────
+// 导入整个列表二选一确认弹窗（追加与替换，含替换前备份开关）
 
 @Composable
 fun ShortcutPackImportAllDialog(
@@ -1627,9 +1621,7 @@ fun ShortcutPackDetailHost(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 快捷方式市场上传弹窗（支持单个快捷方式直传或全量/多选打包，父文件夹子项去重）
-// ─────────────────────────────────────────────────────────────────────────────
+// 快捷方式市场上传弹窗：支持单个快捷方式直传或全量/多选打包（含父文件夹子项去重）
 
 private data class SingleShortcutCandidate(
     val key: String,

@@ -12,10 +12,8 @@ import androidx.annotation.Nullable;
 import java.util.List;
 
 /**
- * 图标幻影层：把被当前气泡压住的兄弟图标绘制到气泡玻璃中。
- * <p>
- * 每个气泡使用独立 RenderNode 录制相邻图标，经高斯模糊后绘制。
- * 最终圆角裁切由 CircularBubbleView 根层 Outline 完成。
+ * 图标幻影层：在放大气泡的玻璃层内绘制被压盖邻居图标的模糊虚影。
+ * API 33+ 使用 RenderNode 录制并施加 RenderEffect，最终由气泡根层 Outline 完成圆角裁切。
  */
 public final class IconGhostLayer {
 
@@ -57,6 +55,7 @@ public final class IconGhostLayer {
         excludedSource = source;
     }
 
+    /** 直接绘制重叠邻居虚影（API 31-32 回退路径，由宿主 View 施加模糊） */
     public boolean drawDirect(@NonNull Canvas canvas, @NonNull CircularBubbleView target, float targetScale) {
         if (blurRadiusPx <= 0f) return false;
         int targetWidth = target.getWidth();
@@ -106,6 +105,7 @@ public final class IconGhostLayer {
         return drawn;
     }
 
+    /** 使用 RenderNode 录制并模糊重叠邻居虚影（API 33+） */
     public boolean drawGhost(@NonNull Canvas canvas, @NonNull CircularBubbleView target) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || blurRadiusPx <= 0f) {
             discardTargetGhostDisplayList(target);

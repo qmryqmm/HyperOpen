@@ -1,5 +1,6 @@
--- HyperOpen Market D1 Schema (SQLite)
+-- HyperOpen Market D1 数据库表结构（SQLite）
 
+-- 作者身份表
 CREATE TABLE IF NOT EXISTS authors (
   id TEXT PRIMARY KEY,
   secret_hash TEXT NOT NULL UNIQUE,
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS authors (
   updated_at INTEGER NOT NULL
 );
 
+-- 快捷方式包元数据与正文表
 CREATE TABLE IF NOT EXISTS shortcut_packs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -45,6 +47,7 @@ CREATE TABLE IF NOT EXISTS shortcut_pack_bodies (
   shortcuts_json TEXT NOT NULL
 );
 
+-- 配置外观元数据与正文表
 CREATE TABLE IF NOT EXISTS configs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -79,6 +82,7 @@ CREATE TABLE IF NOT EXISTS config_bodies (
   json_body TEXT NOT NULL
 );
 
+-- 举报记录与原子限流计数表
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL CHECK (kind IN ('config', 'shortcut')),
@@ -95,6 +99,7 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at INTEGER NOT NULL
 );
 
+-- 常用查询与排序索引
 CREATE INDEX IF NOT EXISTS idx_authors_official ON authors(is_official DESC, updated_at DESC, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_configs_status_created ON configs(status, created_at DESC);

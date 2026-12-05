@@ -21,13 +21,8 @@ import java.security.MessageDigest
 import javax.net.ssl.SSLException
 
 /**
- * 双市场 HTTP 客户端（纯 HttpURLConnection + Dispatchers.IO + org.json）。
- *
- * 特性：
- * - 仅在市场页面主动发起网络请求，不依赖任何第三方网络库，SystemUI 进程绝对零调用；
- * - 配合 ctx.cacheDir/market_http_cache 为详情接口提供 ETag / If-None-Match / 304 本地缓存；
- * - ?download=1 下载计数请求不带 If-None-Match，保证服务端准确计数，同时自动更新本地缓存（遇 304 时也可回退本地缓存）；
- * - 同时完整封装配置市场与快捷方式市场接口（供 Stage 2 与 Stage 3 复用）。
+ * 双市场 HTTP 客户端（HttpURLConnection + Dispatchers.IO + org.json），SystemUI 进程零调用。
+ * 支持详情接口 ETag / 304 本地缓存（?download=1 不带 If-None-Match 以确保下载计数准确），并封装配置与快捷方式市场接口。
  */
 object MarketApiClient {
 
@@ -62,9 +57,7 @@ object MarketApiClient {
         json.optBoolean("ok", false)
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // 创作者身份绑定与改名同步接口
-    // ─────────────────────────────────────────────────────────────────────
 
     suspend fun getMyAuthor(ctx: Context): MarketAuthorProfile? = withContext(Dispatchers.IO) {
         val url = "${MarketSettings.getBaseUrl(ctx)}/api/author/me"
@@ -126,9 +119,7 @@ object MarketApiClient {
         profile
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // 配置市场接口
-    // ─────────────────────────────────────────────────────────────────────
 
     suspend fun listConfigs(
         ctx: Context,
@@ -326,9 +317,7 @@ object MarketApiClient {
         )
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // 快捷方式市场接口（供 Stage 3 复用）
-    // ─────────────────────────────────────────────────────────────────────
 
     suspend fun listShortcuts(
         ctx: Context,
@@ -526,9 +515,7 @@ object MarketApiClient {
         )
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // HTTP 传输、错误映射与 ETag 本地文件缓存
-    // ─────────────────────────────────────────────────────────────────────
 
     private fun executeRequest(
         ctx: Context,
@@ -816,9 +803,7 @@ object MarketApiClient {
     private fun encodePathSegment(segment: String): String =
         URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
 
-    // ─────────────────────────────────────────────────────────────────────
     // JSON 解析辅助
-    // ─────────────────────────────────────────────────────────────────────
 
     private fun parseStringArray(arr: JSONArray?): List<String> {
         if (arr == null) return emptyList()

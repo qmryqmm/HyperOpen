@@ -1,3 +1,4 @@
+// 数据库行数据格式化器：将 D1 查询结果映射为公开或管理端响应结构
 export function safeParseJsonArray(raw) {
   if (!raw || typeof raw !== "string") return [];
   try {
@@ -18,6 +19,7 @@ export function safeParseJsonObject(raw) {
   }
 }
 
+// 映射作者公开信息与管理端作者信息
 export function formatPublicAuthor(row) {
   if (!row) return null;
   return {
@@ -39,6 +41,7 @@ export function formatAdminAuthor(row) {
   };
 }
 
+// 映射配置条目（含可选关联快捷包摘要）
 export function formatConfigRow(row, options = { includeLinkedStatus: false }) {
   const hasLinkedPack = Boolean(row.linked_pack_id);
   return {
@@ -83,6 +86,7 @@ export function formatConfigRow(row, options = { includeLinkedStatus: false }) {
   };
 }
 
+// 映射快捷方式/快捷包条目
 export function formatShortcutRow(row) {
   const entryType = row.entry_type === "single" ? "single" : "pack";
   return {
@@ -115,6 +119,7 @@ export function formatShortcutRow(row) {
   };
 }
 
+// 映射管理后台统一列表条目
 export function formatUnifiedAdminRow(row) {
   if (row.kind === "config") {
     return {

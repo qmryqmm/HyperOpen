@@ -35,9 +35,8 @@ import io.github.qmryqmm.hyperopen.ui.edit.ShortcutEditPage
 import io.github.qmryqmm.hyperopen.util.LiveWallpaperLoader
 
 /**
- * 整体预览与市场纯内存沙箱预览共用容器（从 HyperOpenApp 拆出避免 Scaffold 方法体超 64KB）。
- * 当 [sandboxPreview] 非空时，使用其纯内存 HyperOpenConfig 并开启 [HyperOpenPreviewView.setSandboxMode](true)，
- * 同时在底部叠加精简 Miuix 悬浮栏，绝不向本地配置写盘或发广播。
+ * 整体预览与市场纯内存沙箱预览共用容器（从 HyperOpenApp 拆出以控制单方法体大小）。
+ * 当 [sandboxPreview] 非空时启用沙箱模式并叠加底部操作悬浮栏，绝不向本地配置写盘或发广播。
  */
 @Composable
 internal fun PreviewSessionContent(
@@ -180,12 +179,8 @@ internal fun PreviewSessionContent(
 }
 
 /**
- * 「快捷方式参数设置」编辑会话（从 HyperOpenApp 主体抽出，避免 Scaffold content 方法体超 64KB）。
- * 承载两类会话：
- *  1) 顶层快捷方式 / 聚合文件夹的编辑（childFolder = null）；
- *  2) 聚合文件夹内子快捷方式的编辑（childFolder = 文件夹草稿，currentEdit = 子项）。
- * 会话约定：子项保存时写回文件夹草稿并同步列表（文件夹已在列表时持久化）；
- * 丢弃时子项回滚为最近保存态；exitAfter 后按 returnToEditor 返回文件夹编辑器或快捷项目列表。
+ * 快捷方式编辑会话容器（从 HyperOpenApp 拆出以控制单方法体大小）。
+ * 同时承载顶层项与聚合文件夹子项编辑：子项保存时写回文件夹草稿并同步列表，取消时回滚为最近保存态。
  */
 @Composable
 internal fun ShortcutEditSession(
@@ -207,8 +202,7 @@ internal fun ShortcutEditSession(
     exitToList: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    // key：文件夹编辑 ↔ 子项编辑切换时重建编辑页状态
-    //（ShortcutEditPage 内部状态未按 initialItem 加 key，必须在此处兜底）
+    // 切换编辑对象或所属文件夹时重建编辑页状态
     key(currentEdit.id, childFolder?.id ?: "") {
         ShortcutEditPage(
             contentPadding = contentPadding,
@@ -228,7 +222,7 @@ internal fun ShortcutEditSession(
             },
             onSave = { updated, exitAfter ->
                 if (childFolder != null) {
-                    // ── 子快捷方式会话：把 updated 写回文件夹草稿 ──
+                    // 子快捷方式会话：写回文件夹草稿
                     val children = childFolder.parseFolderChildren().toMutableList()
                     val ci = children.indexOfFirst { it.id == updated.id }
                     if (ci >= 0) children[ci] = updated.copy() else children.add(updated.copy())
@@ -237,7 +231,7 @@ internal fun ShortcutEditSession(
                     setEditingChildFolder(newFolder)
                     setEditingItem(updated.copy())
                     if (!childFolderIsNew) {
-                        // 文件夹已在列表中：写回并持久化（「进入子级 = 隐式提交父级草稿」）
+                        // 文件夹已在列表中时同步写回并持久化
                         val fi = shortcuts.indexOfFirst { it.id == newFolder.id }
                         if (fi >= 0) shortcuts[fi] = newFolder.copy()
                         persist()
@@ -275,7 +269,7 @@ internal fun ShortcutEditSession(
             },
             onDelete = { toDelete ->
                 if (childFolder != null) {
-                    // ── 删除文件夹内子项 ──
+                    // 删除文件夹内子项
                     val children = childFolder.parseFolderChildren().toMutableList()
                     children.removeAll { it.id == toDelete.id }
                     val newFolder = childFolder.copy().apply { setFolderChildren(children) }
@@ -302,7 +296,7 @@ internal fun ShortcutEditSession(
             },
             onExitWithoutSave = {
                 if (childFolder != null) {
-                    // ── 丢弃子项改动：子项回滚为最近保存态（currentEdit）──
+                    // 丢弃子项改动并回滚为最近保存态
                     val children = childFolder.parseFolderChildren().toMutableList()
                     val ci = children.indexOfFirst { it.id == currentEdit.id }
                     if (ci >= 0) children[ci] = currentEdit.copy()
@@ -329,8 +323,8 @@ internal fun ShortcutEditSession(
 }
 
 /**
- * 壁纸 SurfaceView：Surface 位于窗口后方（setZOrderOnTop(false) 默认行为），
- * BackgroundBlurDrawable 模糊的「窗口后方内容」正是它——与真实锁屏壁纸被硬件模糊的机制同构。
+ * 壁纸渲染 SurfaceView（Surface 位于窗口后方），
+ * 供窗口级 BackgroundBlurDrawable 对真实壁纸内容做硬件模糊。
  */
 internal class WallpaperSurfaceView(
     context: Context,

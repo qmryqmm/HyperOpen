@@ -20,6 +20,7 @@ object IconPainter {
     private const val SIZE = 96
     private val cache = LinkedHashMap<String, BitmapPainter>(64, 0.75f, true)
 
+    /** 解析快捷方式图标并光栅化为 Compose Painter。 */
     fun resolve(item: ShortcutItem, ctx: Context, cropMode: Int = item.appIconCropMode): Painter {
         val effectiveCrop = if (cropMode > 0) cropMode else 2
         val key = "${item.id}|${item.iconPackage}|${item.iconGlyph}|${item.actionType}|${item.actionPayload}|${item.tintColor}|${item.glyphPadEnabled}|${item.glyphPadColor}|${item.glyphPadAlpha}|$effectiveCrop"
@@ -30,6 +31,7 @@ object IconPainter {
         return painter
     }
 
+    /** 根据内置字形键名与着色生成 Compose Painter。 */
     fun glyph(key: String, tint: Int): Painter {
         val cacheKey = "glyph|$key|$tint"
         synchronized(cache) { cache[cacheKey]?.let { return it } }

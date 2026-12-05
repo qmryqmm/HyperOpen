@@ -42,12 +42,8 @@ import io.github.qmryqmm.hyperopen.view.StrokeTextView
 import io.github.qmryqmm.hyperopen.view.ViewMaterialController
 
 /**
- * 整体指纹快捷面板高保真预览与长按拖拽交互视图。
- * 复用与 SystemUI 完全一致的 CircularBubbleView、CircularRegionBackdropView 与 HeaderPill 渲染，
- * 确保所见即所得。
- * - 普通滑动：模拟指纹解锁后手指滑过快捷图标的鱼眼动力学吸附与实时聚焦反馈；
- * - 长按图标：震动进入自定义排版模式，可自由拖拽改变图标在蜂窝阵列中的位置顺序；
- * - 松手磁吸：其他图标平滑让位，松手后磁吸回网格并同步保存。
+ * 整体指纹快捷面板高保真预览与拖拽排版视图，复用 SystemUI 同源渲染组件确保所见即所得。
+ * 支持按住指纹展开、手指滑动鱼眼预览、长按进入拖拽排版以及市场纯内存沙箱预览。
  */
 class HyperOpenPreviewView(
     context: Context,
@@ -98,7 +94,7 @@ class HyperOpenPreviewView(
     private var lastRegionCenterY = 0f
     private var lastRegionDiameterPx = 0f
 
-    // ── 面板显隐状态机（模拟指纹解锁后按住传感器 → 延迟展开 → 松手退场） ──
+    // 面板显隐与按住展开状态机
     /** 当前面板是否处于展开可见态（变化时回调 [onPanelVisibleChanged]，供全屏模糊/压暗门控） */
     private var panelVisibleInternal: Boolean = false
     private var panelVisible: Boolean
@@ -117,10 +113,7 @@ class HyperOpenPreviewView(
             showPanel(animated = true)
         }
     }
-    /**
-     * 面板入场动画门控：入场期间鱼眼缩放与入场缩放会互相覆盖，
-     * 因此动画期间只缓存手指最后坐标，动画结束后再补一次选中计算。
-     */
+    /** 入场动画期间暂存最后悬停坐标，动画结束后再补一次选中计算以避免缩放冲突。 */
     private var panelExpandAnimating: Boolean = false
     private var pendingHoverX: Float = 0f
     private var pendingHoverY: Float = 0f
@@ -183,8 +176,7 @@ class HyperOpenPreviewView(
     }
     private var pendingPressBubble: CircularBubbleView? = null
 
-    // 排版模式下的图标吸附开关（右上角按钮切换）；关闭后松手的图标保持在放手位置，不自动吸附回蜂窝槽位
-    // 状态持久化到 SharedPreferences("hyperopen_ui_state")["snap_enabled"]，跨次进入排版界面记忆
+    // 排版模式下的图标吸附开关（持久化到 hyperopen_ui_state/snap_enabled）
     var snapEnabled: Boolean = true
         private set
     private var snapToggleButton: TextView? = null
@@ -192,7 +184,7 @@ class HyperOpenPreviewView(
     /** 预览松手是否真正执行选中的快捷方式（默认关闭，避免调参时误启动） */
     private var executeShortcutOnRelease: Boolean = false
     private var executeToggleButton: TextView? = null
-    /** 纯内存沙箱预览模式（配置市场预览用）：禁止长按编辑与拖拽，保留真实壁纸、材质、鱼眼、文件夹交互与「松手执行」开关 */
+    /** 纯内存沙箱预览模式：禁用长按编辑与拖拽，保留真实材质、鱼眼与松手执行开关。 */
     private var sandboxMode: Boolean = false
     private val freePlacedBubbles = mutableSetOf<CircularBubbleView>()
 
@@ -297,46 +289,46 @@ class HyperOpenPreviewView(
         clipToPadding = false
         refreshBackdropMask()
 
-        // 1. 顶部提示胶囊与编辑提示
+        // 顶部提示胶囊与编辑横幅
         buildHeader()
 
-        // 2. 蜂窝圆形区域底衬（与真实侧同源：BackgroundBlurDrawable 硬件模糊，经 HiddenApiBypass 豁免后 App 进程可用）
+        // 圆形区域底衬（硬件模糊）
         regionBackdrop = CircularRegionBackdropView(context)
         regionBackdrop.setSystemBlurEnabled(true)
         regionBackdrop.setStyle(resolvedStyle)
         addView(regionBackdrop)
 
-        // 2.1 扇区分隔虚线覆盖层：全屏绘制，虚线一直延伸到屏幕外；关闭底衬后只剩虚线与图标
+        // 全屏扇区分隔虚线覆盖层
         sectorOverlay = SectorOverlayView(context)
         addView(sectorOverlay)
 
-        // 3. 气泡容器
+        // 气泡容器
         bubblesContainer = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
         }
         addView(bubblesContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // 4. 左上角小悬浮返回按钮
+        // 左上角悬浮返回按钮
         buildFloatingBackButton()
 
-        // 4.1 右上角吸附开关（仅排版模式可见）
+        // 右上角吸附开关（仅排版模式可见）
         buildSnapToggleButton()
 
-        // 4.2 右上角「面板常驻」开关（吸附开关正下方，常显）
+        // 右上角「面板常驻」开关
         buildAlwaysShowToggleButton()
 
-        // 4.3 右上角「松手执行」开关（面板常驻开关正下方，常显）
+        // 右上角「松手执行」开关
         buildExecuteToggleButton()
 
-        // 4.4 指纹按钮：位于 FOD 指纹中心，按住 showDelayMs 后展开面板，松手播放退场动画
+        // FOD 指纹中心按压按钮
         buildFingerprintButton()
         refreshFloatingBackButtonBackground()
 
-        // 5. 在首次测量前提前建立蜂窝气泡视图树
+        // 在首次测量前建立气泡视图树
         setupLayout()
 
-        // 6. 全屏虚线层插入后，把顶部提示提到内容之上，并确保悬浮控制按钮位于最顶层（不被 headerPill 遮挡）
+        // 置顶提示胶囊与悬浮控制按钮
         topHeaderContainer.bringToFront()
         floatingBackButton?.bringToFront()
         snapToggleButton?.bringToFront()
@@ -353,8 +345,7 @@ class HyperOpenPreviewView(
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                // 返回出口统一交给外部（MainActivity）：有未保存排版修改时弹「是否保存」确认框，
-                // 否则直接退出排版界面。不在这里 exitEditMode/提交，防止未结算的让位动画中间值被写入。
+                // 统一由宿主返回回调触发保存确认弹窗，不在此直接提交未结算状态
                 onBackClick()
             }
         }
@@ -433,11 +424,7 @@ class HyperOpenPreviewView(
         snapToggleButton = btn
     }
 
-    /**
-     * 「面板常驻」开关：与图标吸附开关同款胶囊样式，置于其正下方。
-     * 开启后面板常驻可见（无需按住指纹按钮），可直接长按排版 / 滑动预览；
-     * 关闭后回到按住指纹按钮触发展开的模式。
-     */
+    /** 「面板常驻」开关：开启后面板常驻可见，可直接滑动预览或长按排版。 */
     private fun buildAlwaysShowToggleButton() {
         val btn = TextView(context).apply {
             text = alwaysShowToggleText()
@@ -472,10 +459,7 @@ class HyperOpenPreviewView(
         alwaysShowToggleButton = btn
     }
 
-    /**
-     * 「松手执行」开关：默认关闭，只在预览页滑到图标松手时进行选中/退场反馈；
-     * 开启后松手会真正执行选中的快捷方式，与真机指纹面板行为一致。
-     */
+    /** 「松手执行」开关：控制预览滑动选中松手后是否真正执行快捷方式。 */
     private fun buildExecuteToggleButton() {
         val btn = TextView(context).apply {
             text = executeToggleText()
@@ -526,13 +510,7 @@ class HyperOpenPreviewView(
         executeToggleButton = btn
     }
 
-    /**
-     * 指纹传感器按钮：面板隐藏态时显示在 FOD 指纹中心。
-     * - 按下：启动 showDelayMs 等待（与真实「解锁后按住传感器多久进入面板」同源）；
-     * - 等待结束：播放与真实 SystemUI 完全同源的入场展开动画；
-     * - 松手：播放与真实 SystemUI 完全同源的退场收拢动画，播完回到隐藏态。
-     * 始终显示模式下按钮隐藏、面板常驻。
-     */
+    /** 隐藏态下显示在 FOD 指纹中心的按压按钮：按住 showDelayMs 后展开，松手收起。 */
     private fun buildFingerprintButton() {
         val size = dpToPx(72f).toInt()
         val btn = FrameLayout(context).apply {
@@ -569,12 +547,8 @@ class HyperOpenPreviewView(
     }
 
     /**
-     * 指纹按钮视觉/触摸状态统一管理：
-     * - 常驻模式：按钮彻底隐藏（无需按住）；
-     * - 按住模式 + 面板展开中：alpha=0 视觉隐藏但**保持 VISIBLE**——
-     *   若直接 GONE，Android 会向手势序列内收不到 UP 的目标补发 ACTION_CANCEL，
-     *   导致「展开瞬间立即退场」，表现为按住按钮根本打不开面板；
-     * - 按住模式 + 面板隐藏：正常显示。
+     * 管理指纹按钮可见性与触摸态：展开中设 alpha=0 但保持 VISIBLE，
+     * 避免改为 GONE 触发系统补发 ACTION_CANCEL 打断当前手势。
      */
     private fun updateFingerprintButtonState() {
         val btn = fingerprintButton ?: return
@@ -741,8 +715,7 @@ class HyperOpenPreviewView(
 
     /** 由「面板常驻」开关驱动。 */
     fun setAlwaysShowPanel(enabled: Boolean) {
-        // 不因值相同而早退：AndroidView 首次 update 可能在 initViews 之后才执行，
-        // 需要保证构造时 alwaysShowPanel=true 的初始态也被正确应用
+        // 不按同值早退，确保初始化阶段 alwaysShowPanel=true 时视图状态也能正确同步
         val changed = alwaysShowPanel != enabled
         alwaysShowPanel = enabled
         alwaysShowToggleButton?.let {
@@ -764,7 +737,7 @@ class HyperOpenPreviewView(
             // 常驻：直接显示终态，可继续长按排版 / 滑动预览
             showPanel(animated = false)
         } else {
-            // 回到按住触发：先退出编辑模式，再复位悬停并收起面板，防止 isEditMode 卡死导致指纹按钮无响应
+            // 切回按住触发前先退出编辑并复位拖拽状态
             if (isEditMode) {
                 exitEditMode()
             }
@@ -791,12 +764,7 @@ class HyperOpenPreviewView(
         else -> "移至目标图标后松手直接打开"
     }
 
-    /**
-     * 切换纯内存沙箱预览模式：
-     * 开启后禁止长按进入排版编辑、禁止拖拽图标与调整标题高度，并隐藏编辑态提示，
-     * 保留真实壁纸、材质、鱼眼、文件夹交互与「松手执行」开关；
-     * 关闭时恢复默认预览与排版能力。
-     */
+    /** 切换纯内存沙箱预览模式：开启时禁用长按排版与拖拽，关闭时恢复编辑能力。 */
     fun setSandboxMode(enabled: Boolean) {
         if (sandboxMode == enabled) return
         sandboxMode = enabled
@@ -886,10 +854,7 @@ class HyperOpenPreviewView(
         }
     }
 
-    /**
-     * 刷新预览界面悬浮按钮（返回 / 指纹 / 吸附开关 / 面板常驻开关）的统一材质背景：
-     * 与图标气泡同一套 GlassParams 光学参数，材质热更新后即时跟随。
-     */
+    /** 刷新预览悬浮按钮背景，复用与气泡一致的 GlassParams 光学参数。 */
     private fun refreshFloatingBackButtonBackground() {
         floatingBackButton?.let { btn ->
             applyPreviewMaterial(btn, HyperOSMaterialFactory.SHAPE_CIRCLE, HyperOpenConfig.COMPONENT_BUBBLE)
@@ -1033,11 +998,7 @@ class HyperOpenPreviewView(
         applyHeaderPillBackground()
     }
 
-    /**
-     * 按 showHeaderPillBg 开关与统一材质参数动态设置顶部提示胶囊背景
-     * （与真机 CustomHyperOpenContainer 同源的 HeaderPillBackdrop：
-     * 统一 GlassParams 光学参数 + BlurRegionSession blur 生命周期）
-     */
+    /** 动态更新顶部提示胶囊背景（与真机 HeaderPillBackdrop 同源）。 */
     private fun applyHeaderPillBackground() {
         if (!::headerPill.isInitialized) return
         val show = config.showHeaderPill && config.showHeaderPillBg
@@ -1091,18 +1052,13 @@ class HyperOpenPreviewView(
         panelExpandAnimating = false
         hasPendingHover = false
         pending?.invoke()
-        // 注意：detach 时不再自动提交排版（旧实现裸提交未结算的动画中间值，导致返回键退出后图标错位）；
-        // 是否保存由 MainActivity 的返回确认弹窗决定：commitLayoutChanges() / discardLayoutChanges()
+        // 退出保存与否由外部确认弹窗决定，detach 时不自动提交排版
         super.onDetachedFromWindow()
     }
 
     /**
-     * 获取与真实锁屏 SystemUI (GxzwWindowFrameLayout 全屏物理窗口) 1:1 完全对齐的 FOD 指纹中心坐标：
-     * 1) 优先使用 SystemUI 真实展开时上报并持久化的 lastRealFodX / lastRealFodY；
-     * 2) 其次尝试读取系统属性 persist.vendor.sys.fp.fod.location.X_Y 与 size.width_height；
-     * 3) 再次尝试反射调用 MiuiGxzwUtils；
-     * 4) 最终使用 Display.getRealSize 真实物理屏幕高度 * 0.795f 兜底（绝不受 Activity 导航栏裁剪高度影响），
-     *    并按当前预览 View 在屏幕上的真实 window location 偏移换算为局部坐标。
+     * 计算与真实锁屏 1:1 对齐的 FOD 指纹中心局部坐标：
+     * 依次读取 SystemUI 上报坐标、系统属性、MiuiGxzwUtils 反射字段，最终以物理屏幕尺寸兜底。
      */
     private fun calculateFodCoordinates(targetW: Float, targetH: Float): PointF {
         val loc = IntArray(2)
@@ -1167,10 +1123,7 @@ class HyperOpenPreviewView(
         setBackgroundColor(Color.TRANSPARENT)
     }
 
-    /**
-     * 参数热更新：材质、胶囊背景开关、尺寸、气泡模糊半径与偏移即刻生效。
-     * 若当前正处于手指按压、悬停放大或长按拖拽排版过程中，绝不重建视图树，避免打断手势或重置缩放。
-     */
+    /** 参数热更新：即刻刷新材质、几何与气泡参数；手势按压或拖拽期间不重建视图树。 */
     fun updateConfig(newConfig: HyperOpenConfig) {
         tentativeHeaderTopMargin?.let { newConfig.headerTopMargin = it }
         if (isTouching || isEditMode || isDraggingActive) {
@@ -1287,8 +1240,7 @@ class HyperOpenPreviewView(
         val targetH = if (h > 0) h else resources.displayMetrics.heightPixels
         if (targetW <= 0 || targetH <= 0) return
 
-        // 重建前暂存：若存在未保存的排版修改，先把当前视觉位置写回 item 字段并记住顺序，
-        // 避免视图重建把 tentative 的拖拽/自由摆放结果丢回旧状态
+        // 重建前先结算并暂存未保存的拖拽位置，避免视图重建丢失排版状态
         val hadUnsavedChanges = bubbleViews.isNotEmpty() && hasUnsavedLayoutChanges()
         val prevOrderIds = bubbleViews.map { it.item.id }
         if (hadUnsavedChanges) {
@@ -1463,8 +1415,7 @@ class HyperOpenPreviewView(
             sectorOverlay.clear()
         }
 
-        // 实例化气泡（气泡材质参数由 CircularBubbleView 经 HyperOpenConfig 组件级解析统一取值，
-        // 与真机 setupBubbles 完全同源；窗口级 BackgroundBlur 直接模糊壁纸 Surface，无双层叠加）
+        // 实例化气泡（材质与模糊参数与真机 setupBubbles 同源）
         val bubbleCount = minOf(points.size, activeShortcuts.size)
         for (i in 0 until bubbleCount) {
             val item = activeShortcuts[i]
@@ -1529,9 +1480,7 @@ class HyperOpenPreviewView(
             tentativeHeaderTopMargin = null
         }
 
-        // 气泡树重建后按「当前显隐状态」复位，而不是一律回到隐藏态：
-        // 参数热更新（updateConfig → needRebuild → setupLayout）可能发生在面板已展开的会话中，
-        // 若强制隐藏会导致用户正看着的面板突然消失。
+        // 重建后保持当前面板显隐状态，避免参数热更新时面板意外收起
         repositionFingerprintButton()
         if (panelVisible || alwaysShowPanel) {
             panelVisible = true
@@ -1564,10 +1513,7 @@ class HyperOpenPreviewView(
         return main
     }
 
-    /**
-     * 面板展开动画期间只缓存最后一次手指坐标，动画结束后再应用一次鱼眼；
-     * 否则 [BubblePanelAnimator.playExpand] 的缩放动画会与鱼眼缩放互相覆盖。
-     */
+    /** 展开动画期间仅缓存最后悬停坐标，动画结束后补算鱼眼避免缩放冲突。 */
     private fun handleLiveHover(x: Float, y: Float) {
         if (panelExpandAnimating) {
             pendingHoverX = x
@@ -1609,8 +1555,7 @@ class HyperOpenPreviewView(
         if (isInFloatingControlButtons(ev.x, ev.y)) {
             return false
         }
-        // 指纹按钮（面板隐藏态可见）：由预览容器从 DOWN 开始接管整段按压手势，
-        // 这样面板展开后同一根手指的 MOVE 仍能继续驱动鱼眼选中，而不是被子 View 吃掉。
+        // 面板隐藏态下从指纹按钮 DOWN 起接管手势，保证展开后 MOVE 仍能连续驱动鱼眼
         if (ev.actionMasked == MotionEvent.ACTION_DOWN &&
             !alwaysShowPanel && !panelVisible && !isEditMode &&
             isInFingerprintRegion(ev.x, ev.y)
@@ -1751,9 +1696,7 @@ class HyperOpenPreviewView(
                 hasPendingHover = false
                 removeCallbacks(expandRunnable)
                 removeCallbacks(finishExpandGateRunnable)
-                // showDelayMs == 500 为系统默认：真实侧该值不干预原生 500ms 延迟，
-                // 预览侧直接用配置值（0 = 立即），保证「能感觉」的等待时长对齐；
-                // 展开震动已移至 showPanel()，与真机面板弹出时机对齐。
+                // 预览侧直接使用配置的 showDelayMs 等待后展开
                 postDelayed(expandRunnable, Math.max(0, config.showDelayMs).toLong())
                 return true
             }
@@ -1954,10 +1897,7 @@ class HyperOpenPreviewView(
         }
     }
 
-    /**
-     * 立即结算所有进行中的让位/吸附动画：取消动画并把目标坐标写死进 LayoutParams。
-     * 防止提交排版时读到 .x()/.y() 动画的中间值（旧版返回键退出后图标错位的根因之一）。
-     */
+    /** 立即结算进行中的让位/吸附动画并写回 LayoutParams，防止提交时读到动画中间值。 */
     private fun settleBubblePositionsImmediately() {
         val iconSizePx = dpToPx(config.iconSize.toFloat())
         for (b in bubbleViews) {
@@ -2028,9 +1968,7 @@ class HyperOpenPreviewView(
         return false
     }
 
-    /**
-     * 提交排版（返回确认弹窗「保存并退出」）：结算动画 → 归位清零槽位偏移 → 写回 item/headerTopMargin → 回调同步。
-     */
+    /** 提交排版修改：结算动画、写回自定义偏移与顶部边距并触发同步回调。 */
     fun commitLayoutChanges() {
         val committedMargin = (tentativeHeaderTopMargin ?: config.headerTopMargin).coerceIn(24, 360)
         config.headerTopMargin = committedMargin
@@ -2319,8 +2257,7 @@ class HyperOpenPreviewView(
 
         pendingFolderBubble = null
 
-        // 先把文件夹图标完全放大到鱼眼峰值（maxScale），放大动画播完后再展开子项：
-        // 避免「边放大边展开」导致子项起点位置与文件夹最终位置错位、观感突兀
+        // 先放大文件夹图标至峰值再展开子项，避免起点位置错位
         folderBubble.animate().setListener(null).setUpdateListener(null).cancel()
         folderBubble.animateFolderDim(false, 120L)
         folderBubble.animate()
@@ -2479,16 +2416,11 @@ class HyperOpenPreviewView(
         FolderChildAnimator.playExpand(createdSubs, folderBubble, config, pack.animationOrder)
     }
 
-    /**
-     * 文件夹子气泡展开时的滑动命中计算。
-     *
-     * 子气泡完全复用 [BubbleInteractionHelper.applyDistanceFisheye]（缩放、透明度、
-     * 命中阈值均一致，无任何额外绘制效果），仅命中判定对象换成子气泡集合。
-     */
+    /** 文件夹子气泡展开时的滑动命中计算（与一级气泡共用距离鱼眼规则）。 */
     private fun handleFolderSubBubbleMove(touchX: Float, touchY: Float) {
         val iconSizePx = dpToPx(config.iconSize.toFloat())
         val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
-        // 与一级气泡一致的命中阈值（旧版 1.1x 是子气泡专属的宽松判定，会造成两者手感不一致）
+        // 与一级气泡统一使用 0.95x 命中阈值
         val threshold = iconSizePx * 0.95f
         val minDistOut = FloatArray(1)
         val closestSub = BubbleInteractionHelper.findNearestBubble(folderSubBubbles, touchX, touchY, minDistOut)
@@ -2543,12 +2475,7 @@ class HyperOpenPreviewView(
         }
     }
 
-    /**
-     * 关闭并移除文件夹子气泡。
-     *
-     * @param animated true 时子项向文件夹中心收拢并淡出后再移除（悬停移出触发的关闭）；
-     *                 false 时立即移除（松手退场 / 排版 / 切换文件夹等，外层已有动画或需立即复位）。
-     */
+    /** 关闭并移除文件夹子气泡；animated=true 时播放向中心收拢动画。 */
     private fun dismissFolderSubBubbles(animated: Boolean = false) {
         if (!animated && collapsingSubBubbles.isNotEmpty()) {
             val collapsing = ArrayList(collapsingSubBubbles)
@@ -2592,8 +2519,7 @@ class HyperOpenPreviewView(
 
         val collapseDuration = config.folderChildCollapseDurationMs.coerceAtLeast(0).toLong()
         for (b in bubbleViews) {
-            // 收起时一级气泡（含文件夹图标）恢复原大小与原透明度：
-            // 有动画的关闭走平滑过渡（与收拢动画同步），立即关闭保持瞬态复位
+            // 收起时同步恢复一级气泡大小与透明度
             b.animate().setListener(null).setUpdateListener(null).cancel()
             if (animated) {
                 b.prepareExternalScaleTarget(1.0f, false)

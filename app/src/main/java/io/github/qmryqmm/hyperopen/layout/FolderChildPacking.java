@@ -6,9 +6,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** 文件夹二级子项的固定圆环布局，真机与应用预览共享几何和动画顺序。 */
+/** 文件夹二级子项的固定圆环布局，真机容器与应用预览共享几何和动画顺序。 */
 public final class FolderChildPacking {
 
+    // 子项展开方向模式
     public static final int DIRECTION_OUTWARD = 1;
     public static final int DIRECTION_INWARD = 2;
     public static final int DIRECTION_UP = 3;
@@ -17,12 +18,14 @@ public final class FolderChildPacking {
     public static final int DIRECTION_RIGHT = 6;
     public static final int DIRECTION_CUSTOM = 7;
 
+    // 子项弹出动画排序模式
     public static final int ORDER_GEOMETRY = 0;
     public static final int ORDER_LEFT_TO_RIGHT = 1;
     public static final int ORDER_RIGHT_TO_LEFT = 2;
     public static final int ORDER_OUTWARD = 3;
     public static final int ORDER_CENTER_OUT = 4;
 
+    /** 文件夹子项布局计算结果，包含屏幕坐标、动画排序索引、圆环半径与主方向角。 */
     public static final class Result {
         public final List<PointF> points;
         public final List<Integer> animationOrder;
@@ -66,6 +69,7 @@ public final class FolderChildPacking {
 
     private FolderChildPacking() {}
 
+    /** 计算文件夹二级子项在安全边界内的圆环排布坐标与动画播放顺序。 */
     public static Result calculate(int count,
                                    float folderX, float folderY,
                                    float fodX, float fodY,

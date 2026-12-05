@@ -6,17 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 空心圆环「扇区触发」几何：
- * <p>
- * 快捷方式数量较少（1 ~ 6 个）时，空心圆环布局的中心留白区过大、图标稀疏，鱼眼欧氏距离判定
- * 容易误触。本类把整个圆形视界改造成「大圆套小圆」的扇区结构：
- * <ul>
- *   <li>图标沿半径 R 的圆周均分排布，R 同时也是触发距离（图标阵列围成的圆）；</li>
- *   <li>该圆以内为取消返回区（手指在中心留白区松手不触发任何动作）；</li>
- *   <li>该圆以外按图标数量均分为 N 个扇形，每个扇形对应一个图标，靠角度判定命中；</li>
- *   <li>扇区分隔线由视图层以淡灰色虚线绘制（本类只提供几何参数）。</li>
- * </ul>
- * 纯数学实现，SystemUI 真实面板与 App 内预览共用同一套几何，保证 1:1 一致。
+ * 空心圆环扇区触发几何（SystemUI 与预览共用）：
+ * 图标沿半径 R 均匀排布，R 以内为取消区，R 以外按数量均分为 N 个角度扇区判定命中。
  */
 public class RingSectorPacking {
 
@@ -45,17 +36,7 @@ public class RingSectorPacking {
     /** 扇区触发模式支持的快捷方式数量上限（不含）：1 ~ 6 个支持扇区，7 个及以上回退常规空心圆环布局 */
     public static final int MAX_SECTOR_COUNT_EXCLUSIVE = 7;
 
-    /**
-     * 计算扇区触发布局。
-     *
-     * @param count         图标数量（1 ~ 6）
-     * @param cx            圆心 X（通常为指纹中心 X）
-     * @param cy            圆心 Y（指纹中心 - offsetY）
-     * @param regionRadius  圆形视界半径（扇区向外延伸的边界）
-     * @param iconSize      单个图标直径
-     * @param spacingOffset 紧凑度偏移量（与蜂窝 / 空心圆环布局同一语义）
-     * @return 扇区几何规格；数量为 0 时返回 null
-     */
+    /** 计算扇区触发布局（1~6 个图标）的坐标与半径参数，数量为 0 时返回 null。 */
     public static Result calculate(int count, float cx, float cy,
                                    float regionRadius, float iconSize,
                                    float spacingOffset, float density) {
@@ -74,9 +55,7 @@ public class RingSectorPacking {
             minRingRadius = Math.max(minRingRadius, iconSize * 0.95f);
         }
 
-        // 视觉收边：图标不贴着视界边缘，也不挤在正中心——
-        // 取「不重叠所需的最小半径」与「视界半径的 62%」中较大者，
-        // 让中心取消区足够大（滑出后才触发），外侧也留出可感知的扇区区域。
+        // 取最小防重叠半径与视界半径 62% 的较大者，兼顾中心取消区与外侧扇区空间
         float ringRadius = Math.max(minRingRadius, regionRadius * 0.62f);
 
         // 不超出圆形视界：图标外缘需收在视界内
@@ -105,11 +84,7 @@ public class RingSectorPacking {
         return new Result(points, ringRadius, cancelRadius, startAngleDeg, count);
     }
 
-    /**
-     * 判定当前触摸点对应的快捷项索引。
-     *
-     * @return 命中的扇区索引；位于取消区（中心留白）返回 -1
-     */
+    /** 判定当前触摸点对应的扇区索引；位于中心取消区时返回 -1。 */
     public static int findTouchedIndex(Result spec, float touchX, float touchY,
                                        float cx, float cy) {
         if (spec == null || spec.count <= 0) return -1;
@@ -133,10 +108,7 @@ public class RingSectorPacking {
         return index;
     }
 
-    /**
-     * 扇区分隔线的角度起点（度）：第 i 条分隔线位于第 i 个扇区的左边界。
-     * 绘制虚线时使用，与 {@link #findTouchedIndex} 的扇区划分严格一致。
-     */
+    /** 返回第 index 个扇区左边界分隔线的起始角度（度），供绘制虚线时与命中判定对齐。 */
     public static float sectorBoundaryAngleDeg(Result spec, int index) {
         if (spec == null || spec.count <= 0) return 0f;
         float stepDeg = 360f / spec.count;

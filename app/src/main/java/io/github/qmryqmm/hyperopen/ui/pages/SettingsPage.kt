@@ -70,14 +70,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 软件设置页面（Tab 3）。
- * 包含：
- *   - 外观与权限设置入口；
- *   - 重启系统界面 (SystemUI) 快捷按钮；
- *   - 桌面图标显隐控制；
- *   - 安全模式状态机卡片与崩溃日志查看器；
- *   - 关于信息与开源社区链接。
+ * 集中提供主题与权限入口、模块运行状态与安全模式控制、SystemUI 重启、桌面图标显隐及关于信息。
  */
-
 @Composable
 fun SettingsPage(
     contentPadding: PaddingValues,
@@ -99,7 +93,7 @@ fun SettingsPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 主题设置 ──
+        // 主题设置
         item(key = "theme_title") { SmallTitle("主题") }
         item(key = "theme_card") {
             Card(
@@ -123,7 +117,7 @@ fun SettingsPage(
             }
         }
 
-        // ── 权限检测 ──
+        // 权限检测
         item(key = "permission_title") { SmallTitle("权限") }
         item(key = "permission_card") {
             Card(
@@ -147,7 +141,7 @@ fun SettingsPage(
             }
         }
 
-        // ── 模块运行状态与安全保护 ──
+        // 模块运行状态与安全保护
         item(key = "safety_title") { SmallTitle("模块运行状态与安全保护") }
         item(key = "safety_card") {
             SafetyCard(tick = safetyTick, onRequestRefresh = onSafetyRefresh)
@@ -211,7 +205,7 @@ fun SettingsPage(
             }
         }
 
-        // ── 恢复默认参数与预设布局 ──
+        // 恢复默认参数与预设布局
         item(key = "reset_defaults_card") {
             Card(
                 modifier = Modifier
@@ -247,7 +241,7 @@ fun SettingsPage(
             }
         }
 
-        // ── 桌面图标 ──
+        // 桌面图标
         item(key = "launcher_icon_title") { SmallTitle("桌面图标") }
         item(key = "launcher_icon_card") {
             val ctx = LocalContext.current
@@ -281,7 +275,7 @@ fun SettingsPage(
             }
         }
 
-        // ── 关于 ──
+        // 关于
         item(key = "about_title") { SmallTitle("关于") }
         item(key = "about_card") {
             Card(
@@ -305,7 +299,7 @@ fun SettingsPage(
 
 private val restartingSystemUi = java.util.concurrent.atomic.AtomicBoolean(false)
 
-/** root重启系统界面 (the system relaunches it automatically); toast on failure. */
+/** 通过 Root 重启 SystemUI（系统会自动拉起），失败时弹出 Toast 提示。 */
 fun restartSystemUi(ctx: android.content.Context) {
     if (!restartingSystemUi.compareAndSet(false, true)) return
     val appCtx = ctx.applicationContext ?: ctx
@@ -382,10 +376,7 @@ fun AboutLine(label: String, value: String, url: String? = null) {
 
 private fun android.graphics.Bitmap.toComposeImageBitmap(): androidx.compose.ui.graphics.ImageBitmap = this.asImageBitmap()
 
-// ─────────────────────────────────────────────────────────────────────
-// 模块运行状态与安全模式卡片
-// ─────────────────────────────────────────────────────────────────────
-
+/** 模块运行状态与安全模式卡片。 */
 @Composable
 fun SafetyCard(tick: Int, onRequestRefresh: () -> Unit) {
     val ctx = LocalContext.current
@@ -603,7 +594,3 @@ fun InfoLine(text: String) {
         modifier = Modifier.padding(top = 2.dp),
     )
 }
-
-// ─────────────────────────────────────────────────────────────────────
-// 二级页：主题设置（深浅模式 / Monet / 悬浮底栏）
-// ─────────────────────────────────────────────────────────────────────

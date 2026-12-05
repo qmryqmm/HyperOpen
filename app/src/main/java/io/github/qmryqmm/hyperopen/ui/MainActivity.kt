@@ -8,20 +8,17 @@ import io.github.qmryqmm.hyperopen.util.DePrefs
 
 /**
  * 模块主设置入口 Activity。
- * 承担职责：
- *   1. Direct Boot 开机加密锁定期向设备保护存储 (DE) 的一次性数据迁移；
- *   2. 加载模块持久化配置并在 Compose 运行时提供环境（页面返回拦截由 Compose BackHandler / OnBackPressedDispatcher 统一处理）。
+ * 负责开机加密锁定期 DE 数据迁移、隐藏 API 豁免及加载持久化配置启动 Compose 界面。
  */
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 隐藏 API 豁免（L 前缀 = 全部类）：让 App 进程能反射 ViewRootImpl.createBackgroundBlurDrawable，
-        // 与 SystemUI 侧的 SurfaceFlinger 硬件毛玻璃完全同源。必须在任何反射之前调用。
+        // 隐藏 API 豁免：允许 App 进程反射系统硬件毛玻璃接口（必须在任何反射前调用）
         try {
             org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("L")
         } catch (_: Throwable) {}
-        // Direct Boot：入口先补一次 CE→DE 数据迁移（幂等；已迁移时为进程内短路）
+        // Direct Boot：入口补一次幂等 CE→DE 数据迁移
         try {
             DePrefs.migrateCeToDe(this, HyperOpenConfig.PREF_NAME)
         } catch (_: Throwable) {}

@@ -9,12 +9,9 @@ import java.io.InputStreamReader;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 实时模块状态与注入检测工具。
- * <p>
- * 解决「永远只提示 Hook 已启用」的问题，提供真实的双层状态检验：
- * 1. [LSPosed 模块激活状态]：通过模块自身进程自检 Hook 探测（内存态）与 /data/adb/lspd 磁盘配置探测（配置态）；
- * 2. [SystemUI 注入生效状态]：通过 SystemUI 进程上报的 PID、时间戳与活跃探活检验；
- * 3. [一键秒级自重启]：修改 LSPosed 启用状态后一键重启本应用完成注入生效，无需手动划掉后台。
+ * 实时模块状态与注入检测工具：
+ * 提供 LSPosed 激活探测（进程自检 Hook 与 /data/adb/lspd 磁盘配置）、
+ * SystemUI 实时注入状态汇总与一键冷重启能力。
  */
 public final class ModuleStatus {
 
@@ -22,18 +19,12 @@ public final class ModuleStatus {
 
     private ModuleStatus() {}
 
-    /**
-     * 检测本模块在 LSPosed / Xposed 框架中是否已被激活（当前运行进程内存态）。
-     * 默认返回 false；当框架加载本模块自身时，由 MainHook 将其 Hook 为返回 true。
-     */
+    /** 检测当前进程内存态是否已挂载激活 Hook（由 MainHook 替换为返回 true） */
     public static boolean isModuleActivated() {
         return false;
     }
 
-    /**
-     * 通过 Root 权限实时探测 LSPosed 磁盘数据库 (/data/adb/lspd)，
-     * 获知用户是否刚刚在 LSPosed 管理器中开启了本模块（即便本应用进程尚未重启）。
-     */
+    /** 通过 Root 探测 LSPosed 磁盘配置（/data/adb/lspd），判断模块是否已启用 */
     public static boolean isLsposedConfigEnabled() {
         Process p = null;
         try {
@@ -55,9 +46,7 @@ public final class ModuleStatus {
         }
     }
 
-    /**
-     * 一键秒级重启本软件（冷重启），让 LSPosed 框架重新加载本进程并使 Hook 生效。
-     */
+    /** 冷重启当前应用，使新的 LSPosed 模块配置立即生效 */
     public static void restartSelf(Context context) {
         if (context == null) return;
         try {
@@ -70,9 +59,7 @@ public final class ModuleStatus {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * 综合实时状态数据结构
-     */
+    /** 模块综合实时状态数据结构 */
     public static final class LiveStatus {
         /** 当前进程内框架 Hook 是否已激活生效（内存态） */
         public final boolean lsposedActive;
@@ -132,12 +119,10 @@ public final class ModuleStatus {
         }
     }
 
-    /**
-     * 获取当前综合实时状态
-     */
+    /** 汇总当前模块激活、安全模式与 SystemUI 注入状态 */
     public static LiveStatus getLiveStatus(Context ctx) {
         boolean lsposedActive = isModuleActivated();
-        // 若当前进程未注入，则通过 Root 实时探测磁盘配置，判定是否刚在 LSPosed 中开启
+        // 若内存态未激活，再通过 Root 探测磁盘配置
         boolean lsposedConfig = lsposedActive || isLsposedConfigEnabled();
 
         Bundle state = SafetyStore.getState(ctx);
@@ -155,10 +140,7 @@ public final class ModuleStatus {
         boolean hookActive = state.getBoolean("hook_active", false);
         String sysUiVersion = state.getString("hook_sysui_version", "");
 
-        // 判定 Hook 是否真正注入：
-        // 1. 安全模式下或总开关关闭时，Hook 未注入；
-        // 2. 只有上报过注入 PID 且标记为 active 时才视为已注入；
-        // 3. 时间在过去合理时间内（若超过 7 天无任何新会话记录，则视为已失效）。
+        // 综合安全模式、总开关、PID、活跃标记与 7 天有效期判定是否真正注入
         long now = System.currentTimeMillis();
         boolean timeValid = injectedTime > 0 && (now - injectedTime) < (7L * 24 * 3600 * 1000L);
         boolean injected = !safeMode && hookEnabled && hookActive && injectedPid > 0 && timeValid;
@@ -180,9 +162,7 @@ public final class ModuleStatus {
         );
     }
 
-    /**
-     * 向 SystemUI 发送探活广播，促使 SystemUI 内的 Hook 模块即时刷新活跃时间戳
-     */
+    /** 向 SystemUI 发送探活广播，促使宿主刷新实时注入状态 */
     public static void pingSystemUi(Context ctx) {
         if (ctx == null) return;
         try {

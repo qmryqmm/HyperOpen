@@ -10,15 +10,8 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * 空心圆环「扇区触发」的全屏分隔线覆盖层。
- * <p>
- * 与圆形底衬分离，铺满整个容器（SystemUI 中即整屏），因此：
- * <ul>
- *   <li>取消区小圆按指纹中心绘制，圆心与扇形几何严格一致；</li>
- *   <li>N 条径向虚线从取消区边界一直延伸到屏幕之外，不受圆形视界半径裁剪；</li>
- *   <li>关闭圆形视界底衬后，屏幕上只剩分隔虚线与图标本身。</li>
- * </ul>
- * 不参与触摸分发（{@link #onTouchEvent} 恒返回 false），命中判定仍由容器按角度完成。
+ * 空心圆环扇区触发模式的分隔线与高亮覆盖层，铺满容器使径向虚线可延伸出屏幕且不受底衬裁剪。
+ * 不参与触摸分发（onTouchEvent 恒返回 false），命中判定仍由主容器按角度完成。
  */
 public class SectorOverlayView extends View {
 
@@ -64,16 +57,7 @@ public class SectorOverlayView extends View {
         setWillNotDraw(false);
     }
 
-    /**
-     * 更新扇区分隔线几何与样式。参数全部未变化时不触发重绘。
-     *
-     * @param enabled       是否绘制
-     * @param count         扇区数量（= 图标数量，1 时只画取消区小圆）
-     * @param cx            圆心 X（容器坐标）
-     * @param cy            圆心 Y（容器坐标）
-     * @param cancelRadiusPx 取消区半径（px）
-     * @param startAngleDeg 第一个扇区中心角（度，-90 = 正上方）
-     */
+    /** 更新扇区数量、圆心坐标、取消区半径与分隔线样式，参数未变时不重绘 */
     public void update(boolean enabled, int count, float cx, float cy, float cancelRadiusPx,
                        float startAngleDeg, int lineColor, float lineAlpha,
                        int dashLengthDp, int dashGapDp, float lineWidthDp) {
@@ -107,12 +91,7 @@ public class SectorOverlayView extends View {
         }
     }
 
-    /**
-     * 更新当前高亮扇区索引与高亮颜色
-     * @param index 0 ~ count-1 为选中扇区，-1 为取消/不绘制高光
-     * @param color 高光基准色 (通常为选中图标底色或主题色，0 为使用默认淡白色)
-     * @param enableHighlight 全局是否允许扇区高光反馈
-     */
+    /** 更新当前高亮扇区索引（-1 表示不绘制高光）与高光基准色 */
     public void setHighlight(int index, int color, boolean enableHighlight) {
         if (this.highlightIndex != index || this.highlightColor != color || this.highlightEnabled != enableHighlight) {
             this.highlightIndex = index;

@@ -37,16 +37,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * 锁屏快捷面板主容器：负责布局计算（蜂窝/圆环/扇形/弧形）、240Hz 触摸采样折叠、
+ * 鱼眼交互、二级文件夹展开收拢、震动反馈与两阶段退场生命周期管理。
+ */
 public class CustomHyperOpenContainer extends FrameLayout {
 
     private HyperOpenConfig config;
     private final ClassLoader systemuiClassLoader;
     private int resolvedStyle;
     private int lastBuiltIconSizePx = -1;
-    /**
-     * 当前窗口级全屏模糊半径（px）。由 SystemUI Hook 在展开前用真实
-     * {@code BlurUtils#blurRadiusOfRatio} 算好后传入；-1 表示未知，退回本地近似值。
-     */
+    /** 窗口级全屏模糊半径（px），由 SystemUI Hook 在展开前注入；-1 表示未知 */
     private float fullscreenBlurRadiusPx = -1f;
 
     private float fodCenterX = 540f;
@@ -157,12 +158,8 @@ public class CustomHyperOpenContainer extends FrameLayout {
     }
 
     /**
-     * 由 SystemUI Hook 在每次展开前注入真实全屏模糊半径（px）。
-     *
-     * <p>组件的 BackgroundBlurDrawable 不会与窗口级全屏模糊做物理两级采样，
-     * 而是用自己的半径覆盖该区域；半径小于全屏时就会出现“透桌面的洞”。
-     * 这里把全屏半径与组件半径按 {@code sqrt(fs² + component²)} 组合后统一下发，
-     * 让气泡/底衬/胶囊始终不比全屏更清晰。</p>
+     * 注入展开前的全屏模糊半径（px），并与组件半径按 sqrt(fs² + component²) 组合，
+     * 防止组件 BackgroundBlurDrawable 覆盖后比全屏背景更清晰。
      */
     public void setFullscreenBlurRadiusPx(float radiusPx) {
         float next = Math.max(-1f, radiusPx);
@@ -252,9 +249,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * 统一执行震动反馈（支持系统原生线性马达波形库、解耦滑动与展开、制动反向脉冲、双脉冲间隔与自定义时长）
-     */
+    /** 执行震动反馈（支持线性马达波形与自定义参数，展开与滑动独立控制） */
     public static void performConfiguredHaptic(Vibrator vibrator, HyperOpenConfig cfg) {
         performConfiguredHaptic(null, vibrator, cfg, false);
     }
@@ -263,10 +258,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         performConfiguredHaptic(context, vibrator, cfg, false);
     }
 
-    /**
-     * 执行震动反馈（进入展开与手指滑动吸附完全解耦独立控制）：
-     * @param isSlideAction true 为手指在展开面板上滑动选中气泡时的吸附震动；false 为唤醒展开/松手确认/测试震动
-     */
+    /** 执行震动反馈；isSlideAction=true 表示滑动吸附震动，false 表示展开或确认震动 */
     public static void performConfiguredHaptic(Context context, Vibrator vibrator, HyperOpenConfig cfg, boolean isSlideAction) {
         if (cfg == null) return;
         if (!isSlideAction && !cfg.hapticEnabled) return;
@@ -297,7 +289,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 VibrationEffect effect;
                 switch (mode) {
                     case HyperOpenConfig.HAPTIC_MODE_STOCK:
-                        // 降级：对齐小米原生在非线性马达机型上的官方降级参数（展开 24ms，滑动微动 12ms）
+                        // 非线性马达机型降级参数（展开 24ms，滑动 12ms）
                         int stockDur = isSlideAction ? 12 : 24;
                         effect = VibrationEffect.createOneShot(stockDur, Math.min(255, (int) (strength * 1.1f)));
                         break;
@@ -384,16 +376,11 @@ public class CustomHyperOpenContainer extends FrameLayout {
         IconGlyphFactory.clearCache();
     }
 
-    /**
-     * 尝试调用小米澎湃OS / MIUI 专有的线性马达 RichTap 触觉引擎 (HapticFeedBackImpl / HapticFeedbackUtil)
-     * 支持动态缩放振幅强度比例 (ratio 0.1 ~ 2.0，基准为 1.0)
-     */
+    /** 尝试调用 MIUI/HyperOS 线性马达触觉引擎，失败返回 false */
     public static boolean tryMiuiExtHaptic(Context context, String pattern, double intensityRatio) {
         if (context == null) return false;
 
-        // 1. 优先尝试系统界面的全局单例 HapticFeedBackImpl (SystemUI 进程)
-        //    20250121.0 / 17.03.x 使用 InterfacesImplManager.getImpl(IHapticFeedBack.class)
-        //    20240808.0 使用 MiuiDependency.get(IHapticFeedBack.class)
+        // 1. SystemUI 进程优先通过 InterfacesImplManager / MiuiDependency 获取 IHapticFeedBack
         try {
             ClassLoader cl = context.getClassLoader();
             Class<?> ifaceClass = Class.forName("com.miui.interfaces.IHapticFeedBack", false, cl);
@@ -403,12 +390,10 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
         } catch (Throwable ignored) {}
 
-        // 2. 若在 App 进程（MainActivity / 整体排版预览），通过 miui.util.HapticFeedbackUtil 驱动
-        // 关键对齐：传入 always=true，保证在应用未获得前台纯物理焦点时，马达也能按系统原汁原味的振幅完整播放，消除强度衰减
+        // 2. App 进程回退到 miui.util.HapticFeedbackUtil（always=true 以免受窗口焦点衰减）
         try {
             Class<?> utilClass = Class.forName("miui.util.HapticFeedbackUtil");
             java.lang.reflect.Constructor<?> ctor = utilClass.getConstructor(Context.class, boolean.class);
-            // 传 true 代表 always 模式（不受当前 Window 焦点与 touch event 阻尼压制）
             Object util = ctor.newInstance(context, true);
 
             java.lang.reflect.Method perf = utilClass.getMethod("performHapticFeedback", String.class, boolean.class);
@@ -571,12 +556,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         applyHeaderPillBackground();
     }
 
-    /**
-     * 按 showHeaderPillBg 开关与统一材质参数铺设/移除顶部提示的胶囊玻璃背景。
-     * 胶囊光学层与玻璃参数经 {@link HeaderPillBackdrop} 与图标气泡 / 圆形底衬严格同源，
-     * blur 生命周期由 {@link io.github.qmryqmm.hyperopen.util.BlurRegionSession} 统一管理。
-     * 关闭时背景置 null 且 outline 置空，只保留标题/副标题纯文字悬浮。
-     */
+    /** 根据 showHeaderPillBg 开关应用或移除顶部提示胶囊的玻璃背景与轮廓裁切 */
     private void applyHeaderPillBackground() {
         if (headerPill == null) return;
         boolean show = config == null || config.showHeaderPillBg;
@@ -609,12 +589,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         headerPill.invalidate();
     }
 
-    /**
-     * 展开前强制恢复胶囊头部的胶囊形背景与 Z 序：
-     * 配置热重载、原生提示 View 竞争注入等场景都可能导致
-     * headerPill 背景被覆盖或形状回落为圆形，这里统一自愈。
-     * showHeaderPillBg 关闭时反向自愈：确保背景保持移除状态。
-     */
+    /** 展开前刷新胶囊头部的布局、背景与 Z 序，防止热更新或原生注入覆盖形状 */
     public void ensureHeaderPillIntact() {
         if (headerPill == null) return;
         applyHeaderPillStyleAndLayout();
@@ -670,8 +645,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
      * 设置指纹中心并根据最新配置构建网格与散开动画
      */
     public void setupAndExpand(float fodX, float fodY) {
-        // 强制终止任何残留退场动画并推进 generation，防止旧退场回调误关新一轮面板；
-        // 先抢救执行尚未触发的选中动作（若有），绝不丢失快捷方式。
+        // 强制终止残留退场动画并推进 generation；若有未执行的选中动作则先抢救执行
         Runnable interruptedAction = pendingDismissAction;
         pendingDismissAction = null;
         pendingHostDismissCallback = null;
@@ -915,7 +889,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         setAlpha(1.0f);
         playExpandAnimation();
 
-        // 唤出快捷方式面板后的专属震动反馈（对齐系统原生 startShowQuickOpenItemAnimation 震动样式，且跟随模块震动参数）：
+        // 唤出面板触发震动反馈
         triggerHaptic();
     }
 
@@ -948,10 +922,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         return null;
     }
 
-    /**
-     * 两阶段退场的第一阶段：仅取消悬停展开与待执行移动任务，并立即清理子气泡与收拢中子气泡；
-     * 绝不清空 currentSelectedBubble、绝不缩回主气泡、绝不调用 resetBubbles() 或销毁主气泡模糊。
-     */
+    /** 两阶段退场第一阶段：取消悬停与移动任务并清理子气泡，保留主气泡选中态与模糊 */
     public void prepareForDismiss() {
         removeCallbacks(folderHoverRunnable);
         pendingFolderBubble = null;
@@ -960,12 +931,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         dismissFolderSubBubbles(false);
     }
 
-    /**
-     * 执行两阶段退场：
-     * 1) 在清理前快照 selectedItem（屏蔽 ACTION_FOLDER）与 selectedBubble；
-     * 2) prepareForDismiss() 清理子气泡与待定任务，保留主气泡选中放大态与模糊；
-     * 3) 递增 dismissGeneration 并通过 AtomicBoolean 守卫确保选中快捷方式必执行且最多执行一次。
-     */
+    /** 两阶段退场：快照选中动作后清理子气泡并播放退场动画，通过 generation 与 AtomicBoolean 确保最多执行一次 */
     public void startDismiss(boolean isUp, final Runnable onHostDismissComplete) {
         if (isDismissing) {
             return;
@@ -1047,11 +1013,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         BubblePanelAnimator.playDismiss(bubbles, currentSelectedBubble, fodCenterX, fodCenterY, config, onComplete);
     }
 
-    /**
-     * 供手势监听线程（如 MiuiGestureMonitor binder 线程）高频调用：
-     * 折叠多个 120Hz/240Hz ACTION_MOVE 采样点，每帧最多在主线程执行一次 {@link #onFingerMove(float, float)}，
-     * 零 Runnable 对象分配。
-     */
+    /** 供手势线程高频调用：折叠帧内多次 ACTION_MOVE 采样，每帧最多投递一次到主线程 */
     public void scheduleFingerMove(float rawX, float rawY) {
         if (isDismissing) {
             return;
@@ -1249,8 +1211,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         pendingFolderBubble = null;
         final float targetZoom = config != null ? config.maxScale : 1.5f;
 
-        // 先把文件夹图标完全放大到鱼眼峰值（maxScale），放大动画播完后再展开子项：
-        // 避免「边放大边展开」导致子项起点位置与文件夹最终位置错位、观感突兀
+        // 先将文件夹图标放大到 maxScale 峰值后再展开子项，避免展开起点错位
         folderBubble.animate().setListener(null).setUpdateListener(null).cancel();
         folderBubble.animateFolderDim(false, 120L);
         folderBubble.animate()
@@ -1408,17 +1369,12 @@ public class CustomHyperOpenContainer extends FrameLayout {
         FolderChildAnimator.playExpand(createdSubs, folderBubble, cfg, pack.animationOrder);
     }
 
-    /**
-     * 文件夹子气泡展开时的滑动命中计算。
-     * <p>
-     * 子气泡完全复用 {@link BubbleInteractionHelper#applyDistanceFisheye}（缩放、透明度、
-     * 命中阈值均一致，无任何额外绘制效果），仅命中判定对象换成子气泡集合。
-     */
+    /** 文件夹展开时的子气泡滑动命中与保活区裁决 */
     private void handleFolderSubBubbleMove(float touchX, float touchY) {
         HyperOpenConfig cfg = config != null ? config : new HyperOpenConfig();
         float iconSizePx = dpToPx(cfg.iconSize);
         float influenceRadiusPx = dpToPx(cfg.influenceRadius);
-        // 与一级气泡一致的命中阈值（旧版 1.1x 是子气泡专属的宽松判定，会造成两者手感不一致）
+        // 与一级气泡一致的命中阈值
         float threshold = iconSizePx * 0.95f;
         float[] minDistOut = new float[1];
         CircularBubbleView closestSub = BubbleInteractionHelper.findNearestBubble(
@@ -1481,12 +1437,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         }
     }
 
-    /**
-     * 关闭并移除文件夹子气泡。
-     *
-     * @param animated true 时子项向文件夹中心收拢并淡出后再移除（悬停移出触发的关闭）；
-     *                 false 时立即移除（松手退场 / 切换文件夹重新展开，外层动画已在进行）。
-     */
+    /** 关闭并移除文件夹子气泡；animated=true 时播放向心收拢动画，false 时立即移除 */
     private void dismissFolderSubBubbles(boolean animated) {
         if (!animated && !collapsingSubBubbles.isEmpty()) {
             List<CircularBubbleView> collapsing = new ArrayList<>(collapsingSubBubbles);

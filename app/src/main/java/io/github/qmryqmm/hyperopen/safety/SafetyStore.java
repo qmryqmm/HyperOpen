@@ -14,21 +14,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 安全模式持久化状态机。
- *
- * 全部写入都发生在模块 App 进程（由 SettingsProvider 调用），SystemUI 进程只通过
- * ContentProvider 读写，从而保证：
- *   1. SystemUI 崩溃后进程内存全部丢失，但崩溃计数依然存活；
- *   2. 只有一个写入者，计数不会出现竞态。
- *
- * 崩溃判定有两个信号源：
- *   A. 启动期异常退出：上一次会话在 SESSION_MAX_MS 内结束，且从未上报过存活确认
- *      → 典型的 Hook 引发的开机崩溃 / 崩溃循环；
- *   B. 未捕获异常：异常堆栈里出现本模块类或被 Hook 的 MIUI 类
- *      → 运行期由 Hook 引发的崩溃。
- *
- * 两个信号都写入同一个时间戳队列；队列内 CRASH_WINDOW_MS 内累计达到
- * CRASH_THRESHOLD(2) 次，即判定为「连续崩溃」，自动进入安全模式并停用全部 Hook。
+ * 安全模式持久化状态机（仅由模块 App 进程写入，SystemUI 通过 ContentProvider 读写）。
+ * 综合「启动期未确认存活即退出」与「运行期 Hook 相关未捕获异常」两类信号维护崩溃队列，
+ * 在 CRASH_WINDOW_MS 内累计达 CRASH_THRESHOLD 次即自动进入安全模式并停用全部 Hook。
  */
 public final class SafetyStore {
     private static final String TAG = "HyperOpen_Safety";
@@ -49,22 +37,9 @@ public final class SafetyStore {
     public static final String KEY_SESSION_HEALTHY = "safety_session_healthy";
     /** 历史崩溃总次数 */
     public static final String KEY_TOTAL_CRASH     = "safety_total_crash";
-    /**
-     * 本次会话是否已经上报过一次崩溃。
-     *
-     * 用于去重：一次崩溃可能同时被两个信号捕获 —— 运行期的未捕获异常哨兵（信号 B）
-     * 会即时上报，随后进程死亡，下一次启动的启动期启发式（信号 A）又会看到
-     * 「未确认存活就退出」。若不去重，单次崩溃就会被记成 2 次，阈值 2 会立刻被
-     * 一次崩溃触发。因此上报过信号 B 的会话，不再重复计入信号 A。
-     */
+    /** 本次会话是否已上报过崩溃，用于去重（避免同一次崩溃被哨兵和启动期检查重复计数） */
     public static final String KEY_SESSION_REPORTED = "safety_session_reported";
-    /**
-     * 本次会话是否实际安装过 Hook。
-     *
-     * 只有「装了 Hook 的会话」异常退出才归因于 Hook；没有装 Hook 的会话（安全模式
-     * 期间、开关关闭期间）即使异常退出也与我们无关，不能计入崩溃队列 ——
-     * 否则开机阶段 SystemUI 的常规重启会凭空凑够阈值，造成误判。
-     */
+    /** 本次会话是否实际安装过 Hook；未安装 Hook 时的宿主重启不计入崩溃队列 */
     public static final String KEY_SESSION_HOOKED  = "safety_session_hooked";
 
     /** 实时 Hook 注入状态字段 */
@@ -87,17 +62,11 @@ public final class SafetyStore {
 
     private SafetyStore() {}
 
-    // ──────────────────────────────────────────────────────────────
-    // 对外状态机接口（全部由 SettingsProvider 在模块 App 进程内调用）
-    // ──────────────────────────────────────────────────────────────
+    // 对外状态机接口（由 SettingsProvider 在模块进程内调用）
 
     /**
-     * SystemUI 每次启动时调用。
-     * 内部判定上一次会话是否异常结束（信号 A），维护崩溃队列，并给出本次是否允许安装 Hook。
-     *
-     * 本次会话一律先登记为「未装 Hook」；只有调用方随后真的要安装 Hook 时，
-     * 才由 {@link #markSessionHooked} 把它升级为「Hook 会话」。这样即使本次因安全模式
-     * 或开关关闭而没有安装 Hook，异常退出也不会被归因到 Hook 头上。
+     * SystemUI 启动时调用：检查上一次会话是否启动期异常退出并更新崩溃队列，返回本次是否允许安装 Hook。
+     * 新会话默认标记为未装 Hook，待调用 markSessionHooked 后才纳入崩溃归因。
      */
     public static Bundle safetyCheck(Context ctx) {
         synchronized (LOCK) {
@@ -109,9 +78,7 @@ public final class SafetyStore {
             boolean prevReported = p.getBoolean(KEY_SESSION_REPORTED, false);
             boolean prevHooked = p.getBoolean(KEY_SESSION_HOOKED, false);
 
-            // 只有「上一会话确实装了 Hook」「没在运行期即时上报过崩溃（去重）」
-            // 「没来得及确认存活」「且在启动窗口内结束」这四个条件同时成立，
-            // 才判定为 Hook 引发的启动期崩溃。
+            // 上一会话同时满足「已装 Hook」「未重复上报」「未确认存活」「处于启动窗口内」才算启动期崩溃
             boolean prematureExit = prevStart > 0L
                 && prevHooked
                 && !prevReported
@@ -161,10 +128,7 @@ public final class SafetyStore {
         }
     }
 
-    /**
-     * 由 SystemUI 在「确实要安装 Hook」的那一刻调用，把本次会话标记为 Hook 会话。
-     * 只有被标记过的会话，其异常退出才会被计入崩溃队列。
-     */
+    /** 在实际安装 Hook 前将当前会话登记为 Hook 会话，纳入崩溃归因。 */
     public static Bundle markSessionHooked(Context ctx) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
@@ -179,9 +143,7 @@ public final class SafetyStore {
         }
     }
 
-    /**
-     * 由 SystemUI 在 Hook 安装成功或收到探活广播时调用，更新实时注入状态。
-     */
+    /** 更新 SystemUI 实时 Hook 注入状态（PID、活跃态与方法数等）。 */
     public static Bundle reportHookInjected(Context ctx, int pid, boolean active, int hookCount, String version) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
@@ -200,9 +162,7 @@ public final class SafetyStore {
         }
     }
 
-    /**
-     * SystemUI 运行期由崩溃哨兵上报一次 Hook 相关崩溃（信号 B）。
-     */
+    /** 记录运行期崩溃哨兵上报的 Hook 相关异常。 */
     public static Bundle reportCrash(Context ctx, String reason) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
@@ -244,9 +204,7 @@ public final class SafetyStore {
         }
     }
 
-    /**
-     * SystemUI 启动 HEARTBEAT_DELAY_MS 后上报存活确认，标记本次 Hook 安装成功。
-     */
+    /** 收到存活心跳，标记本次会话 Hook 安装成功。 */
     public static Bundle heartbeat(Context ctx) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
@@ -335,13 +293,10 @@ public final class SafetyStore {
         }
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 内部实现
-    // ──────────────────────────────────────────────────────────────
 
     private static SharedPreferences prefs(Context ctx) {
-        // Direct Boot：安全状态必须存 DE（设备加密）存储，
-        // 否则开机锁定期 safety_check 读不到 → 模块误判/失效
+        // 存放在 DE（设备加密）存储中，保证 Direct Boot 锁定期也可读取
         return io.github.qmryqmm.hyperopen.util.DePrefs.get(ctx, HyperOpenConfig.PREF_NAME);
     }
 
@@ -443,11 +398,8 @@ public final class SafetyStore {
         return new SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(new Date(ts));
     }
 
-    /**
-     * 保持 DE prefs 文件与目录对其它进程可读，作为 XSharedPreferences 兜底路径的前提。
-     */
+    /** 同步设置 DE prefs 目录与文件为全局可读，作为 XSharedPreferences 兜底前提。 */
     static void applyWorldReadable(Context ctx) {
-        // prefs 已迁 DE，可读化同步作用于 DE 路径
         io.github.qmryqmm.hyperopen.util.DePrefs.applyWorldReadable(ctx, HyperOpenConfig.PREF_NAME);
     }
 }

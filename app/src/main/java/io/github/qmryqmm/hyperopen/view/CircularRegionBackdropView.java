@@ -10,6 +10,9 @@ import androidx.annotation.Nullable;
 
 import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory;
 
+/**
+ * 圆形区域视界底衬视图，委托 ViewMaterialController 管理圆形材质、系统背景模糊与压暗。
+ */
 public class CircularRegionBackdropView extends FrameLayout {
     private int style = HyperOSMaterialFactory.STYLE_SOFT_GLASS;
     private float blurRadiusDp = 25f;
@@ -46,6 +49,7 @@ public class CircularRegionBackdropView extends FrameLayout {
         refreshVisuals();
     }
 
+    /** 控制是否启用窗口级系统背景模糊 */
     public void setSystemBlurEnabled(boolean enabled) {
         if (systemBlurEnabled != enabled) {
             systemBlurEnabled = enabled;
@@ -93,16 +97,18 @@ public class CircularRegionBackdropView extends FrameLayout {
         }
     }
 
+    /** 释放材质与模糊会话资源 */
     public void reset() {
         materialController.release();
     }
 
-    /** 下一次面板展开前恢复材质生命周期；收起期间保持释放，避免隐藏窗口残留 blur region。 */
+    /** 面板展开前恢复材质生命周期；收起期间保持释放，避免隐藏窗口残留模糊区域 */
     public void prepareForUse() {
         materialController.attach(this);
         refreshVisuals();
     }
 
+    /** 更新视界半径并刷新材质几何 */
     public void updateGeometry(float radiusPx) {
         if (radiusPx <= 0) return;
         currentRadiusPx = radiusPx;

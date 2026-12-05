@@ -35,24 +35,9 @@ import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 import io.github.qmryqmm.hyperopen.util.DePrefs;
 
 /**
- * 配置导入 / 导出（JSON）。
- *
- * <p>导出的是「用户指纹面板配置」本身，不含任何运行时状态或 App 自身界面偏好：
- * <ul>
- *   <li>{@code safety_*} 是崩溃保护 / 安全模式的会话状态，跨设备或跨时间导入会误导启用判定；</li>
- *   <li>{@code hook_*} 是 SystemUI 实时注入状态（PID、注入时间戳、挂载数与版本），属于运行态；</li>
- *   <li>{@code last_real_fod_*} 是本机指纹传感器实测坐标，换机型必须是另一组值（SystemUI 展开时会自己写回）；</li>
- *   <li>{@code __de_migrated_v1} 是存储迁移标记；</li>
- *   <li>{@code ui_style / theme_mode / monet_colors / bar_blur / floating_nav_bar / predictive_back / edge_back / page_switch_gesture}
- *       属于本机 App 自身的外观与手势设置，不应随面板配置切换而被覆盖。</li>
- * </ul>
- *
- * <p>写盘格式：{@code values} 里逐键带类型标记（b/i/f/l/s/ss）。SharedPreferences 的
- * getInt / getFloat 对类型敏感，只靠 JSON number 无法区分 100 和 100.0，标记类型后
- * 回写才不会踩 ClassCastException。{@code shortcuts} 单独提成结构化数组，方便手工编辑与分享。
- *
- * <p>导入采用「精确还原」：在保留运行时状态、App 界面设置以及（未选择替换时的）快捷方式后，
- * 先清空旧面板参数键再按文件写入，避免前一份配置残留键污染当前配置，并确保旧版本配置能正确触发迁移。
+ * 面板配置 JSON 导入/导出工具（values 逐键带类型标记，shortcuts 单独存为结构化数组）。
+ * 导出时剥离运行时状态（safety_*、hook_*、FOD 坐标等）与 App 界面偏好；
+ * 导入时按白名单校验钳制后精确还原并通知 SystemUI 重载。
  */
 public final class ConfigBackup {
 
@@ -288,9 +273,7 @@ public final class ConfigBackup {
         }
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 导出
-    // ──────────────────────────────────────────────────────────────
 
     /** 把当前配置序列化成 JSON 文本（带缩进）。 */
     public static String buildExportJson(Context ctx) throws Exception {
@@ -383,9 +366,7 @@ public final class ConfigBackup {
         return item;
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 导入 / 预检
-    // ──────────────────────────────────────────────────────────────
 
     /** 只解析校验，不落盘。用于弹确认框或缓存元数据时判断配置是否可用。 */
     public static Result preview(String json) {
@@ -525,11 +506,7 @@ public final class ConfigBackup {
         }
     }
 
-    /**
-     * 对待导入/应用的备份 JSON 做一键预检与预处理：
-     * 可选覆写 {@code offset_y}（保留本机指纹位置偏移）并按需剔除快捷项目，
-     * 返回规范化 JSON 供 {@link #apply} 或 {@link ConfigProfileStore#previewImport} 直接复用。
-     */
+    /** 预检并规范化待导入的备份 JSON，可选覆写本机 offset_y 与剔除快捷方式。 */
     public static String prepareBackupJsonForImport(
             String backupJson,
             Integer overrideOffsetY,
@@ -538,11 +515,7 @@ public final class ConfigBackup {
         return prepareBackupJsonForImport(backupJson, overrideOffsetY, includeShortcuts, null);
     }
 
-    /**
-     * 对待导入/应用的备份 JSON 做一键预检与预处理：
-     * 可选覆写 {@code offset_y}、按需剔除或注入外部快捷项目列表（例如配置市场配套快捷包），
-     * 返回规范化 JSON 供 {@link #apply} 或 {@link ConfigProfileStore#previewImport} 直接复用。
-     */
+    /** 预检并规范化待导入的备份 JSON，可选覆写 offset_y、剔除或注入外部快捷方式列表。 */
     public static String prepareBackupJsonForImport(
             String backupJson,
             Integer overrideOffsetY,
@@ -581,11 +554,7 @@ public final class ConfigBackup {
         return root.toString();
     }
 
-    /**
-     * 纯内存沙箱预览构建：解析配置 JSON、按白名单校验与钳制参数、构造 {@link HyperOpenConfig}
-     * 并执行柔光玻璃降级适配；{@code !includeShortcuts} 或目标不含快捷项时回退到
-     * {@code fallbackShortcuts}。全程零写盘、零广播，不修改任何本地存储。
-     */
+    /** 纯内存沙箱预览构建：校验钳制参数、执行柔光降级适配，全程零写盘与零广播。 */
     public static HyperOpenConfig buildPreviewConfigFromBackupJson(
             Context ctx,
             String backupJson,
@@ -770,10 +739,7 @@ public final class ConfigBackup {
         }
     }
 
-    /**
-     * 在不支持柔光玻璃的设备上写入与 {@link HyperOpenConfig#adaptUnsupportedSoftGlass} 一致的
-     * 降级材质与模糊半径补偿值，确保真机生效与配置同步状态判定一致。
-     */
+    /** 在不支持柔光玻璃的设备上写入降级材质与模糊补偿值，保证与预览基线一致。 */
     private static void writeUnsupportedSoftGlassFallback(
             SharedPreferences.Editor editor,
             JSONObject values
@@ -864,9 +830,7 @@ public final class ConfigBackup {
         return normalized;
     }
 
-    // ──────────────────────────────────────────────────────────────
     // 文件读写（SAF Uri）
-    // ──────────────────────────────────────────────────────────────
 
     public static void writeTo(Context ctx, Uri uri, String text) throws Exception {
         try (OutputStream os = ctx.getContentResolver().openOutputStream(uri, "wt")) {
@@ -939,7 +903,7 @@ public final class ConfigBackup {
         return trimmed;
     }
 
-    // ──────────────────────────────────────────────────────────────
+    // 键白名单校验与数值钳制
 
     public static boolean isAllowedKey(String key) {
         return key != null && ALLOWED_KEY_TYPES.containsKey(key);

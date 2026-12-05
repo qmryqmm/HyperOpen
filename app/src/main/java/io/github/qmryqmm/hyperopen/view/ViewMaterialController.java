@@ -11,6 +11,10 @@ import androidx.annotation.Nullable;
 import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory;
 import io.github.qmryqmm.hyperopen.util.BlurRegionSession;
 
+/**
+ * 通用视图材质控制器：统一驱动圆形/圆角/胶囊形 View 的轮廓裁切、前景光学装饰、
+ * 系统原生柔光玻璃与高斯背景模糊生命周期。
+ */
 public final class ViewMaterialController {
     private final BlurRegionSession blurSession = new BlurRegionSession();
     private final HyperOSMaterialFactory.MaterialDecorationDrawable decoration;
@@ -62,6 +66,7 @@ public final class ViewMaterialController {
         this.decoration.setCornerRadiusPercent(this.cornerRadiusPercent);
     }
 
+    /** 绑定宿主 View 并注册附着与布局监听，视图就绪后自动应用材质 */
     public void attach(@NonNull View host) {
         if (this.host == host && !released) {
             apply();
@@ -108,6 +113,7 @@ public final class ViewMaterialController {
         apply();
     }
 
+    /** 更新材质风格、玻璃参数、模糊半径与压暗强度并立即刷新 */
     public void update(
         int style,
         @Nullable HyperOSMaterialFactory.GlassParams params,
@@ -126,6 +132,7 @@ public final class ViewMaterialController {
         apply();
     }
 
+    /** 将当前材质、轮廓与硬件模糊/柔光玻璃应用到宿主 View（未就绪时延后至下次布局） */
     public void apply() {
         View view = host;
         if (view == null || released) {
@@ -174,6 +181,7 @@ public final class ViewMaterialController {
         view.setBackground(blur);
     }
 
+    /** 解绑宿主监听、清除前背景材质并释放 BlurRegionSession */
     public void release() {
         released = true;
         pendingApply = false;

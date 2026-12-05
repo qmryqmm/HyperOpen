@@ -9,11 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * MIUI / HyperOS 系统原始指纹快捷方式扇形排布与几何扇区生成器。
- * <p>
- * 纯数学实现，完全复刻从系统界面 (MiuiGxzwQuickOpenView.startShowQuickOpenItemAnimation) 逆向出的
- * 原生扇面布局坐标与 Path 差集 Region 扇形区域判定。
- * 零系统私有类依赖，保证在所有 Android 版本、预览界面与 SystemUI 容器中 1:1 绝对一致。
+ * MIUI / HyperOS 系统原生指纹快捷扇形排布与扇区判定器（零系统私有类依赖）。
+ * 复刻系统扇面坐标与 Path 差集 Region 判定，保证预览与 SystemUI 1:1 一致。
  */
 public class StockFanPacking {
 
@@ -52,16 +49,7 @@ public class StockFanPacking {
         }
     }
 
-    /**
-     * 计算系统原生扇形布局参数与每个 Item 的几何规格。
-     *
-     * @param count      图标数量 (系统原生支持 3~5 项，模块向上兼容到 7 项)
-     * @param fodX       指纹中心 X 坐标
-     * @param fodY       指纹中心 Y 坐标
-     * @param itemRadius 图标扩散半径 (从指纹中心到图标中心的距离，系统原生约为 230~250px)
-     * @param itemSize   单个图标的直径尺寸
-     * @return 每个快捷项对应的规格列表 (包含中心坐标、外接矩形与扇形判定 Region)
-     */
+    /** 计算系统原生扇形布局及各图标的中心坐标、外接矩形与扇形判定 Region。 */
     public static List<StockItemSpec> calculate(int count, float fodX, float fodY, float itemRadius, float itemSize) {
         List<StockItemSpec> result = new ArrayList<>();
         if (count <= 0) return result;
@@ -80,10 +68,7 @@ public class StockFanPacking {
             angleStep = 180.0f / (count + 1);
         }
 
-        // 系统原生尺寸定义：
-        // gxzw_quick_open_region_big = 400.0dp（直径 800dp），即从指纹中心往外延伸 400dp，完全覆盖大半个屏幕！
-        // gxzw_quick_open_region_samll = 62.0dp（直径 124dp），手指滑出指纹核心区后即视为进入快捷方式扇区。
-        // 此处 bigRadius 设定为至少 1200dp 级别（保证全屏高度范围均能命中），对齐系统原生全屏扇区判定行为。
+        // 系统原生 bigRadius=400dp、smallRadius=62dp；此处放大 bigRadius 至全屏量级以保持全屏高度命中
         float bigRadius = Math.max(itemRadius * 4.0f, 2500f);
         float smallRadius = Math.max(itemSize * 0.45f, 50f);
 
@@ -98,13 +83,10 @@ public class StockFanPacking {
             (int) (fodY + bigRadius)
         );
 
-        // 系统原生起始角公式：
-        // totalSpan = (count - 1) * angleStep
-        // startAngle = -180.0f + (180.0f - totalSpan) / 2.0f
-        // 这样扇面始终以正上方 (-90°) 为对称轴向上对称展开
+        // 以正上方 (-90°) 为对称轴计算起始角，再向左退半步长作为扇区边界起点
         float totalSpan = (count - 1) * angleStep;
         float startAngle = -180.0f + (180.0f - totalSpan) / 2.0f;
-        // 扇区边界的角度起点：比图标中心往左退半个角度步长
+        // 扇区边界角度起点：左退半步长
         float regionStartAngle = -180.0f + (180.0f - count * angleStep) / 2.0f;
 
         float halfSize = itemSize / 2.0f;
@@ -148,9 +130,7 @@ public class StockFanPacking {
         return result;
     }
 
-    /**
-     * 针对只要求提供中心坐标列表的通用接口（方便与现有 Packing 管道无缝对接）
-     */
+    /** 仅返回图标中心坐标列表，便于对接通用排布管道。 */
     public static List<PointF> calculatePoints(int count, float fodX, float fodY, float itemRadius, float itemSize) {
         List<StockItemSpec> specs = calculate(count, fodX, fodY, itemRadius, itemSize);
         List<PointF> pts = new ArrayList<>(specs.size());
@@ -160,16 +140,7 @@ public class StockFanPacking {
         return pts;
     }
 
-    /**
-     * 根据当前手指的绝对位置，判定落在哪个扇区中 (优先系统 Region 判定)。
-     *
-     * @param specs 系统规格列表
-     * @param x     当前手指 X
-     * @param y     当前手指 Y
-     * @param fodX  指纹中心 X
-     * @param fodY  指纹中心 Y
-     * @return 选中的索引（-1 为未选中任何项）
-     */
+    /** 根据手指坐标判定命中的扇区索引（优先 Region 判定，越界时用角度兜底），未命中返回 -1。 */
     public static int findTouchedIndex(List<StockItemSpec> specs, float x, float y, float fodX, float fodY) {
         if (specs == null || specs.isEmpty()) return -1;
 

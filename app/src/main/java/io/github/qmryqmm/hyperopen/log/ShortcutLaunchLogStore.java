@@ -19,15 +19,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 快捷方式启动日志持久化存储（独立 DE 文件，不污染 hyper_open_settings.xml）。
- *
- * <p>设计要点：
- * <ul>
- *   <li>存储位置：{@code deCtx.getFilesDir()/shortcut_launch_logs.json}，支持 Direct Boot 锁定期读写。</li>
- *   <li>写入方：仅模块 App 进程写入（SystemUI 侧通过 {@link #recordFromAnyProcess} 异步桥接到 {@code SettingsProvider}）。</li>
- *   <li>容量上限：最多保留最新 {@link #MAX_ENTRIES} (100) 条，按时间倒序排列，超出截断尾部。</li>
- *   <li>异常隔离：任何 IO/JSON/Binder 异常全部内部消化，绝不影响 SystemUI 或宿主进程稳定性。</li>
- * </ul>
+ * 快捷方式启动日志持久化存储（存于 DE 目录 shortcut_launch_logs.json，支持 Direct Boot）。
+ * 仅在模块 App 进程落盘（外部进程通过 SettingsProvider 异步上报），按时间倒序最多保留 100 条，
+ * 内部消化所有 IO/JSON/Binder 异常以确保宿主稳定性。
  */
 public final class ShortcutLaunchLogStore {
     private static final String TAG = "HyperOpen_LaunchLog";

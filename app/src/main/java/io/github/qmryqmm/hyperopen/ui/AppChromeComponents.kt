@@ -38,10 +38,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// ─────────────────────────────────────────────────────────────────────
-// 主框架底部导航栏 / 顶栏分段切换 / 通用二次确认弹窗（遵循 Miuix 视觉规范）
-// ─────────────────────────────────────────────────────────────────────
+/** 主框架公共导航与弹窗组件：底部导航栏、顶栏分段切换与通用二次确认弹窗。 */
 
+/** 主界面底部导航栏（支持悬浮胶囊与贴底两种样式）。 */
 @Composable
 internal fun AppBottomBar(
     items: List<NavigationItem>,
@@ -78,10 +77,7 @@ internal fun AppBottomBar(
     }
 }
 
-/**
- * 底部操作栏控制器：在快捷项目页处于多选状态时，
- * 暂时替代常规底部导航栏（自动适配悬浮胶囊底栏与贴底底栏样式）。
- */
+/** 底部导航栏调度器：快捷项目或配置管理处于多选态时切换为对应操作栏。 */
 @Composable
 internal fun AppBottomBarOrMultiSelect(
     items: List<NavigationItem>,
@@ -126,12 +122,8 @@ internal fun AppBottomBarOrMultiSelect(
 }
 
 /**
- * 顶栏分段切换控件（参数页 5 分页与配置管理页「本地配置 | 配置市场」共用）。
- *
- * 刻意不用 Miuix 的 TabRow：它的 `backgroundColor` 是按 Tab 逐项求值（带 selected 参数）
- * 的药丸底色，整条容器底色无法覆盖，会和折叠后的标题栏拼出一条深浅不一的白带。
- * 这里自绘：页面底色（与标题栏同色）铺底 + 白色圆角轨道 + 主色浅底选中块，
- * 与应用里「白色卡片落在浅灰页面上」的整体风格一致。
+ * 顶栏分段切换控件，供参数页与配置/快捷管理页共用。
+ * 采用自绘圆角轨道与页面底色铺底，避免 Miuix TabRow 容器底色与折叠标题栏产生色差。
  */
 @Composable
 internal fun SegmentedTopTabBar(
@@ -143,7 +135,7 @@ internal fun SegmentedTopTabBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(MiuixTheme.colorScheme.surface)
-            // 左右留 12dp，与下方 Card 的 horizontal padding 对齐，避免轨道比卡片窄一圈
+            // 左右留 12dp 与下方卡片水平内边距对齐
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(MiuixTheme.colorScheme.surfaceContainer)
@@ -176,6 +168,7 @@ internal fun SegmentedTopTabBar(
     }
 }
 
+/** 参数配置页 5 分页切换栏。 */
 @Composable
 internal fun ParamsTabBar(
     selectedIndex: Int,

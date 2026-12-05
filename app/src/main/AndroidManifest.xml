@@ -31,7 +31,7 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
-    <!-- 关闭系统自动备份：避免市场密钥（author_secret / manage_token_*）与本机 FOD 坐标/安全态随备份迁移或泄露；配置已提供独立 JSON 导入导出 -->
+    <!-- 关闭系统自动备份，防止市场密钥与本机 FOD 坐标泄露（配置已支持独立 JSON 导入导出） -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -55,13 +55,7 @@
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
 
-        <!--
-            MainActivity 同时承担两个入口：
-            1. MODULE_SETTINGS：LSPosed 管理器里「打开」模块时使用；
-            2. activity-alias LauncherEntry 的 targetActivity：桌面 / 抽屉图标。
-            桌面图标由单独的 alias 承载，隐藏图标只禁用 alias，MainActivity 本身仍在，
-            不会出现「隐藏后连设置页都打不开」的自锁。
-        -->
+        <!-- MainActivity 同时承担 LSPosed 设置入口与桌面 alias 目标页，隐藏图标仅禁用 alias 避免自锁 -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">
@@ -86,9 +80,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 跨进程配置共享 Provider (给 SystemUI 实时提供最新配置) -->
-        <!-- directBootAware：用户未解锁（Direct Boot 锁定期）时也必须可访问，
-             否则 SystemUI 开机启动时查不到安全模式状态，模块无法生效 -->
+        <!-- 跨进程配置共享 Provider；启用 directBootAware 确保未解锁前 SystemUI 也可读取安全态与配置 -->
         <provider
             android:name=".provider.SettingsProvider"
             android:authorities="io.github.qmryqmm.hyperopen.provider"

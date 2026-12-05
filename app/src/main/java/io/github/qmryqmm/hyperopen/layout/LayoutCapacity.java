@@ -7,9 +7,7 @@ import java.util.List;
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
 
 /**
- * 布局容量探针：算出给定几何参数下排布引擎实际能容纳的图标数。
- * 与三套 Packing 的几何完全同源（调用方传入与 setupAndExpand/setupLayout 同一 dpToPx 管道的 px 值），
- * 不引入第二套公式，避免容量与实际排布失真。
+ * 布局容量探针：复用各 Packing 引擎的同源 px 参数，计算当前几何下最多可容纳的图标数。
  */
 public class LayoutCapacity {
 
@@ -22,16 +20,10 @@ public class LayoutCapacity {
     private LayoutCapacity() {
     }
 
-    /**
-     * @param layoutStyle      布局样式 (LAYOUT_HONEYCOMB / LAYOUT_RING / LAYOUT_ARC)
-     * @param regionRadiusPx   圆形视界半径 px（与排布调用点的 regionRadiusPx 同源）
-     * @param iconSizePx       图标直径 px
-     * @param spacingOffsetPx  紧凑程度偏移 px
-     * @return 当前几何下最多可容纳的图标数（1 ~ MAX_VISIBLE）
-     */
+    /** 计算指定布局样式与几何参数下最多可容纳的图标数量（钳制在 1 ~ MAX_VISIBLE）。 */
     public static int maxFeasibleCount(int layoutStyle, float regionRadiusPx, float iconSizePx,
                                        float spacingOffsetPx, float density) {
-        // 弧形扇面与系统扇形布局无蜂窝拥挤几何上限（系统扇形经典支持 3~5 项，向上兼容至多项），按滑块设计上限处理
+        // 弧形扇面与系统扇形不受蜂窝拥挤上限约束，直接按滑块上限处理
         if (layoutStyle == HyperOpenConfig.LAYOUT_ARC || layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
             return MAX_VISIBLE;
         }

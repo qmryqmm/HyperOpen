@@ -13,8 +13,8 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * 展开调度延迟、人脸/蓝牙/可信设备停留锁屏长按展开、以及跳过系统 600ms 圆环加载动画 Hook 集合。
- * 全量兼容 17.03.260226.r / 20250121.0 / 20240808.0 三套系统界面类签名。
+ * 解锁停留与展开调度 Hook 集合：负责展开延迟重调度、人脸/蓝牙/可信设备停留长按放行、
+ * 解锁触觉反馈及跳过系统 600ms 加载动画，兼容新旧多版本 SystemUI 类与签名差异。
  */
 final class UnlockStayScreenHook {
     private static final String TAG = "HyperOpen_Hook";
@@ -30,10 +30,8 @@ final class UnlockStayScreenHook {
         hookTrustAgentShouldListen(cl);
     }
 
-    // 5. Hook com.miui.keyguard.biometrics.fod.MiuiGxzwManager#dismissGxzwView()：
-    //    局部接管 mShowRunnable 的调度延迟（避免全局 Hook android.os.Handler#postDelayed 带来全进程性能开销）。
-    //    仅当本次 dismissGxzwView() 使 mShowed 由 false 变为 true 且用户设置了非默认 500ms 延迟时，
-    //    重新调度 QuickOpenView.mHandler 上的 mShowRunnable。
+    // Hook MiuiGxzwManager#dismissGxzwView()：仅在本次刚触发 mShowed=true 且自定义了非 500ms 延迟时，
+    // 重新调度 QuickOpenView.mHandler 上的 mShowRunnable，避免全局 Hook Handler#postDelayed。
     private static void hookDelayReschedule(final ClassLoader cl) {
         try {
             Class<?> gxzwManagerForDelayClass = XposedHelpers.findClass(
@@ -103,9 +101,8 @@ final class UnlockStayScreenHook {
         }
     }
 
-    // 6. Hook MiuiGxzwManager.isUnlockByGxzw() 与 KeyguardUpdateMonitorInjector.isFingerprintUnlock()：
-    //    人脸 / 蓝牙 / Android 可信设备解锁成功停留在锁屏时，用户按指纹图标会先进入桌面（触发 onKeyguardHide -> dismissGxzwView）；
-    //    若用户继续保持按住指纹，放行解锁判定为 true，驱动系统安排 mShowRunnable 从而在桌面上唤出快捷面板。
+    // Hook 解锁判定方法：当人脸/蓝牙/可信设备解锁停留在锁屏且用户按住指纹时放行，
+    // 使系统触发进桌面与长按展开流程。
     private static void hookStayScreenUnlockBypass(final ClassLoader cl) {
         try {
             Class<?> gxzwManagerClass = XposedHelpers.findClass(
@@ -151,8 +148,7 @@ final class UnlockStayScreenHook {
             Log.w(TAG, "Hook MiuiKeyguardUpdateMonitorInjectorStub.isFingerprintUnlock 失败 (可能为旧版 MIUI)", t);
         }
 
-        // 跨版本兼容：直接 Hook 底层实体类 KeyguardUpdateMonitorInjector.isFingerprintUnlock()，
-        // 彻底覆盖 20240808.0 / 20250121.0 等未采用新 Stub 体系或使用 KeyguardStub 包装的旧版本。
+        // 兼容未采用 Stub 体系的旧版系统：直接 Hook 底层 KeyguardUpdateMonitorInjector.isFingerprintUnlock()
         try {
             Class<?> injectorClass = XposedHelpers.findClass(
                 "com.android.keyguard.injector.KeyguardUpdateMonitorInjector", cl
@@ -176,9 +172,8 @@ final class UnlockStayScreenHook {
         }
     }
 
-    // 7. Hook MiuiGxzwIconView$1.run() (mGotoUnlockRunnable)：
-    //    在人脸 / 蓝牙 / Android 可信设备解锁停留在锁屏时，用户按指纹图标进入桌面时添加震动，
-    //    震动反馈与正常指纹解锁一致，且跟随模块震动参数（模式、强度、时长与总开关）。
+    // Hook MiuiGxzwIconView$1.run()（进桌面回调）：在人脸/蓝牙/可信设备停留锁屏按指纹进桌面时，
+    // 按模块配置补充触觉震动。
     private static void hookUnlockHaptic(final ClassLoader cl) {
         try {
             Class<?> gotoUnlockClass = XposedHelpers.findClass(
@@ -208,12 +203,8 @@ final class UnlockStayScreenHook {
         }
     }
 
-    // 8. Hook MiuiGxzwQuickOpenView$1$$ExternalSyntheticLambda0.run()：
-    //    支持关闭系统界面进入指纹快捷方式时的 600ms 原生圆环加载动画 (mQuickLoadingView / mLoadingAnimator)。
-    //    经逆向核对 17.03.260226.r、20250121.0、20240808.0 三个版本系统界面：
-    //    mShowRunnable (MiuiGxzwQuickOpenView$1, classId=0) 执行后会 postDelayed(MiuiGxzwQuickOpenView$1$$ExternalSyntheticLambda0, 1L)，
-    //    在其中创建 MiuiGxzwQuickLoadingView 并启动 600ms 的 mLoadingAnimator，动画结束后才调用 startShowQuickOpenItemAnimation()。
-    //    开启「关闭系统进入快捷方式动画」后，直接跳过 600ms 加载圆环并立即触发 startShowQuickOpenItemAnimation()。
+    // Hook 快捷方式加载圆环 Lambda（不可用时降级 Hook startLoadingAnimation）：
+    // 开启「跳过系统进入动画」后，直接取消 600ms 原生加载圆环并立即展开面板。
     private static void hookSkipSystemLoadingAnim(final ClassLoader cl) {
         try {
             Class<?> loadingLambdaClass = XposedHelpers.findClass(
@@ -258,11 +249,8 @@ final class UnlockStayScreenHook {
         }
     }
 
-    // 9. Hook KeyguardViewMediator#handleKeyguardDone()（三版本同签名 ()V）：
-    //    handleKeyguardDone() 会先调用 unregisterUnlockListener() 将 mBleUnlockState 置为 FAILED，
-    //    再同步调用 handleHide() -> onKeyguardHide() -> dismissGxzwView()。
-    //    在进入前对当前蓝牙/可信设备活跃态做线程级瞬态快照，退出时精确还原，
-    //    彻底解决「蓝牙状态在 dismissGxzwView() 前被清空」及「断开后 userBleAuthenticated 误触发」问题。
+    // Hook KeyguardViewMediator#handleKeyguardDone()：在内部清空 mBleUnlockState 前保存瞬态快照并在退出时还原，
+    // 避免蓝牙/可信设备状态在 dismissGxzwView() 判定前丢失。
     private static void hookKeyguardDoneSnapshot(final ClassLoader cl) {
         try {
             Class<?> mediatorClass = XposedHelpers.findClass(
@@ -299,9 +287,8 @@ final class UnlockStayScreenHook {
         }
     }
 
-    // 10. Hook shouldListenForFingerprintWhenUnlocked()：
-    //     小米原生仅判断人脸停留/小米蓝牙/密码，未包含 Android 原生 Smart Lock / TrustAgent (getUserHasTrust)。
-    //     当蓝牙长按快捷方式开启且处于原生可信设备解锁态（非锁屏编辑模式）时，放行指纹按压进桌面与长按展开。
+    // Hook shouldListenForFingerprintWhenUnlocked()（兼容新旧类路径）：
+    // 在蓝牙长按功能开启且处于 Android 原生可信设备解锁态（非编辑模式）时，放行指纹监听。
     private static void hookTrustAgentShouldListen(final ClassLoader cl) {
         XC_MethodHook trustShouldListenHook = new XC_MethodHook() {
             @Override

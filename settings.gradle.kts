@@ -1,3 +1,4 @@
+// Gradle 工程配置：声明插件仓库、依赖源（含 Xposed API 与 JitPack）及包含模块
 pluginManagement {
     repositories {
         google {

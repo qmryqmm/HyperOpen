@@ -6,15 +6,8 @@ import android.graphics.Paint;
 import android.widget.TextView;
 
 /**
- * 支持「填充 + 对比描边」双层文字的 TextView。
- *
- * <p>单个 Paint 无法让描边与填充异色（Skia 文字绘制的描边色 = Paint 当前颜色），
- * 因此在 onDraw 中分两遍绘制：第一遍切换为 STROKE 样式 + 描边色画轮廓，
- * 还原后第二遍由 super 绘制正常填充。strokePx &lt;= 0 时完全走 super 单遍绘制，
- * 与普通 TextView 零差异（硬件加速下无额外开销）。
- *
- * <p>SystemUI 侧 CustomHyperOpenContainer 与模块 App 侧 HyperOpenPreviewView
- * 的提示胶囊标题/副标题共用本类，由 {@link HintTextStyler} 统一驱动。
+ * 支持“填充 + 对比描边”双层文字的 TextView，供提示胶囊标题/副标题共用并由 HintTextStyler 驱动。
+ * onDraw 先以 STROKE 模式绘制轮廓，再还原绘制正常填充；strokePx <= 0 时直接走默认单遍绘制。
  */
 public class StrokeTextView extends TextView {
 
@@ -27,7 +20,7 @@ public class StrokeTextView extends TextView {
         super(context);
     }
 
-    /** 设置描边宽度（px，双向外扩）与颜色；width &lt;= 0 关闭描边 */
+    /** 设置描边半宽（px，双向外扩）与颜色；widthPx <= 0 时关闭描边 */
     public void setStroke(float widthPx, int color) {
         if (this.strokePx != widthPx || this.strokeColor != color) {
             this.strokePx = widthPx;

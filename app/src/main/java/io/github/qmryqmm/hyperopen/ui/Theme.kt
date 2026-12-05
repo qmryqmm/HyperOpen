@@ -31,8 +31,7 @@ object ThemeMode {
 }
 
 /**
- * 遵循 miuix 官方模板构建的 Theme 管理器：
- * 使用官方 ThemeController(ColorSchemeMode.*)，支持 System / Light / Dark / MonetSystem / MonetLight / MonetDark。
+ * 应用主题包装器，基于 Miuix ThemeController 支持跟随系统、浅色、深色与莫奈取色。
  */
 @Composable
 fun HyperOpenTheme(

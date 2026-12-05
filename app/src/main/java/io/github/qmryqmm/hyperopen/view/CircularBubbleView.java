@@ -30,6 +30,10 @@ import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 import io.github.qmryqmm.hyperopen.util.BlurRegionSession;
 import io.github.qmryqmm.hyperopen.util.BubbleBlurSpec;
 
+/**
+ * 单个快捷方式气泡视图，组合玻璃模糊层、光学层、邻居虚影层与中心图标，
+ * 支持实时鱼眼缩放、材质热更新与文件夹展开压暗动画。
+ */
 public class CircularBubbleView extends FrameLayout {
 
     private static final float FOLDER_DIM_RATIO = 0.25f;
@@ -44,11 +48,11 @@ public class CircularBubbleView extends FrameLayout {
     @Nullable
     private ValueAnimator folderDimAnimator;
     private boolean isSelected = false;
-    /** 外部 ViewPropertyAnimator 是否正在驱动本气泡缩放（避免与实时鱼眼 applyScale 互搏） */
+    /** 外部 ViewPropertyAnimator 是否正在驱动缩放（防止与实时鱼眼互搏） */
     private boolean externalScaleAnimating = false;
-    /** 外部缩放动画是否同时伴随入场位移/透明度（被打断时需一并归位以免卡在半偏移/半透明） */
+    /** 外部缩放动画是否包含入场位移/透明度（被打断时需同步归位） */
     private boolean externalScaleIncludesExpandTransform = false;
-    /** 外部动画期间实时鱼眼是否已接管缩放（防止延迟结束回调把图标弹回 1.0x） */
+    /** 外部动画期间实时鱼眼是否已接管缩放（避免结束回调弹回 1.0x） */
     private boolean fisheyeTookOverScale = false;
 
     private int activeStyle;
@@ -59,18 +63,18 @@ public class CircularBubbleView extends FrameLayout {
     /** 气泡区域压暗原始值（气泡材质关闭时实际应用为 0） */
     private float dimAlpha;
     private int cornerRadiusPercent;
-    /** 内部配置快照：热更新时经 {@link #updateConfig} 整体替换，避免停留在旧参数 */
+    /** 内部配置快照，热更新时经 updateConfig 整体替换 */
     private HyperOpenConfig config;
-    /** 上次应用的配置签名（updateConfig 变更检测） */
+    /** 上次应用的配置签名 */
     private long lastConfigSignature;
-    /** 上次应用的图标相关配置签名（仅裁切/圆角/底垫变化时才重新解析图标） */
+    /** 上次应用的图标配置签名（裁切/圆角/底垫变更时才重建图标） */
     private long lastIconConfigSignature;
     private final ImageView iconView;
-    /** 玻璃背景专用底层承载 View（高斯回退绘制 BackgroundBlurDrawable，柔光模式承载原生 MiGlass） */
+    /** 玻璃背景底层承载视图（高斯回退绘制 BackgroundBlurDrawable） */
     private final BlurCarrierView blurCarrierView;
-    /** 光学层承载 View（背景 = CircularBubbleDrawable；柔光玻璃模式下同时承载系统原生硬件 setMiGlass） */
+    /** 光学层承载视图（背景为 CircularBubbleDrawable，柔光模式承载原生 MiGlass） */
     private final View opticView;
-    /** 幻影视图：玻璃层内采样「除自身外」邻居气泡的磨砂虚影（见 {@link IconGhostLayer}） */
+    /** 幻影视图：采样除自身外邻居气泡的磨砂虚影 */
     private final GhostView ghostView;
     IconGhostLayer ghostLayer;
     RenderNode ghostNode;
@@ -196,25 +200,13 @@ public class CircularBubbleView extends FrameLayout {
     }
 
     /**
-     * 配置热更新：替换内部配置快照并整体刷新。
-     * 图标解析（裁切/底垫）、玻璃光学参数、模糊与压暗全部按新配置重新取值，
-     * 消除「复用气泡持有旧配置快照导致材质参数热更新不生效」的问题
-     * （真机 setupBubbles 复用分支与预览热更新链共用本入口）。
-     * <p>
-     * 以 {@link #configSignature} 做变更检测：Compose AndroidView 的 update 块
-     * 每次重组都会调用本方法，参数未变时整链短路，避免图标重建与模糊反射更新开销。
+     * 替换内部配置并热刷新渲染参数，通过 configSignature 短路未变更的重组调用。
      */
     public void updateConfig(@NonNull HyperOpenConfig newConfig) {
         updateConfig(newConfig, newConfig.effectiveBlurRadiusDp(HyperOpenConfig.COMPONENT_BUBBLE), false);
     }
 
-    /**
-     * 批量配置热更新（支持传入叠加全屏模糊后的最终模糊半径，并合并中间冗余刷新）。
-     *
-     * @param newConfig              最新配置快照
-     * @param resolvedBlurRadiusDp   气泡最终模糊半径 (dp)
-     * @param forceRefreshBackground 即使配置签名未变也强制刷新一次模糊背景（用于面板收起释放模糊会话后的复用重展开）
-     */
+    /** 批量配置热更新；forceRefreshBackground=true 时即使签名未变也强制刷新模糊背景 */
     public void updateConfig(@NonNull HyperOpenConfig newConfig, float resolvedBlurRadiusDp, boolean forceRefreshBackground) {
         float clampedBlurDp = Math.max(0f, resolvedBlurRadiusDp);
         long sig = configSignature(newConfig, clampedBlurDp);
@@ -306,11 +298,7 @@ public class CircularBubbleView extends FrameLayout {
         return h;
     }
 
-    /**
-     * 控制是否启用底层窗口级 SurfaceFlinger BackgroundBlurDrawable。
-     * 应用内列表卡片（ShortcutCardList）关闭以避免逐图标触发全屏窗口模糊；
-     * 主应用预览与真机面板均启用（壁纸 Surface 在窗口后方，窗口级模糊即实时背景模糊）。
-     */
+    /** 控制是否启用窗口级 BackgroundBlurDrawable（列表卡片关闭以防逐项触发全屏模糊） */
     public void setSystemBlurEnabled(boolean enabled) {
         if (this.systemBlurEnabled != enabled) {
             this.systemBlurEnabled = enabled;
@@ -379,10 +367,7 @@ public class CircularBubbleView extends FrameLayout {
         ));
     }
 
-    /**
-     * 确保 SurfaceFlinger 硬件 BackgroundBlurDrawable 已按系统界面契约挂载注册，
-     * 并与光学层合成为统一的圆形气泡背景。
-     */
+    /** 确保硬件背景模糊已挂载并与光学层合成为圆形气泡背景 */
     public void ensureBlurAndRefreshBackground() {
         refreshBackground();
     }
@@ -424,7 +409,7 @@ public class CircularBubbleView extends FrameLayout {
         int w = getWidth() > 0 ? getWidth() : sizePx;
         int h = getHeight() > 0 ? getHeight() : sizePx;
 
-        // 模式 A：柔光玻璃（且设备支持系统原生硬件柔光玻璃）
+        // 模式 A：系统原生柔光玻璃
         if (activeStyle == HyperOSMaterialFactory.STYLE_SOFT_GLASS
                 && HyperOSMaterialFactory.isSoftGlassSupported()
                 && opticView != null && blurCarrierView != null) {
@@ -452,7 +437,7 @@ public class CircularBubbleView extends FrameLayout {
             return;
         }
 
-        // 模式 B：高斯模糊（或不支持原生柔光玻璃的回退模式）——启用方案一逆缩放 1.0 物理坐标系 BlurCarrierView
+        // 模式 B：高斯模糊回退（BlurCarrierView 逆缩放至 1.0 物理坐标系）
         if (opticView != null) {
             HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
             restoreOpticDrawableLayer();
@@ -728,10 +713,7 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /**
-     * 选中状态只负责视觉反馈（辉光、气泡描边高亮）；缩放一律由鱼眼曲线经
-     * {@link #applyScale(float)} 下发，不再叠加独立选中倍率，避免 maxScale 之外的隐式乘法。
-     */
+    /** 设置选中视觉态（仅控制辉光与描边高亮，缩放统一由 applyScale 驱动） */
     public void setSelectedState(boolean selected) {
         if (this.isSelected != selected) {
             this.isSelected = selected;
@@ -739,22 +721,14 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /**
-     * 标记外部 ViewPropertyAnimator 开始驱动本气泡缩放。
-     *
-     * @param includesExpandTransform true 表示动画同时驱动 translation/alpha（如面板/子项入场），
-     *                                若中途被实时鱼眼打断需同步复位位移与透明度。
-     */
+    /** 标记外部 ViewPropertyAnimator 开始驱动缩放；includesExpandTransform=true 时被打断会复位位移与透明度 */
     public void beginExternalScaleAnimation(boolean includesExpandTransform) {
         this.externalScaleAnimating = true;
         this.externalScaleIncludesExpandTransform = includesExpandTransform;
         this.fisheyeTookOverScale = false;
     }
 
-    /**
-     * 准备让外部动画将本气泡平滑缩放至目标倍率（保留 View 当前 scaleX/Y 作为动画起点，
-     * 仅同步内部目标值，避免同帧相同目标的鱼眼调用误打断动画）。
-     */
+    /** 预设外部缩放目标倍率以同步内部基准，避免同帧鱼眼调用误打断动画 */
     public void prepareExternalScaleTarget(float targetScale, boolean includesExpandTransform) {
         this.fisheyeScale = targetScale;
         this.currentScale = targetScale;
@@ -810,10 +784,9 @@ public class CircularBubbleView extends FrameLayout {
             // 鱼眼缩放提升 Z 轴：子气泡基准 100f，一级气泡基准 0f；放大越大的气泡 Z 轴越高
             float baseZ = isSubBubble ? 100f : 0f;
             setTranslationZ(baseZ + Math.max(0f, (fisheyeScale - 1.0f) * 50f));
-            // 鱼眼/动画逐帧同步背景模糊圆角：blur region 的 bounds 走变换后窗口坐标，
-            // 圆角必须乘 scale 才能严格贴合放大后的图标区域（否则模糊呈圆角方形溢出）
+            // 同步模糊圆角，使 blur region 随 View 缩放贴合图标边缘
             syncBlurCornerRadiusWithViewScale();
-            // 仅在需要绘制虚影或需要清除旧虚影时失效，避免常态鱼眼微调触发昂贵的逐气泡模糊。
+            // 仅在需要虚影或清除旧虚影时失效，避免常规微调触发昂贵重绘
             if (ghostView != null && (isSubBubble
                     || fisheyeScale > 1.005f
                     || ghostView.hasActiveGhost())) {
@@ -822,13 +795,7 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /**
-     * 同步 blur region 几何。
-     * <p>
-     * BlurCarrierView 在 onDraw 中按当前缩放同步窗口坐标 bounds 与圆角，
-     * 本入口仅在缩放变化时失效承载视图，使其重新执行几何同步；
-     * 平移或其他不改变缩放的动画不会触发重新绘制。
-     */
+    /** 仅在缩放变化时触发 BlurCarrierView 重绘以同步模糊几何，纯平移动画不重复绘制 */
     public void syncBlurCornerRadiusWithViewScale() {
         float scale = Math.max(0.01f, getScaleX());
         if (blurCarrierView != null
@@ -886,11 +853,7 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /**
-     * 供 {@link IconGhostLayer} 录制的「完整视觉」：光学层（雾面+描边）+ 图标。
-     * <b>刻意不含幻影视图与背景模糊</b>——前者避免幻影节点互相嵌套引用（递归），
-     * 后者避免窗口级模糊被录进幻影（幻影只应承载图标内容）。
-     */
+    /** 供 IconGhostLayer 录制的完整视觉内容（光学层 + 图标），刻意排除幻影与背景模糊以防递归 */
     void drawVisualForGhost(@NonNull Canvas canvas) {
         int w = getWidth();
         int h = getHeight();
@@ -912,8 +875,7 @@ public class CircularBubbleView extends FrameLayout {
                 opticDrawable.setBounds(ghostDrawableBounds);
             }
         }
-        // 2. 图标层：直接调用 iconView.draw(canvas)，由 ImageView 自行处理 FIT_CENTER Matrix 与 padding，
-        // 严禁直接篡改 iconView.getDrawable().setBounds()，否则会污染宿主 ImageView 自身的居中矩阵导致真实图标错位
+        // 2. 图标层：直接调用 iconView.draw，避免篡改 Drawable bounds 污染居中矩阵
         if (iconView != null && iconView.getVisibility() == VISIBLE) {
             float alpha = iconView.getAlpha();
             int alphaInt = Math.round(alpha * 255f);
@@ -948,10 +910,8 @@ public class CircularBubbleView extends FrameLayout {
     }
 
     /**
-     * 方案一：高斯模糊专用逆缩放 1.0 物理坐标系承载视图。
-     * 通过在 onDraw 中绕中心逆缩放 1f/s，抵消父级 CircularBubbleView 的鱼眼缩放 s，
-     * 使 BackgroundBlurDrawable 的本地挖孔路径 mRectPath 与提交给 SurfaceFlinger 的
-     * 窗口物理坐标 BlurRegion 在 1.0 物理像素坐标系下 100% 全等，彻底消除刺角与变正圆悖论。
+     * 高斯模糊承载视图：onDraw 中按 1/scale 逆缩放抵消父级鱼眼倍率，
+     * 使本地路径与 SurfaceFlinger BlurRegion 在 1.0 物理像素坐标系下保持一致。
      */
     private class BlurCarrierView extends View {
         private final Rect carrierBounds = new Rect();
@@ -991,10 +951,7 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /**
-     * 幻影视图：绘制时反鱼眼变换后采样幻影节点——
-     * 邻居虚影以容器真实坐标 / 真实大小呈现（放大中不会跟着放大，符合物理直觉）。
-     */
+    /** 幻影视图：在玻璃层内逆缩放绘制相邻气泡的磨砂虚影 */
     private class GhostView extends View {
         private float lastBlurPx = -1f;
         private boolean hasDrawnGhost = false;
@@ -1048,11 +1005,9 @@ public class CircularBubbleView extends FrameLayout {
                 discardGhostNodeDisplayList();
                 return;
             }
-            // 本视图随气泡父级被缩放；GhostView 自身的 getScaleX() 恒为 1，
-            // 必须读取父级 CircularBubbleView 的鱼眼倍率做反向缩放，幻影才保持真实大小。
+            // GhostView 自身 scale 恒为 1，需按父级鱼眼倍率逆缩放使虚影保持真实大小
             float s = CircularBubbleView.this.getScaleX();
-            // 面板入场/退场的瞬时 View 动画缩放不生成邻居虚影；
-            // 只有真实鱼眼状态或文件夹二级子项才承担高成本的逐气泡幻影模糊。
+            // 仅在真实鱼眼放大或二级子气泡状态下承担逐气泡幻影模糊开销
             boolean shouldDraw = isSubBubble
                     || (CircularBubbleView.this.fisheyeScale > 1.005f && s > 1.005f);
             if (!shouldDraw) {

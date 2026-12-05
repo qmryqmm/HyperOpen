@@ -1,3 +1,4 @@
+// Worker 入口与全局路由分发：负责 CORS 预检、安全响应头及统一异常处理
 import { renderAdminHtml } from "./admin.js";
 import {
   ConflictError,
@@ -27,6 +28,7 @@ import { ValidationError } from "./validator.js";
 const ADMIN_HTML_CSP =
   "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+// 健康检查（验证 D1 连通性）
 async function handleHealth(env) {
   await env.DB.prepare("SELECT 1 AS ok").first();
   return jsonResponse({ ok: true, service: "hyperopen-market", timestamp: Date.now() });
@@ -39,6 +41,7 @@ export default {
     const method = request.method.toUpperCase();
     const isAdminApi = pathname.startsWith("/api/admin/");
 
+    // 预检请求按公开/管理路由分别校验 CORS
     if (method === "OPTIONS") {
       if (isAdminApi) {
         if (!isAdminOriginAllowed(request, env, url.origin)) {
@@ -59,6 +62,7 @@ export default {
           errorResponse(status, message, extra, extraHeaders);
 
     try {
+      // 管理审核台单页入口
       if (method === "GET" && (pathname === "/admin" || pathname === "/admin/")) {
         return new Response(renderAdminHtml(), {
           status: 200,
@@ -73,6 +77,7 @@ export default {
         });
       }
 
+      // 公开市场 API（健康检查、作者、配置、快捷方式）
       if (method === "GET" && pathname === "/api/health") {
         return await handleHealth(env);
       }
@@ -127,12 +132,14 @@ export default {
         return errorResponse(405, "Method Not Allowed");
       }
 
+      // 管理后台 API（/api/admin/*）
       if (isAdminApi) {
         return await handleAdminRequest(pathname, method, url, request, env, ctx);
       }
 
       return errorResponse(404, "Not Found");
     } catch (err) {
+      // 将业务异常映射为对应 HTTP 状态码
       if (err instanceof ValidationError) {
         return errResp(err.status, err.message);
       }

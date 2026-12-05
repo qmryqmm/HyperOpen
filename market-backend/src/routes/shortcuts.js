@@ -1,3 +1,4 @@
+// 快捷方式市场公开路由：列表筛选、详情下载（含 ETag）与上传审核
 import { matchPublicEdgeCache, storePublicEdgeCache } from "../cache.js";
 import { formatShortcutRow } from "../formatters.js";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../validator.js";
 import { findAuthorBySecretHash, prepareAuthorUpsert } from "./authors.js";
 
+// GET /api/shortcuts：支持形态、动作类型、高危/自定义图筛选与边缘缓存
 export async function handleListShortcuts(url, request, env, ctx) {
   const cached = await matchPublicEdgeCache(url, request);
   if (cached) return cached;
@@ -135,6 +137,7 @@ export async function handleListShortcuts(url, request, env, ctx) {
   return response;
 }
 
+// GET /api/shortcuts/:id：支持 ETag 协商与 ?download=1 下载计数旁路
 export async function handleGetShortcutDetail(id, url, request, env, ctx) {
   const isDownload = url.searchParams.get("download") === "1";
   if (!isDownload) {
@@ -223,6 +226,7 @@ export async function handleGetShortcutDetail(id, url, request, env, ctx) {
   return response;
 }
 
+// POST /api/shortcuts：校验规范化快捷项，含高危动作或自定义图自动进入待审
 export async function handleCreateShortcutPack(request, env, ctx) {
   const { secretHash } = await readAuthorSecret(request, { required: true });
   const body = await readLimitedJsonBody(request);

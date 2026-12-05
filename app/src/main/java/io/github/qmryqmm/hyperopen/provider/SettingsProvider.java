@@ -22,6 +22,10 @@ import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore;
 import io.github.qmryqmm.hyperopen.safety.SafetyStore;
 import io.github.qmryqmm.hyperopen.util.DePrefs;
 
+/**
+ * 模块核心跨进程 ContentProvider：仅允许自身进程及 SystemUI 调用，
+ * 提供配置读取、安全模式状态机、Root Shell 桥接、FOD 坐标保存与启动日志上报接口。
+ */
 public class SettingsProvider extends ContentProvider {
     private static final String TAG = "HyperOpen_Provider";
     private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
@@ -32,12 +36,11 @@ public class SettingsProvider extends ContentProvider {
 
     public static final String METHOD_GET_CONFIG = "get_config";
     public static final String METHOD_SAVE_FOD_CENTER = "save_fod_center";
-    /** 轻量后台保活/解冻 Ping：仅用于在指纹面板展开时后台解冻模块进程，绝不启动任何前台 Activity */
+    /** 轻量静默探活，用于面板展开时后台解冻模块进程 */
     public static final String METHOD_PING = "ping";
     /**
-     * 跨进程 Shell/Root 执行桥：SystemUI 侧把命令交回模块 App 进程执行。
-     * 背景：SystemUI 进程里 su 请求 root 时 Magisk 无法弹授权/超时；模块 App 进程的 su 已获授权。
-     * extras: cmd(String, 必填), useRoot(boolean, 默认 true), useRootStr(String, 兼容 adb content call)
+     * 跨进程 Shell/Root 执行桥：由模块 App 进程代执行命令（SystemUI 直接调 su 无法弹授权且易超时）。
+     * extras: cmd(必填), useRoot(默认 true), useRootStr(调试兼容)
      */
     public static final String METHOD_RUN_SHELL = "run_shell";
     /** 跨进程启动日志上报：SystemUI 等外部进程将快捷方式执行结果写入模块独立 DE 日志文件 */
@@ -65,8 +68,7 @@ public class SettingsProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
         Log.i(TAG, "SettingsProvider 初始化成功");
-        // Direct Boot：Provider 现在锁定期即被拉起，此刻尝试把旧版 CE 数据迁到 DE
-        //（用户未解锁时会自动跳过，由后续 call()/MainActivity 入口继续迁移）
+        // Direct Boot 锁定期拉起时尝试迁移旧版 CE 数据到 DE（未解锁时自动跳过）
         try {
             Context sctx = getContext();
             if (sctx != null) {
@@ -88,17 +90,14 @@ public class SettingsProvider extends ContentProvider {
             }
             return new Bundle();
         }
-        // 任意入口先补一次 CE→DE 迁移（已迁移时为进程内 HashSet 短路，代价可忽略）：
-        // 解锁后的第一次调用把旧版数据搬过来，后续读取即为完整用户数据。
+        // 每次调用前尝试补一次 CE→DE 迁移（已迁移时内部直接短路返回）
         try {
             Context mctx = getContext();
             if (mctx != null) {
                 DePrefs.migrateCeToDe(mctx, HyperOpenConfig.PREF_NAME);
             }
         } catch (Throwable ignored) {}
-        // ── 安全模式相关方法：写入方只在本进程（模块 App），SystemUI 侧只读或上报 ──
-        // 注意：call() 内的任何未捕获异常都会跨进程抛回 SystemUI 并可能导致其崩溃，
-        // 因此这里必须整段兜底，绝不让异常逃逸出 Provider。
+        // 安全模式方法组：统一捕获异常，防止未捕获异常跨进程抛回 SystemUI
         if (isSafetyMethod(method)) {
             Context sctx = getContext();
             if (sctx == null) {
@@ -164,7 +163,7 @@ public class SettingsProvider extends ContentProvider {
         }
 
         if (METHOD_PING.equals(method)) {
-            // 轻量静默探活：宿主拉起即完成解冻，不产生任何前台弹窗或界面展示
+            // 轻量静默探活，仅完成进程唤醒解冻
             Bundle r = new Bundle();
             r.putBoolean("pong", true);
             return r;
@@ -338,13 +337,8 @@ public class SettingsProvider extends ContentProvider {
     }
 
     /**
-     * SafetyStore 返回的 Bundle 可能为 null（例如 Context 获取失败、存储暂不可用）。
-     *
-     * 语义修正：null ≠ 「安全模式激活」。这里返回一个带 storage_unavailable=true 的
-     * 「状态不可查」结果，调用方（SafetyGuard）必须把它当「未决」处理——不写结论、
-     * 稍后重试，绝不能据此永久拒绝安装 Hook 或误报安全模式。
-     * 旧版语义会把「Direct Boot 锁定期读不到存储」误判成安全模式，
-     * 是「重启后模块不生效」的根因之一。
+     * 包装状态返回值：当存储暂不可用返回 null 时，补齐 storage_unavailable=true 的未决结果，
+     * 避免调用方将 Direct Boot 锁定期误判为安全模式激活。
      */
     @NonNull
     private Bundle wrap(@Nullable Bundle b) {

@@ -65,7 +65,7 @@ fun SoftGlassSettingsPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 光学风格预设 ──
+        // 光学风格预设
         item(key = "glass_preset_title") { SmallTitle("光学风格预设") }
         item(key = "glass_preset_card") {
             Card(
@@ -96,7 +96,7 @@ fun SoftGlassSettingsPage(
             }
         }
 
-        // ── 自定义光学参数微调（仅在自定义模式下展开） ──
+        // 自定义光学参数微调（仅自定义模式展开）
         item(key = "custom_params_title") {
             AnimatedVisibility(
                 visible = glassPreset == HyperOpenConfig.GLASS_PRESET_CUSTOM,
@@ -233,7 +233,7 @@ fun SoftGlassSettingsPage(
             }
         }
 
-        // ── 快捷重置按钮 ──
+        // 快捷重置按钮
         item(key = "reset_card") {
             Card(
                 modifier = Modifier

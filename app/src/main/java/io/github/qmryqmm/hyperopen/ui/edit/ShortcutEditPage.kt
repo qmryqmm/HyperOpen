@@ -118,15 +118,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/**
- * 快捷方式详情编辑页面。
- * 提供完整的一站式配置：
- *   - 图标外观：相册上传/裁切、应用图标、MIUIX 矢量图标、底垫质感与颜色；
- *   - 基础信息：标题、副标题、主题色调；
- *   - 提示文字：顶部胶囊内独立颜色、透明度、投影、描边、字重与字距；
- *   - 动作配置：App 启动、Intent URI、Activity 精准定位（参数构建）、广播、手电筒、勿扰、静音与 Shell。
- */
-
 /** 「启动 Activity」附加 Extra 的编辑器内存行（保存/测试时转 ActivityLaunchSpec.Extra） */
 data class ActivityExtraRow(
     val key: String = "",
@@ -339,6 +330,9 @@ private enum class PickAppMode {
     ICON,
 }
 
+/**
+ * 快捷方式详情编辑页面：提供图标外观、提示文字样式、启动用户及多类动作参数的完整配置。
+ */
 @Composable
 fun ShortcutEditPage(
     contentPadding: PaddingValues,
@@ -356,7 +350,7 @@ fun ShortcutEditPage(
     val lazyListState = rememberLazyListState()
     val editScope = rememberCoroutineScope()
 
-    // ── 选项分组展开收起（与参数配置页同款）：key → 是否已收起，持久化到 hyperopen_ui_state ──
+    // 选项分组展开/收起状态（持久化到 hyperopen_ui_state）
     val uiPrefs = remember { ctx.getSharedPreferences("hyperopen_ui_state", android.content.Context.MODE_PRIVATE) }
     val collapsed = remember {
         androidx.compose.runtime.mutableStateMapOf<String, Boolean>().apply {
@@ -392,12 +386,12 @@ fun ShortcutEditPage(
         )
     }
     var enabled by remember { mutableStateOf(initialItem.enabled) }
-    // ── FOLDER 子快捷方式卡片列表（替代原 JSON 文本框）：直接编辑子项，保存时序列化回 payload ──
+    // FOLDER 子快捷方式卡片列表，保存时序列化回 payload
     val folderChildren = remember {
         mutableStateListOf<ShortcutItem>().apply { addAll(initialItem.parseFolderChildren()) }
     }
     var childrenRev by remember { mutableIntStateOf(0) }
-    // ── 提示文字样式（hint* 字段）：颜色 / 透明度 / 投影 / 描边 / 字重 / 字距 / 显隐 ──
+    // 提示文字样式状态（hint* 字段）
     var followGlobalHintStyle by remember { mutableStateOf(initialItem.followGlobalHintStyle) }
     var hintTextColor by remember { mutableIntStateOf(initialItem.hintTextColor) }
     var hintTextAlpha by remember { mutableFloatStateOf(initialItem.hintTextAlpha) }
@@ -420,15 +414,14 @@ fun ShortcutEditPage(
             else if (initialItem.hintTextColor != 0) initialItem.hintTextColor else initialItem.resolveIconPrimaryColor()
         mutableStateOf(formatRgbHex(base))
     }
-    // 设备用户列表（「启动用户」选择用：先零 Root 快速加载，再在 IO 线程补充 Root pm list users）
+    // 加载设备用户列表（先快速加载，再在 IO 线程补充 Root 用户）
     var userOptions by remember(ctx) { mutableStateOf(AndroidUserHelper.loadFastUsers(ctx)) }
     LaunchedEffect(ctx) {
         userOptions = withContext(Dispatchers.IO) {
             AndroidUserHelper.loadDeviceUsersWithRootEnrich(ctx)
         }
     }
-    // 启动用户（0 = 当前/主空间默认；>0 跨用户，如 999 应用双开/分身）与 SHELL Root 执行开关
-    // 启动用户：userId 字段优先；老快捷方式只有 URI 标记（i.hyperopen_user）时从 payload 解析回来
+    // 启动用户（0=主空间，>0 跨用户如双开）与 Shell Root 开关（兼容旧 URI 用户标记）
     val initialPickedUser = if (initialItem.userId > 0) initialItem.userId
         else if (initialItem.actionType == ShortcutItem.ACTION_INTENT_URI)
             ShortcutItem.extractUserFromPayload(initialItem.actionPayload).coerceAtLeast(0)
@@ -453,7 +446,7 @@ fun ShortcutEditPage(
             customUserText = ""
         }
     }
-    // ── 「启动 Activity」结构化 Intent 编辑状态（与 actionPayload 的 JSON 双向同步）──
+    // 「启动 Activity」结构化 Intent 编辑状态
     val initialActSpec = remember(initialItem) {
         if (initialItem.actionType == ShortcutItem.ACTION_ACTIVITY) ActivityLaunchSpec.fromJson(initialItem.actionPayload)
         else ActivityLaunchSpec()
@@ -467,7 +460,7 @@ fun ShortcutEditPage(
     }
     var actNewTask by remember { mutableStateOf(initialActSpec.newTask) }
     var actUseRoot by remember { mutableStateOf(initialActSpec.useRoot) }
-    // 拼装当前结构化规格为 payload JSON（保存与「立即启动测试」共用，保证测的就是存的）
+    // 将当前结构化 Activity 配置组装为 payload JSON（保存与测试共用）
     fun buildActPayload(): String {
         val spec = ActivityLaunchSpec()
         spec.action = actAction.trim()
@@ -479,7 +472,7 @@ fun ShortcutEditPage(
         spec.extras = actExtras.map { ActivityLaunchSpec.Extra(it.key.trim(), it.type, it.value) }
         return spec.toJson()
     }
-    // 组装当前编辑态为可保存的快捷方式（「保存修改」按钮与未保存弹窗「保存并退出」共用）
+    // 将当前编辑状态组装为 ShortcutItem
     fun buildSavedItem(): ShortcutItem {
         val newItem = initialItem.copy()
         newItem.title = title.trim().ifBlank { "快捷方式" }
@@ -513,8 +506,7 @@ fun ShortcutEditPage(
         newItem.showHintTitle = showHintTitle
         newItem.showHintSubtitle = showHintSubtitle
         if (newItem.actionType == ShortcutItem.ACTION_INTENT_URI) {
-            // 同步写回 URI 标记（i.hyperopen_user=N）：payload 自描述，
-            // 且 SystemUI 里未重启的旧版模块代码也能按用户启动
+            // 同步写入 URI 用户标记，兼容未重启的旧版 SystemUI
             newItem.actionPayload = ShortcutItem.syncUserMarker(newItem.actionPayload, pickedUser)
         }
         return newItem
@@ -713,8 +705,7 @@ fun ShortcutEditPage(
         }
     }
 
-    // 检查是否有未保存的修改（基准为「最近一次保存」的快照：保存修改后留在编辑页时重置基准，
-    // 返回键不会因已保存内容误弹未保存弹窗）
+    // 以最近一次保存为基准判断是否发生未保存改动
     var savedBaseline by remember { mutableStateOf(initialItem) }
     val isModified = remember(title, subtitle, actionType, actionPayload, iconPackage, iconGlyph, iconColor, glyphPadEnabled, glyphPadColor, glyphPadAlpha, appIconCropMode, enabled, pickedUser, shellAsRoot, actAction, actData, actComponent, actPackage, actExtras, actNewTask, actUseRoot, savedBaseline, followGlobalHintStyle, hintTextColor, hintTextAlpha, hintTextColorSub, hintTextAlphaSub, hintTextShadow, hintTextStroke, hintTextWeight, hintTextLetterSpacing, showHintTitle, showHintSubtitle, childrenRev) {
         val currentDirectPayload = if (actionType == ShortcutItem.ACTION_INTENT_URI) {
@@ -756,7 +747,7 @@ fun ShortcutEditPage(
         showHintSubtitle != savedBaseline.showHintSubtitle ||
         (actionType == ShortcutItem.ACTION_ACTIVITY &&
             buildActPayload() != ActivityLaunchSpec.fromJson(savedBaseline.actionPayload).toJson()) ||
-        // FOLDER：子项列表即 payload，双侧归一化序列化后对比（预设手写 JSON 字段顺序差异不误报）
+        // FOLDER 归一化序列化后对比，避免 JSON 字段顺序差异误报
         (actionType == ShortcutItem.ACTION_FOLDER &&
             HyperOpenConfig.serializeShortcutsJson(folderChildren.toList()) !=
                 HyperOpenConfig.serializeShortcutsJson(savedBaseline.parseFolderChildren()))
@@ -827,7 +818,7 @@ fun ShortcutEditPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 预览卡片 ──
+        // 预览卡片
         item(key = "preview_card") {
             Box(
                 modifier = Modifier
@@ -949,7 +940,7 @@ fun ShortcutEditPage(
             }
         }
 
-        // ── 启动选项类型选择 ──
+        // 启动选项类型选择
         item(key = "action_type_title") {
             CollapsibleSectionTitle("启动选项与执行动作", isOpen("action_type")) { toggle("action_type") }
         }
@@ -1032,7 +1023,7 @@ fun ShortcutEditPage(
         }
         }
 
-        // ── 启动用户选择（APP / INTENT_URI / ACTIVITY 生效；0 = 主空间，>0 跨用户启动）──
+        // 启动用户选择（0=主空间，>0 跨用户启动）
         if (actionType == ShortcutItem.ACTION_APP || actionType == ShortcutItem.ACTION_INTENT_URI ||
             actionType == ShortcutItem.ACTION_ACTIVITY) {
             item(key = "target_user_title") {
@@ -1071,7 +1062,7 @@ fun ShortcutEditPage(
             }
         }
 
-        // ── 动作参数详情填写 ──
+        // 动作参数详情填写
         val isNoPayloadAction = actionType == ShortcutItem.ACTION_FLASHLIGHT ||
             actionType == ShortcutItem.ACTION_XIAOAI ||
             actionType == ShortcutItem.ACTION_MUTE ||
@@ -1093,7 +1084,7 @@ fun ShortcutEditPage(
                         .fillMaxWidth(),
                 ) {
                     if (actionType == ShortcutItem.ACTION_ACTIVITY) {
-                        // ── 结构化「启动 Activity」编辑器（组件 / Data / Extra / Action / NEW_TASK / Root）──
+                        // 结构化「启动 Activity」编辑器
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Column {
                                 TextField(
@@ -1226,7 +1217,7 @@ fun ShortcutEditPage(
                             )
                         }
                     } else if (actionType == ShortcutItem.ACTION_FOLDER) {
-                        // ── FOLDER：子快捷方式卡片列表（替代原 JSON 文本框）──
+                        // FOLDER 子快捷方式卡片列表编辑器
                         FolderChildrenEditor(
                             children = folderChildren,
                             existingShortcuts = existingShortcuts.filter { it.id != initialItem.id },
@@ -1237,10 +1228,7 @@ fun ShortcutEditPage(
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Column {
                             val payloadSingleLine = actionType == ShortcutItem.ACTION_APP || actionType == ShortcutItem.ACTION_BROADCAST
-                            // TextField 内部用 rememberSaveable 保存滚动位置（含横/纵方向），
-                            // 当 payload 卡片被移出再移入 LazyColumn 且 singleLine 发生变化时，
-                            // 恢复出的滚动方向与新模式不一致会抛出 IllegalArgumentException 闪退。
-                            // 以 singleLine 作为 key，让单行/多行模式各自持有独立的保存状态。
+                            // 以 singleLine 作为 key，避免单行/多行切换时 TextField 恢复错配滚动状态闪退
                             key(payloadSingleLine) {
                                 TextField(
                                     value = actionPayload,
@@ -1286,7 +1274,7 @@ fun ShortcutEditPage(
         item { Spacer(Modifier.height(30.dp)) }
     }
 
-    // ── 应用选择弹窗（区分 PAYLOAD 选启动应用 与 ICON 仅选图标来源） ──
+    // 应用选择弹窗（区分选启动应用与仅选图标来源）
     if (pickAppMode != PickAppMode.NONE) {
         val currentPickMode = pickAppMode
         AppListPickerDialog(
@@ -1318,7 +1306,7 @@ fun ShortcutEditPage(
         )
     }
 
-    // ── Activity 选择弹窗（应用 → 活动列表两级，点活动直接填参）──
+    // Activity 选择弹窗
     if (showActivityPicker) {
         ActivityPickerDialog(
             onDismiss = { showActivityPicker = false },
@@ -1338,7 +1326,7 @@ fun ShortcutEditPage(
         )
     }
 
-    // ── Miuix 图标选择弹窗 ──
+    // Miuix 图标选择弹窗
     if (showMiuixIconPicker) {
         MiuixIconPickerDialog(
             currentIconWithWeight = iconGlyph,
@@ -1351,7 +1339,7 @@ fun ShortcutEditPage(
         )
     }
 
-    // ── Remix Icon 图标选择弹窗 ──
+    // Remix Icon 图标选择弹窗
     if (showRemixIconPicker) {
         RemixIconPickerDialog(
             currentIconKey = iconGlyph,
@@ -1364,7 +1352,7 @@ fun ShortcutEditPage(
         )
     }
 
-    // ── 删除二次确认弹窗（样式与「恢复默认参数」弹窗一致） ──
+    // 删除二次确认弹窗
     if (showDeleteDialog) {
         Dialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -1417,7 +1405,7 @@ fun ShortcutEditPage(
         }
     }
 
-    // ── 退出时未保存确认弹窗（MIUIX 质感弹窗） ──
+    // 退出时未保存确认弹窗
     if (showUnsavedDialog) {
         Dialog(
             onDismissRequest = { showUnsavedDialog = false },
@@ -1480,7 +1468,7 @@ fun ShortcutEditPage(
         }
     }
 
-    // ── 图标设置浮窗（点预览卡片图标打开）──
+    // 图标设置浮窗
     if (showIconDialog) {
         Dialog(
             onDismissRequest = { showIconDialog = false },
@@ -1504,7 +1492,7 @@ fun ShortcutEditPage(
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(8.dp))
-                    // ── 实时预览圆（固定顶部，调色与滑动参数时始终可见）──
+                    // 实时预览圆
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1523,7 +1511,7 @@ fun ShortcutEditPage(
                             .heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // ── 图标来源 ──
+                        // 图标来源
                         item(key = "icon_dialog_source") {
                             ArrowPreference(
                                 title = "上传本地自定义图片",
@@ -1596,7 +1584,7 @@ fun ShortcutEditPage(
                             }
                         }
 
-                        // ── 应用图标形状方案（仅应用图标）──
+                        // 应用图标形状方案（仅应用图标）
                         if (isAppIcon) {
                             item(key = "icon_dialog_crop") {
                                 RadioButtonPreference(
@@ -1614,7 +1602,7 @@ fun ShortcutEditPage(
                             }
                         }
 
-                        // ── 矢量图标前景与底垫独立设置（双 Tab 切换，互不覆盖）──
+                        // 矢量图标前景与底垫独立设置
                         if (!isAppIcon) {
                             item(key = "icon_dialog_style_tabs") {
                                 Column {
@@ -1705,7 +1693,7 @@ fun ShortcutEditPage(
         }
     }
 
-    // ── 文字与提示样式浮窗（点预览卡片文字打开）──
+    // 文字与提示样式浮窗
     if (showTextDialog) {
         Dialog(
             onDismissRequest = { showTextDialog = false },
@@ -1735,7 +1723,7 @@ fun ShortcutEditPage(
                             .heightIn(max = 520.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // ── 实时预览胶囊：颜色/透明度/字重/字距/投影按与真机一致的回退链解析 ──
+                        // 实时预览胶囊（样式回退链与真机一致）
                         item(key = "text_dialog_preview") {
                             val previewDensity = androidx.compose.ui.platform.LocalDensity.current.density
                             val globalCfg = remember(ctx) { HyperOpenConfig.loadFromApp(ctx) }
@@ -1810,7 +1798,7 @@ fun ShortcutEditPage(
                             }
                         }
 
-                        // ── 标题 / 副标题内容 ──
+                        // 标题 / 副标题内容
                         item(key = "text_dialog_title") {
                             Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                 TextField(
@@ -2117,20 +2105,8 @@ fun ShortcutEditPage(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// 预选动作列表项数据与弹窗
-// ─────────────────────────────────────────────────────────────────────
-
-// ─────────────────────────────────────────────────────────────────────
-// FOLDER 子快捷方式卡片列表编辑器（替代原「子快捷方式 JSON」文本框）
-// ─────────────────────────────────────────────────────────────────────
-
 /**
- * 聚合文件夹的子快捷方式卡片列表：
- *  - 轻触卡片：进入子快捷方式参数编辑（经 onEditChild 回调）；
- *  - 长按拖拽：子项交换排序；
- *  - 长按不动：多选后复制 / 删除；
- *  - 头部按钮：从预设添加（排除文件夹，不支持嵌套）/ 新建空白子项。
+ * 聚合文件夹子快捷方式列表编辑器：支持点击编辑、拖拽排序、多选复制/删除及多渠道添加子项。
  */
 @Composable
 private fun FolderChildrenEditor(
@@ -2157,7 +2133,7 @@ private fun FolderChildrenEditor(
     }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        // ── 头部：标题与提示 ──
+        // 头部标题与排序提示
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2176,7 +2152,7 @@ private fun FolderChildrenEditor(
             )
         }
 
-        // ── 三种添加入口（均分宽度按钮组，带图标，绝不拥挤挤压）──
+        // 添加子项入口按钮组
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2204,7 +2180,7 @@ private fun FolderChildrenEditor(
             )
         }
 
-        // ── 多选操作条（内联）──
+        // 多选操作条
         if (state.multiSelect) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2349,7 +2325,7 @@ private fun FolderChildrenEditor(
         )
     }
 
-    // ── 从已有快捷方式添加（复制语义：新 id、标题不变；排除聚合文件夹与已在本列表的项）──
+    // 从已有快捷方式添加弹窗（排除聚合文件夹与已在子列表的项）
     if (showExistingPicker) {
         val candidates = existingShortcuts.filter {
             it.actionType != ShortcutItem.ACTION_FOLDER && children.none { c -> c.id == it.id }
@@ -2427,9 +2403,7 @@ private fun FolderChildrenEditor(
     }
 }
 
-/**
- * 聚合文件夹子项添加动作卡片按钮（均分宽度、带图标，保证窄屏下绝不挤压变形）。
- */
+/** 聚合文件夹子项添加操作按钮。 */
 @Composable
 private fun ChildAddActionButton(
     title: String,
@@ -2467,9 +2441,7 @@ private fun ChildAddActionButton(
 }
 
 /**
- * 启动用户（应用双开 / 分身）紧凑芯片选择卡片：
- * 1) 使用 FlowRow 展示主空间 (0)、探测到的双开/工作资料/独立分身用户与自定义芯片；
- * 2) 结合 targetPackage 在 IO 线程实时探测各空间安装状态并给出清晰提示。
+ * 启动用户（应用双开/分身）芯片选择器，并在 IO 线程探测目标应用在各空间的安装状态。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

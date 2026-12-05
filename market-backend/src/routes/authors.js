@@ -1,3 +1,4 @@
+// 作者身份注册、昵称更新与匿名密钥查询路由
 import { formatPublicAuthor } from "../formatters.js";
 import {
   ConflictError,
@@ -10,6 +11,7 @@ import {
 import { enforceAtomicRateLimits, refundRateLimitBuckets } from "../rateLimit.js";
 import { validateAuthorDisplayName } from "../validator.js";
 
+// 按设备密钥哈希查询作者记录
 export async function findAuthorBySecretHash(db, secretHash) {
   return db
     .prepare(
@@ -19,6 +21,7 @@ export async function findAuthorBySecretHash(db, secretHash) {
     .first();
 }
 
+// 生成作者新建或改名的原子数据库操作计划，并校验全站昵称唯一性
 export async function prepareAuthorUpsert(
   db,
   existingAuthor,
@@ -78,6 +81,7 @@ export async function prepareAuthorUpsert(
   return { author: newAuthor, renamed: false, statements: [stmt] };
 }
 
+// GET /api/author/me：查询当前设备绑定的作者信息
 export async function handleGetAuthorMe(request, env) {
   const auth = await readAuthorSecret(request, { required: false });
   if (!auth) {
@@ -91,6 +95,7 @@ export async function handleGetAuthorMe(request, env) {
   );
 }
 
+// PUT /api/author/me：注册或修改当前设备作者昵称（改名受小时限流）
 export async function handlePutAuthorMe(request, env, ctx) {
   const { secretHash } = await readAuthorSecret(request, { required: true });
   const body = await readLimitedJsonBody(request);

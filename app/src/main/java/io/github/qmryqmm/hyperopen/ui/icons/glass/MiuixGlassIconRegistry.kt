@@ -2,10 +2,13 @@ package io.github.qmryqmm.hyperopen.ui.icons.glass
 
 import androidx.compose.ui.graphics.vector.ImageVector
 
+/** Miuix 玻璃风格矢量图标注册表，按「名称:字重」索引内置图标资源。 */
 object MiuixGlassIconRegistry {
 
+    /** 支持的图标字重列表（由细到粗）。 */
     val WEIGHTS = listOf("Light", "Normal", "Regular", "Medium", "Demibold")
 
+    /** 已注册的玻璃风格图标名称列表。 */
     val ICON_NAMES: List<String> = listOf(
         "AiScan",
         "Calculator",
@@ -33,6 +36,7 @@ object MiuixGlassIconRegistry {
         "PrivacySecurity",
     )
 
+    /** 按「图标名:字重」或单独图标名查找对应的 ImageVector，未匹配时返回 null。 */
     fun find(key: String?, weightOverride: String? = null): ImageVector? {
         if (key.isNullOrBlank()) return null
 

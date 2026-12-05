@@ -63,14 +63,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * 快捷项目列表页（树形）：
- * 顶层快捷方式 + 聚合文件夹展开后的子项缩进树形展示。
- *
- * 交互：
- *  - 轻触卡片：编辑参数（多选模式下改为勾选）；
- *  - 长按拖拽：同级交换排序（顶层互换 / 文件夹内子项互换）；
- *  - 长按不动：进入多选，底部操作栏暂时替代常规底栏（全选、移动、复制、删除、取消）；
- *  - 文件夹行右侧箭头：展开 / 收起子项。
+ * 快捷项目树形管理页：支持顶层与聚合文件夹子项的缩进展示、拖拽排序/跨层拖放及长按多选批量操作。
  */
 @Composable
 fun ShortcutsManagementPage(
@@ -89,15 +82,11 @@ fun ShortcutsManagementPage(
 ) {
     val state = treeState.interactionState
 
-    // LazyColumn 视口顶的窗口 Y（OnGloballyPositioned 恒触发：容器常驻屏幕）。
+    // LazyColumn 视口顶部的窗口 Y 坐标
     var lazyViewportTopWindowY by remember { mutableFloatStateOf(0f) }
 
-    // 拖拽锚定「内容原点窗口 Y」：由 layoutInfo 槽位几何量计算（首个可见快捷节点的
-    // 窗口Y − 其内容偏移 getNodeTopY）。纯槽位值不含 animateItem 换位动画位移——被换入
-    // 首槽的卡在动画期间 rowWindowY 停留旧位，min/单 key 锚点都被污染一整行，导致
-    // 「拖拽第一项下行换位时第一项被短暂回拉原位」。layoutInfo 组合期同步、永不冻结，
-    // 仍精确反映滚动/滚动钳制。LazyColumn 前 2 个 item 是 actions_card 与 list_header，
-    // 快捷节点从 index 2 起，需扣 2。
+    // 用 layoutInfo 槽位偏移计算内容原点窗口 Y（避开 animateItem 动画期间 rowWindowY 滞后导致的回拉）；
+    // 列表前 2 项为操作卡与标题栏，快捷节点从 index 2 开始。
     SideEffect {
         state.anchorOriginWindowYProvider = {
             val nodes = treeState.buildNodes()
@@ -194,8 +183,7 @@ fun ShortcutsManagementPage(
             ) { index, node ->
                 val isLastChild = node.depth == 1 &&
                         (index == nodes.lastIndex || nodes[index + 1].parentFolderId != node.parentFolderId)
-                // 拖拽主行与散开中的携带行不走 animateItem（位移由 dragRowVisuals 独立驱动，
-                // 叠加 animateItem 会被 LazyColumn 位置动画拉回布局槽位 → 卡片不跟手乱跳）。
+                // 拖拽主行与散开中的携带行禁用 animateItem，避免与 dragRowVisuals 位移冲突
                 val skipAnimateItem = node.key == state.draggingKey ||
                         ((state.groupDragActive || state.groupScattering) && node.key in state.carriedKeys)
                 ShortcutRowEntry(
@@ -205,8 +193,7 @@ fun ShortcutsManagementPage(
                     state = state,
                     getNodes = { treeState.buildNodes() },
                     move = { n, dir ->
-                        // 组合拖拽：整叠只以主卡身份换位（块交换越过携带卡）；
-                        // 普通拖拽：相邻位交换。
+                        // 组合拖拽整叠以主卡越过携带卡换位，普通拖拽相邻互换
                         if ((state.groupDragActive || state.groupScattering) && state.carriedKeys.isNotEmpty()) {
                             treeState.moveGroupNode(n, dir)
                         } else {
@@ -235,8 +222,7 @@ fun ShortcutsManagementPage(
                         treeState.reorderGroup(mainKey, carriedKeys)
                     },
                     onGroupCollapse = {
-                        // 叠起开始：收起选中集内的全部展开态文件夹
-                        // （选中集同层校验保证不会移除携带行；松手散开完成后恢复）。
+                        // 叠起开始时自动收起选中集内的展开文件夹，松手散开后恢复
                         val folderIds = nodes.filter {
                             it.key in state.selection &&
                                 it.depth == 0 &&

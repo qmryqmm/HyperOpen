@@ -1,4 +1,5 @@
 {
+  // Cloudflare Workers 基础配置与 D1 绑定
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hyperopen-market",
   "main": "src/index.js",
@@ -23,8 +24,8 @@
       "database_id": "67521cab-4db5-4a14-bc01-a4048f1ca5cb"
     }
   ]
-  // Secrets (never put in this file):
-  //   ADMIN_TOKEN           -> wrangler secret put ADMIN_TOKEN
-  //   IP_HASH_SALT          -> wrangler secret put IP_HASH_SALT
-  //   ADMIN_ALLOWED_ORIGINS -> optional comma-separated extra origins for /api/admin/* CORS
+  // 敏感凭据（严禁写入此文件）：
+  //   ADMIN_TOKEN           -> 通过 wrangler secret put ADMIN_TOKEN 配置
+  //   IP_HASH_SALT          -> 通过 wrangler secret put IP_HASH_SALT 配置
+  //   ADMIN_ALLOWED_ORIGINS -> 可选，逗号分隔的 /api/admin/* 额外允许跨域来源
 }

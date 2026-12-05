@@ -65,14 +65,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 运行权限自检二级页面。
- * 检查并引导授予模块运行所需的各项关键系统权限：
- *   1. Root 授权（重启 SystemUI、Shell 动作、跨用户启动与壁纸读取兜底）；
- *   2. 已安装应用读取权限（应用选择列表、图标加载）；
- *   3. 勿扰访问策略权限；
- *   4. 所有文件存储访问权限（自定义图标选择）。
- * 注：模块在 LSPosed 中的启用状态与作用域勾选已由「模块运行状态」卡片检测，此处不再重复校验。
+ * 检测 Root、应用列表、勿扰策略与所有文件访问权限并引导授权（LSPosed 状态由设置页独立检测）。
  */
-
 @Composable
 fun PermissionCheckPage(
     contentPadding: PaddingValues,
@@ -268,7 +262,7 @@ fun PermissionCheckPage(
     }
 }
 
-// ── 权限检测执行器（全部跑在 IO 线程）：返回 (状态 true=满足 / false=不满足 / null=待确认, 说明文字) ──
+// 权限检测执行器（IO 线程）：返回 (是否满足 / null=待确认, 说明文字)
 
 private fun detectRootAccess(): Pair<Boolean?, String> {
     var process: Process? = null

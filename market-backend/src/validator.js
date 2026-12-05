@@ -1,3 +1,4 @@
+// 配置与快捷方式数据校验、规范化、自定义图标检查及风险识别
 export const MAX_PAYLOAD_BYTES = 512 * 1024;
 export const MAX_CUSTOM_IMAGE_BYTES = 64 * 1024;
 export const MAX_CUSTOM_IMAGE_COUNT = 24;
@@ -12,6 +13,7 @@ export class ValidationError extends Error {
   }
 }
 
+// 客户端运行时键与 App UI 专属键（上传配置时剔除，与 Android 端 ConfigBackup 保持一致）
 export const RUNTIME_SKIP_KEYS = new Set([
   "last_real_fod_x",
   "last_real_fod_y",
@@ -399,7 +401,7 @@ function validateTypedPref(key, entry) {
 
 function detectImageMagic(bytes) {
   if (bytes.length < 12) return null;
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  // PNG 文件头魔数
   if (
     bytes[0] === 0x89 &&
     bytes[1] === 0x50 &&
@@ -412,11 +414,11 @@ function detectImageMagic(bytes) {
   ) {
     return "image/png";
   }
-  // JPEG: FF D8 FF
+  // JPEG 文件头魔数
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
-  // WEBP: RIFF....WEBP
+  // WEBP 文件头魔数（RIFF....WEBP）
   if (
     bytes[0] === 0x52 &&
     bytes[1] === 0x49 &&
@@ -432,6 +434,7 @@ function detectImageMagic(bytes) {
   return null;
 }
 
+// 校验并规范化 base64 自定义图标（限 64 KB 且必须匹配 PNG/JPEG/WEBP 魔数）
 export function validateBase64CustomImage(rawValue, pathLabel, fieldName) {
   if (typeof rawValue !== "string" || !rawValue.startsWith("base64:")) {
     return null;
@@ -475,6 +478,7 @@ export function validateBase64CustomImage(rawValue, pathLabel, fieldName) {
   };
 }
 
+// 识别 Intent URI 中的跨用户、敏感 scheme 及命令注入风险特征
 function inspectIntentUriRisk(payload) {
   if (!payload) return null;
   const userMatch = /;[iS]\.hyperopen_user=([1-9]\d*)(?:;|$)/.exec(payload);
@@ -542,6 +546,7 @@ function asString(value, fallback, fieldName, maxLen = 4096) {
   return value;
 }
 
+// 校验并规范化快捷方式列表，提取自定义图标、检索文本与高危动作摘要
 export function normalizeShortcuts(rawShortcuts, options = { forceZeroOffsets: false }) {
   if (!Array.isArray(rawShortcuts)) {
     throw new ValidationError("shortcuts 必须是数组");
@@ -899,6 +904,7 @@ export function buildShortcutsSearchText(items) {
   return result;
 }
 
+// 校验作者昵称与徽章文案格式
 export function validateAuthorDisplayName(rawName) {
   if (typeof rawName !== "string") {
     throw new ValidationError("作者昵称不能为空且必须是字符串");
@@ -939,6 +945,7 @@ export function validateBadgeLabel(rawLabel) {
   return badgeLabel;
 }
 
+// 校验并规范化配置 JSON：按白名单过滤、钳位数值范围并剥离快捷方式数据
 export function validateAndNormalizeConfig(rawInput) {
   let root = rawInput;
   if (typeof rawInput === "string") {
@@ -1037,6 +1044,7 @@ export function validateShortcutEntryType(raw) {
   return normalized;
 }
 
+// 校验上传接口通用元数据（名称、简介、作者、标签与版本要求）
 export function validateUploadMetadata(body, options = { allowEmptyAuthor: false, allowEmptyName: false }) {
   if (!isPlainObject(body)) {
     throw new ValidationError("请求体必须是 JSON 对象");

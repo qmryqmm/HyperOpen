@@ -22,11 +22,8 @@ import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
 import io.github.qmryqmm.hyperopen.util.BubbleBlurSpec;
 
 /**
- * HyperOS 材质工程：柔光玻璃（Soft Light Glass）与高斯模糊（Gaussian Blur）次世代实现。
- * 针对澎湃OS 2.0 / HyperOS 物理光学渲染管线深度优化：
- * 1. 深度对齐系统桌面与系统界面原生 Soft Glass Token 规范；
- * 2. 哑光磨砂微晶扩散与细柔双极反差边框增强；
- * 3. 硬件着色器 GPU 级实时光栅化，0 额外 CPU 渲染损耗。
+ * HyperOS 材质工厂：提供柔光玻璃（Soft Glass）与高斯模糊（Gaussian Blur）材质绘制，
+ * 支持系统原生硬件玻璃反射适配及跨载体（气泡/底衬/顶部胶囊）统一样式回退。
  */
 public class HyperOSMaterialFactory {
     public static final int STYLE_SOFT_GLASS = 1;
@@ -143,18 +140,16 @@ public class HyperOSMaterialFactory {
         }
     }
 
-    /**
-     * 全局统一的实时背景毛玻璃底色混合（与圆形视界区域底衬完全对齐）：
-     * - 柔光玻璃使用晶莹通透微光混合 (0x16FFFFFF)，最大化保留底层实时动态色彩与柔和对比度
-     * - 高斯模糊使用沉稳哑光微透混合 (0x12FFFFFF)，绝不死黑
-     */
+    /** 实时背景毛玻璃全局统一样式混合底色（柔光玻璃 0x16FFFFFF / 高斯模糊 0x12FFFFFF）。 */
     public static final int BLUR_TINT_SOFT_GLASS = 0x16FFFFFF;
     public static final int BLUR_TINT_GAUSSIAN_BLUR = 0x12FFFFFF;
 
+    /** 根据材质样式返回统一背景模糊混色。 */
     public static int getUnifiedBlurTint(int style) {
         return (style == STYLE_SOFT_GLASS) ? BLUR_TINT_SOFT_GLASS : BLUR_TINT_GAUSSIAN_BLUR;
     }
 
+    /** 根据材质样式与光学参数返回统一背景模糊混色（柔光玻璃按磨砂浓度动态计算 Alpha）。 */
     public static int getUnifiedBlurTint(int style, @Nullable GlassParams params) {
         if (style != STYLE_SOFT_GLASS || params == null) {
             return getUnifiedBlurTint(style);
@@ -184,6 +179,7 @@ public class HyperOSMaterialFactory {
     public static final int SHAPE_CAPSULE = 1;
     public static final int SHAPE_ROUND_RECT = 2;
 
+    /** 通用材质装饰层：负责压暗遮罩、无原生玻璃时的底色回退及光学描边绘制。 */
     public static class MaterialDecorationDrawable extends Drawable {
         private final int shape;
         private int style;
@@ -339,10 +335,7 @@ public class HyperOSMaterialFactory {
         }
     }
 
-    /**
-     * HyperOS 系统级硬件原生玻璃渲染适配器
-     * 严格对齐 MiuiSystemUI KeyguardBottomAreaInjector + MiGlassCompat + MiBlurCompat + GlassToken.Glass_Common_Small_Thin
-     */
+    /** HyperOS 系统原生硬件玻璃渲染反射适配器，封装 View/ViewRootImpl/RenderNode 私有接口。 */
     public static final class SystemNativeGlassAdapter {
         private static volatile Method sSetMiGlassMethod;
         private static volatile Method sSetMiViewMaterialTypeMethod;
@@ -514,6 +507,7 @@ public class HyperOSMaterialFactory {
             }
         }
 
+        /** 向目标 View 应用系统原生玻璃光学参数与模糊半径。 */
         public static boolean applyGlass(@NonNull View view, @NonNull GlassParams params, int blurRadiusPx, int widthPx, int heightPx) {
             ensureInit();
             if (!sSupported) return false;
@@ -569,6 +563,7 @@ public class HyperOSMaterialFactory {
             }
         }
 
+        /** 清除目标 View 上的原生玻璃与窗口模糊状态。 */
         public static void clearGlass(@NonNull View view) {
             ensureInit();
             if (!sSupported) return;

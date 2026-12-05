@@ -29,18 +29,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * 统一图标解析工厂。
- * 解析优先级：
- * 1) item.iconGlyph 或 item.iconPackage 为 base64: 前缀的本地上传图片 → 解码并按裁切方案处理
- * 2) item.iconGlyph 手动指定内置符号 / Miuix 矢量图标 key
- * 3) item.iconPackage 手动指定包名 → 提取该应用图标
- * 4) ACTION_APP → 目标应用图标
- * 5) ACTION_INTENT_URI → 解析 Intent 目标应用图标（package / component / resolveActivity 三级）
- * 6) 根据 id/title/subtitle 关键词匹配内置符号
- * 7) 兜底星芒符号
- * <p>
- * 全部内置符号为 24x24 网格手绘 Path（SF Symbols 细线风格），按 item.tintColor 着色。
- * 纯 Java Path 绘制，无反射、无隐藏 API，可同时在 SystemUI 进程与模块设置进程使用。
+ * 统一图标解析工厂，按优先级依次解析：base64 自定义图片 → Miuix/Remix 矢量或内置符号 →
+ * 指定包名/目标应用/Intent/Activity 图标 → 文件夹图标 → 关键词兜底符号。
+ * 内置符号均基于 24x24 网格纯 Java Path 绘制，可在 SystemUI 与模块进程共用。
  */
 public final class IconGlyphFactory {
     private static final String TAG = "HyperOpen_IconGlyph";
@@ -48,19 +39,12 @@ public final class IconGlyphFactory {
 
     private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(64);
 
-    /**
-     * 已裁切成圆形的图标缓存（key = 包名/自定义标识 + 裁切模式）。
-     * 裁切需要分配多张 192x192 位图并逐像素扫描，每次呼出面板对每个图标重做一遍
-     * 会在 SystemUI 主线程上产生明显卡顿与 GC 压力。缓存的是 ConstantState，
-     * 每次返回 newDrawable()：共享同一份像素，但 Drawable 实例互相独立。
-     */
+    /** 已裁切图标的 ConstantState 缓存（key = 标识 + 裁切模式 + 圆角），共享像素且实例独立 */
     private static final LruCache<String, Drawable.ConstantState> PROCESSED_CACHE = new LruCache<>(64);
     /** Intent URI → 目标包名（避免每次重新 parseUri + resolveActivity 这类 PackageManager 跨进程调用） */
     private static final LruCache<String, String> INTENT_PKG_CACHE = new LruCache<>(96);
 
-    /**
-     * 清理图标缓存：当系统主题、浅/深色模式或分辨率 DPI 变更时调用，确保图标实时刷新
-     */
+    /** 主题、深浅色模式或 DPI 变更时清空图标与 Intent 解析缓存 */
     public static void clearCache() {
         ICON_CACHE.evictAll();
         PROCESSED_CACHE.evictAll();
@@ -195,9 +179,7 @@ public final class IconGlyphFactory {
         return s != null && !s.trim().isEmpty();
     }
 
-    /**
-     * 统一解析入口（重载 1：带 HyperOpenConfig 参数，支持裁切模式与底垫配置）
-     */
+    /** 统一解析入口（支持传入 HyperOpenConfig 控制裁切模式与圆角比例） */
     @NonNull
     public static Drawable resolve(@Nullable Context ctx, @Nullable ShortcutItem item, @Nullable HyperOpenConfig config) {
         if (ctx == null || item == null) return createGlyph("sparkle", 0xFFFFFFFF);
@@ -261,17 +243,13 @@ public final class IconGlyphFactory {
         return new GlyphDrawable(glyphForItem(item), item.tintColor, item.glyphPadEnabled, item.glyphPadColor, item.glyphPadAlpha, cornerRadiusPercent);
     }
 
-    /**
-     * 统一解析入口（重载 2：默认回退到默认设置）
-     */
+    /** 统一解析入口（使用默认裁切配置） */
     @NonNull
     public static Drawable resolve(@Nullable Context ctx, @Nullable ShortcutItem item) {
         return resolve(ctx, item, null);
     }
 
-    /**
-     * 解析当前快捷方式所对应的原始应用图标或本地上传图片（若使用的是位图/应用图标则返回非空 Drawable，否则返回 null）
-     */
+    /** 解析快捷方式对应的原始应用图标或自定义上传图片，非位图图标返回 null */
     @Nullable
     public static Drawable resolveRawAppIcon(
         @Nullable Context ctx,
@@ -313,9 +291,7 @@ public final class IconGlyphFactory {
         return null;
     }
 
-    /**
-     * 解析 Miuix / Remix 矢量图标或兼容内置符号
-     */
+    /** 解析 Miuix / Remix 矢量图标或内置符号 */
     @Nullable
     public static Drawable resolveMiuixIcon(@NonNull String glyphKey, int tintColor, boolean padEnabled, int padColor, float padAlpha) {
         return resolveMiuixIcon(glyphKey, tintColor, padEnabled, padColor, padAlpha, 50);
@@ -355,9 +331,7 @@ public final class IconGlyphFactory {
         return resolveMiuixIcon(glyphKey, tintColor, false, 0, ShortcutItem.DEFAULT_GLYPH_PAD_ALPHA);
     }
 
-    /**
-     * 应用图标提取（带进程级缓存）
-     */
+    /** 提取应用图标（带进程级 LRU 缓存） */
     @Nullable
     public static Drawable appIcon(@Nullable Context ctx, @Nullable String pkg) {
         if (ctx == null || pkg == null || pkg.isEmpty()) return null;
@@ -380,10 +354,7 @@ public final class IconGlyphFactory {
         return null;
     }
 
-    /**
-     * 从 Intent URI 解析目标应用图标：
-     * intent.getPackage() → intent.getComponent() → resolveActivity
-     */
+    /** 从 Intent URI 解析目标应用图标（package → component → resolveActivity） */
     @Nullable
     private static Drawable iconFromIntent(@Nullable Context ctx, @NonNull String uri) {
         if (ctx == null) return null;
@@ -413,9 +384,7 @@ public final class IconGlyphFactory {
         return null;
     }
 
-    /**
-     * 根据 id / title / subtitle 关键词匹配内置符号 key
-     */
+    /** 根据 id / title / subtitle 关键词匹配内置符号 key */
     @NonNull
     public static String glyphForItem(@Nullable ShortcutItem item) {
         if (item == null) return "sparkle";
@@ -443,16 +412,14 @@ public final class IconGlyphFactory {
         return false;
     }
 
-    /**
-     * 创建内置矢量符号 Drawable（按 tint 着色并向白色提亮 18% 提升玻璃底上的可读性）
-     */
+    /** 创建内置矢量符号 Drawable（tintColor 为 0 时默认白色） */
     @NonNull
     public static Drawable createGlyph(@Nullable String key, int tintColor) {
         if (key == null) key = "sparkle";
         return new GlyphDrawable(key, tintColor == 0 ? 0xFFFFFFFF : tintColor);
     }
 
-    // ============================ 内置矢量符号 ============================
+    // 内置矢量符号 Drawable
 
     public static class GlyphDrawable extends Drawable {
         private static final float GRID = 24f;
@@ -564,7 +531,7 @@ public final class IconGlyphFactory {
         }
     }
 
-    // ---------- Path 构建 ----------
+    // Path 构建辅助与内置符号定义
 
     private static void line(Path p, float x1, float y1, float x2, float y2) {
         p.moveTo(x1, y1);

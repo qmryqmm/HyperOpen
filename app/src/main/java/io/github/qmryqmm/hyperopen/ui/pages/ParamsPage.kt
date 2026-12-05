@@ -446,8 +446,7 @@ fun ParamsPage(
     val uiPrefs = remember { ctx.getSharedPreferences("hyperopen_ui_state", android.content.Context.MODE_PRIVATE) }
     val collapsed = remember {
         androidx.compose.runtime.mutableStateMapOf<String, Boolean>().apply {
-            // 分区一览：默认只在「扇区分隔线样式」收起（精调项，一次调好后很少再动），
-            // 其余保持展开，避免升级后用户找不到原来的开关
+            // 默认仅收起「扇区分隔线样式」，其余分区保持展开
             listOf(
                 "layout", "folder_layout", "sector", "panel_motion", "folder_motion",
                 "material", "header_pill",
@@ -534,9 +533,9 @@ fun ParamsPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ══ Tab 0：布局 ══
+        // Tab 0：布局
         if (selectedTab == 0) {
-            // ── 面板布局与几何 ──
+            // 面板布局与几何
             item(key = "layout_title") {
                 CollapsibleSectionTitle(
                     title = "面板布局与几何",
@@ -655,7 +654,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 文件夹布局与几何 ──
+            // 文件夹布局与几何
             item(key = "folder_layout_title") {
                 CollapsibleSectionTitle(
                     title = "文件夹布局与几何",
@@ -752,7 +751,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 扇区分隔线样式（仅空心圆环 + 扇区触发模式时出现） ──
+            // 扇区分隔线样式（仅空心圆环 + 扇区触发模式可见）
             if (layoutStyle == HyperOpenConfig.LAYOUT_RING && ringSectorMode) {
                 item(key = "sector_title") {
                     CollapsibleSectionTitle(
@@ -972,9 +971,9 @@ fun ParamsPage(
 
         }
 
-        // ══ Tab 1：动效 ══
+        // Tab 1：动效
         if (selectedTab == 1) {
-            // ── 面板动效 ──
+            // 面板动效
             item(key = "panel_motion_title") {
                 CollapsibleSectionTitle(
                     title = "面板动效",
@@ -1115,7 +1114,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 文件夹动效 ──
+            // 文件夹动效
             item(key = "folder_motion_title") {
                 CollapsibleSectionTitle(
                     title = "文件夹动效",
@@ -1252,9 +1251,9 @@ fun ParamsPage(
             }
         }
 
-        // ══ Tab 2：外观 ══
+        // Tab 2：外观
         if (selectedTab == 2) {
-            // ── 材质与视觉 ──
+            // 材质与视觉
             item(key = "material_title") {
                 CollapsibleSectionTitle(
                     title = "材质与视觉",
@@ -1344,7 +1343,6 @@ fun ParamsPage(
                             onCheckedChange = onShowRegionBg,
                         )
                         if (showRegionBg) {
-                            // 跟随全局材质开关
                             SwitchPreference(
                                 title = "跟随全局材质",
                                 summary = if (regionMaterialFollowGlobal) "使用全局模糊/压暗参数" else "使用本组件独立参数",
@@ -1385,7 +1383,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 顶部提示胶囊参数 ──
+            // 顶部提示胶囊参数
             item(key = "header_pill_title") {
                 CollapsibleSectionTitle(
                     title = "顶部提示胶囊",
@@ -1552,9 +1550,9 @@ fun ParamsPage(
             }
         }
 
-        // ══ Tab 3：图标 ══
+        // Tab 3：图标
         if (selectedTab == 3) {
-            // ── 图标与物理动力学 ──
+            // 图标与物理动力学
             item(key = "icon_title") {
                 CollapsibleSectionTitle(
                     title = "图标与物理动力学",
@@ -1630,7 +1628,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 气泡与动效 ──
+            // 气泡与动效
             item(key = "bubble_title") {
                 CollapsibleSectionTitle(
                     title = "气泡与动效",
@@ -1713,9 +1711,9 @@ fun ParamsPage(
             }
         }
 
-        // ══ Tab 4：震动 ══
+        // Tab 4：震动
         if (selectedTab == 4) {
-            // ── 进入面板震动 ──
+            // 进入面板震动
             item(key = "haptic_expand_title") {
                 CollapsibleSectionTitle(
                     title = "进入面板震动",
@@ -1906,7 +1904,7 @@ fun ParamsPage(
                 }
             }
 
-            // ── 滑动选择震动 ──
+            // 滑动选择震动
             item(key = "haptic_slide_title") {
                 CollapsibleSectionTitle(
                     title = "滑动选择震动",

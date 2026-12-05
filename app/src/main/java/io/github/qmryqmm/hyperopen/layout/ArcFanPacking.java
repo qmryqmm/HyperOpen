@@ -8,10 +8,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 弧形扇面布局：图标沿一条 150° 弧带排布（弧顶朝上，覆盖拇指热区），
- * 单弧放不下时自动转双弧（外弧约 62% + 内弧约 38%）。
- * 与 {@link CircularHoneycombPacking} 共享同一套间距语义（iconSpacingOffset 紧凑程度通用生效），
- * 返回点集按距圆心欧氏距离升序排列，保证展开动画节奏一致。
+ * 弧形扇面布局：沿 150° 弧带排布图标，单弧放不下时自动拆分为外内双弧。
+ * 与 CircularHoneycombPacking 共享间距语义，返回点集按距圆心距离升序排列。
  */
 public class ArcFanPacking {
 
@@ -28,17 +26,7 @@ public class ArcFanPacking {
         }
     }
 
-    /**
-     * 在给定圆形区域 (center, regionRadius) 内生成弧形扇面坐标。
-     *
-     * @param count         需要的图标数量
-     * @param centerX       弧心 X (通常与指纹中心对齐)
-     * @param centerY       弧心 Y (指纹中心 - offsetY)
-     * @param regionRadius  圆形区域半径 (弧带最大半径由它收边)
-     * @param iconSize      单个图标的基础直径
-     * @param spacingOffset 紧凑程度偏移量 (与蜂窝布局同一语义)
-     * @return 排序好的坐标列表 (由内向外扩散；单弧半径相等时保持左→右顺序)
-     */
+    /** 在给定圆形区域内生成弧形扇面坐标，按距圆心由近及远排序。 */
     public static List<PointF> calculatePoints(int count, float centerX, float centerY,
                                                float regionRadius, float iconSize,
                                                float spacingOffset, float density) {

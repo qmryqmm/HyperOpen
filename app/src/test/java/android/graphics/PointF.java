@@ -2,9 +2,7 @@ package android.graphics;
 
 import java.util.Objects;
 
-/**
- * Pure-JVM PointF replacement compiled into the unit-test classpath only (never packaged into APKs).
- */
+/** 仅用于本地单元测试 classpath 的纯 JVM PointF 替代实现（不会打入 APK）。 */
 public class PointF {
     public float x;
     public float y;

@@ -44,16 +44,12 @@ object AppIconCropProcessor {
         }
     }
 
-    /**
-     * 标准抗锯齿圆角/圆形裁切 (BitmapShader)
-     */
+    /** 标准抗锯齿圆角/圆形裁切 */
     private fun createStandardCircle(drawable: Drawable, res: Resources?, cornerRadiusPercent: Int): Drawable {
         return renderCircularIcon(drawable, expandAdaptive = false, res = res, cornerRadiusPercent = cornerRadiusPercent)
     }
 
-    /**
-     * 自适应留白外扩并圆角/圆形满铺裁切 (专为 AdaptiveIcon 和带白底的应用打造)
-     */
+    /** 自适应外扩并圆角/圆形满铺裁切（适用于 AdaptiveIcon 及带白底图标） */
     private fun createAdaptiveExpandedCircle(drawable: Drawable, res: Resources?, cornerRadiusPercent: Int): Drawable {
         return renderCircularIcon(drawable, expandAdaptive = true, res = res, cornerRadiusPercent = cornerRadiusPercent)
     }
@@ -70,8 +66,7 @@ object AppIconCropProcessor {
         val srcCanvas = Canvas(srcBmp)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
-            // 直接绘制 background 与 foreground 图层，绕过系统 AdaptiveIconDrawable.draw() 内部的超椭圆/方圆 (Squircle) mMask 裁切，
-            // 避免系统先裁成超椭圆再被圆形二次裁切时四角与四边交界形成八边形。
+            // 直接绘制背景与前景层，绕过 AdaptiveIconDrawable 的超椭圆 mMask 裁切导致八边形
             val bg = drawable.background
             val fg = drawable.foreground
             if (bg != null || fg != null) {
@@ -99,9 +94,7 @@ object AppIconCropProcessor {
             drawable.setBounds(0, 0, size, size)
             drawable.draw(rawCanvas)
 
-            // 检测图标在正交四边与四对角方向上的实际不透明半径；
-            // 若系统返回的是带透明边距的 MIUI 超椭圆位图（四直边落在圆内、四角落在圆外），
-            // 直接裁圆会导致“四条直边 + 四段圆弧”拼成八边形，因此自动外扩使有效内容完全填满目标圆角形状。
+            // 扫描不透明内容边界，若存在带留白的超椭圆轮廓则外扩以填满目标圆角形状
             val fitScale = computeCircleFillScale(rawBmp, expandAdaptive, clampedPercent)
             if (fitScale > 1.005f) {
                 srcCanvas.save()
@@ -112,7 +105,7 @@ object AppIconCropProcessor {
             } else {
                 srcCanvas.drawBitmap(rawBmp, 0f, 0f, null)
             }
-            // 及时回收临时位图，减轻 GC 压力
+            // 回收临时位图
             rawBmp.recycle()
         }
 
@@ -122,9 +115,9 @@ object AppIconCropProcessor {
             shader = BitmapShader(srcBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
         val center = size / 2f
-        // 内缩 1px 确保抗锯齿边缘完整落在 Bitmap 内部，放大时绝不被四边截平
+        // 内缩 1px 确保抗锯齿边缘完整落在 Bitmap 内，放大时不被四边截断
         val halfRadius = center - 1f
-        // 圆角公式与气泡 Outline / 光学层 / 模糊贴片统一（BubbleBlurSpec 唯一实现）
+        // 圆角公式与 BubbleBlurSpec 保持统一
         val cornerRadiusPx = io.github.qmryqmm.hyperopen.util.BubbleBlurSpec.cornerRadiusOfHalfSize(halfRadius, clampedPercent)
         outCanvas.drawRoundRect(
             center - halfRadius,
@@ -153,16 +146,13 @@ object AppIconCropProcessor {
             strokePaint,
         )
 
-        // 中间位图仅用于本次绘制，立即回收，避免每次呼出面板都在 SystemUI 堆上遗留数百 KB 垃圾触发 GC
+        // 立即回收中间位图，避免在 SystemUI 堆上触发额外 GC
         srcBmp.recycle()
 
         return BitmapDrawable(res ?: Resources.getSystem(), outBmp)
     }
 
-    /**
-     * 沿 8 个方向（上下左右 + 四个 45° 对角线）从中心向外扫描不透明像素边界，
-     * 计算将超椭圆/带留白图标外扩至完全覆盖目标圆角矩形所需的缩放比例。
-     */
+    /** 沿 8 个方向扫描不透明像素边界，计算填满目标圆角矩形所需的缩放比例 */
     private fun computeCircleFillScale(bmp: Bitmap, expandAdaptive: Boolean, cornerRadiusPercent: Int): Float {
         val size = bmp.width
         val center = size / 2f

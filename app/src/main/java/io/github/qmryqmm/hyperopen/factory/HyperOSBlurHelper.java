@@ -11,9 +11,8 @@ import androidx.annotation.Nullable;
 import java.lang.reflect.Method;
 
 /**
- * HyperOS 4 / Android 12+ 系统级背景模糊辅助类：
- * 通过反射无缝穿透获取 ViewRootImpl.createBackgroundBlurDrawable()，
- * 由 SurfaceFlinger 硬件图层合成器对 View 背后内容实施真正的实时毛玻璃模糊 (Backdrop Blur)。
+ * HyperOS / Android 12+ 系统级背景模糊反射辅助类：
+ * 获取 ViewRootImpl.createBackgroundBlurDrawable() 并同步模糊半径、圆角与混色。
  */
 public final class HyperOSBlurHelper {
     private static final String TAG = "HyperOpen_BlurHelper";
@@ -120,9 +119,7 @@ public final class HyperOSBlurHelper {
         return null;
     }
 
-    /**
-     * 仅高频更新已有 BackgroundBlurDrawable 的圆角半径（供气泡鱼眼/选中缩放动画逐帧同步，避免圆角小于缩放后 बॉर्डर导致变成圆角矩形或溢出边框）
-     */
+    /** 仅更新已有 BackgroundBlurDrawable 的圆角半径，供缩放动画逐帧同步以避免圆角溢出边框。 */
     public static void updateCornerRadius(@Nullable Drawable blurDrawable, float cornerRadiusPx) {
         if (blurDrawable == null) return;
         try {

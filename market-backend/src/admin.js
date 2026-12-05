@@ -1,3 +1,4 @@
+// 管理后台审核台单页 HTML 渲染模块
 export function renderAdminHtml() {
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -285,6 +286,7 @@ export function renderAdminHtml() {
   </div>
 
   <script>
+    // 全局状态与 DOM/格式化辅助
     const STORAGE_KEY = "hyperopen_admin_token";
     const state = {
       token: sessionStorage.getItem(STORAGE_KEY) || "",
@@ -337,6 +339,7 @@ export function renderAdminHtml() {
       return item && item.entryType === "single" ? "单个快捷方式" : "快捷包";
     }
 
+    // 鉴权请求与视图切换
     async function apiFetch(path, options = {}) {
       const headers = new Headers(options.headers || {});
       headers.set("Authorization", "Bearer " + state.token);
@@ -395,6 +398,7 @@ export function renderAdminHtml() {
       }
     }
 
+    // 条目与作者列表加载及渲染
     async function loadItems() {
       $("listError").textContent = "";
       const params = new URLSearchParams({
@@ -568,6 +572,7 @@ export function renderAdminHtml() {
       }
     }
 
+    // 作者信息编辑与徽章操作
     async function toggleOfficialBadge(author) {
       $("listError").textContent = "";
       const nextOfficial = !author.isOfficial;
@@ -644,6 +649,7 @@ export function renderAdminHtml() {
       }
     });
 
+    // 条目详情弹窗与审核状态变更
     async function openDetail(kind, id) {
       $("detailError").textContent = "";
       $("detailBackdrop").classList.add("open");
@@ -809,6 +815,7 @@ export function renderAdminHtml() {
       }
     }
 
+    // 事件绑定与初始化
     $("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const token = $("tokenInput").value.trim();

@@ -152,7 +152,7 @@ fun ShortcutLaunchLogPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 顶部筛选与操作卡片 ──
+        // 顶部筛选与操作卡片
         item(key = "filter_header_card") {
             Card(
                 modifier = Modifier
@@ -244,7 +244,7 @@ fun ShortcutLaunchLogPage(
             }
         }
 
-        // ── 空状态卡片 ──
+        // 空状态卡片
         if (loaded && entries.isEmpty()) {
             item(key = "empty_all") {
                 Card(
@@ -329,7 +329,7 @@ fun ShortcutLaunchLogPage(
         }
     }
 
-    // ── 清空二次确认弹窗 ──
+    // 清空二次确认弹窗
     if (showClearConfirmDialog) {
         Dialog(
             onDismissRequest = { showClearConfirmDialog = false },
@@ -397,7 +397,7 @@ fun ShortcutLaunchLogPage(
         }
     }
 
-    // ── 日志详情弹窗 ──
+    // 日志详情弹窗
     selectedEntry?.let { entry ->
         LaunchLogDetailDialog(
             entry = entry,

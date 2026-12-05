@@ -20,35 +20,29 @@ import de.robv.android.xposed.XposedHelpers;
 
 /**
  * 跨版本 SystemUI 反射桥接与状态探测层：
- * 统一封装 20240808.0 / 20250121.0 / 17.03.260226.r（及 20230316.0 兜底）的
- * 类结构、字段名、签名探测、缓存与人脸/蓝牙/可信设备停留锁屏判定。
+ * 兼容新旧版本在类路径、字段名、方法签名与人脸/蓝牙/可信设备停留锁屏判定上的差异。
  */
 final class SystemUiCompat {
     private static final String TAG = "HyperOpen_Hook";
 
-    /** 缓存 MiuiGxzwUtils Class 引用，避免每次展开反射查找 */
+    /** 缓存 MiuiGxzwUtils 类引用，避免重复反射查找 */
     private static volatile Class<?> cachedGxzwUtilsClass;
 
-    /**
-     * 缓存 BlurUtils#applyBlur 的跨版本兼容解析结果。
-     * 该方法签名随系统界面版本变化（2 参/3 参），见 {@link #applyBlurCompat}。
-     */
+    /** 缓存 BlurUtils#applyBlur 兼容签名（新旧版本存在 2 参与 3 参差异），见 {@link #applyBlurCompat} */
     private static volatile Method cachedApplyBlurMethod;
 
-    /** dismiss 签名解析缓存（跨版本：dismiss(I)V / dismiss()V），见 {@link #dismissCompat}。 */
+    /** 缓存 dismiss 兼容签名（新版 dismiss(int) 与旧版无参 dismiss()），见 {@link #dismissCompat} */
     private static volatile Method cachedDismissMethod;
 
-    /** BlurUtils 实例缓存（跨版本取链解析成功后写入），见 {@link #resolveBlurUtils}。 */
+    /** 缓存 BlurUtils 单例（兼容 HyperOS 直达与旧版 MIUI stub 取链），见 {@link #resolveBlurUtils} */
     private static volatile Object cachedBlurUtilsInstance;
 
-    /** 缓存宿主 SystemUI 的 versionName，仅用于跨版本兼容诊断日志 */
+    /** 缓存宿主 SystemUI 版本号，仅用于兼容诊断日志 */
     private static volatile String cachedHostVersionName;
 
     /**
-     * KeyguardViewMediator#handleKeyguardDone() 同步执行期间的瞬态快照标记。
-     * handleKeyguardDone() 会先调用 unregisterUnlockListener() 将 mBleUnlockState 清成 FAILED，
-     * 再同步调用 handleHide() -> onKeyguardHide() -> dismissGxzwView()，
-     * 用 ThreadLocal 跨越该同步窗口，afterHookedMethod 中精确还原/移除。
+     * handleKeyguardDone() 同步执行期间的瞬态状态快照：
+     * 该方法会先清空 mBleUnlockState 再触发隐藏与 dismissGxzwView()，用 ThreadLocal 跨越此同步窗口。
      */
     private static final ThreadLocal<Boolean> BLE_OR_TRUST_UNLOCKING_IN_DONE = new ThreadLocal<>();
 
@@ -89,9 +83,7 @@ final class SystemUiCompat {
     }
 
     /**
-     * 获取 FOD 精准指纹中心坐标：
-     * 优先直接读取宿主在 initQuickViewParams 中已算好的 mFingerRect，
-     * 避免每次展开调用 caculateGxzwIconSize；失败时按物理屏幕尺寸兜底。
+     * 获取 FOD 指纹中心坐标：优先读取宿主 mFingerRect，失败时回退工具类计算或屏幕比例兜底。
      */
     static float[] resolveFodCenter(FrameLayout view, ClassLoader cl, Point fallbackDisplaySize) {
         float fodX = -1f;
@@ -138,12 +130,8 @@ final class SystemUiCompat {
     }
 
     /**
-     * 判断当前是否处于「人脸 / 蓝牙 / Android 可信设备解锁成功停留在锁屏，且用户正按住指纹图标」的状态。
-     * 必须同时满足 mTouchDown && isCatchDownEvent 才放行，确保：
-     * 1. 短按轻触（< 等待时间即松手）：onTouchUp 已置 mTouchDown=false，原生直接进桌面；
-     * 2. 持续长按（手指不松开）：dismissGxzwView 判定为有效解锁，顺利触发 postDelayed(mShowRunnable) 展开快捷面板；
-     * 3. dismissGxzwView() 末尾置 isCatchDownEvent=false / onTouchUp(false) 后再次查询 isUnlockByGxzw() 时恢复 false，
-     *    确保 MiuiGxzwOverlayView 正常 restoreScreenEffect() 并销毁，不残留屏幕高亮/覆盖层。
+     * 判断是否处于「人脸/蓝牙/可信设备解锁停留在锁屏且正按住指纹图标」的状态。
+     * 需同时满足 mTouchDown 与 isCatchDownEvent，确保短按直接进桌面、长按展开面板且退场不残留高亮。
      */
     static boolean isStayScreenUnlockPressing(Object gxzwManager, HyperOpenConfig cfg) {
         if (gxzwManager == null || cfg == null || (!cfg.faceUnlockQuickOpen && !cfg.bleUnlockQuickOpen)) {
@@ -181,11 +169,7 @@ final class SystemUiCompat {
         }
     }
 
-    /**
-     * 跨版本判断是否处于「人脸识别成功停留在锁屏」状态（与蓝牙/密码解耦）：
-     *   - 17.03 / 20250121：InterfacesImplManager.getImpl(IMiuiFaceUnlockManager)
-     *   - 20240808：com.miui.systemui.MiuiDependency.get(MiuiFaceUnlockManager)
-     */
+    /** 跨版本判断是否处于人脸解锁停留锁屏状态（兼容 InterfacesImplManager 与旧版 MiuiDependency 取链）。 */
     static boolean isFaceStayScreenActive(ClassLoader cl) {
         Object faceMgr = getImplIfExists(
             cl,
@@ -205,9 +189,7 @@ final class SystemUiCompat {
         return callBooleanIfNonNull(faceMgr, "isFaceUnlockSuccessAndStayScreen");
     }
 
-    /**
-     * 跨版本判断是否处于「小米蓝牙设备解锁 / Android 可信设备解锁停留在锁屏」状态。
-     */
+    /** 跨版本判断是否处于蓝牙或可信设备解锁停留锁屏状态。 */
     static boolean isBleOrTrustStayScreenActive(Object gxzwManager, ClassLoader cl) {
         if (Boolean.TRUE.equals(BLE_OR_TRUST_UNLOCKING_IN_DONE.get())) {
             return true;
@@ -220,7 +202,7 @@ final class SystemUiCompat {
         if (isUserHasTrust(um, cl)) {
             return true;
         }
-        // 仅当 handleKeyguardDone() Hook 未能成功安装时，才降级使用 userBleAuthenticated 兜底
+        // 仅当 handleKeyguardDone() Hook 未安装时，才降级用 userBleAuthenticated 兜底
         return !handleKeyguardDoneHooked && isUserBleAuthenticated(injector, um, cl);
     }
 
@@ -271,13 +253,13 @@ final class SystemUiCompat {
     }
 
     static boolean isInEnterEditorMode(ClassLoader cl) {
-        // 17.03: InterfacesImplManager.getImpl(KeyguardEditorHelper)
+        // 新版通过 KeyguardEditorHelper 获取
         Object editor = getImplIfExists(
             cl,
             "com.miui.systemui.interfacesmanager.InterfacesImplManager",
             "com.android.keyguard.editor.KeyguardEditorHelper"
         );
-        // 20250121: InterfacesImplManager.getImpl(IKeyguardEditor)
+        // 过渡版本通过 IKeyguardEditor 接口获取
         if (editor == null) {
             editor = getImplIfExists(
                 cl,
@@ -285,7 +267,7 @@ final class SystemUiCompat {
                 "com.miui.interfaces.keyguard.IKeyguardEditor"
             );
         }
-        // 20240808: InterfacesImplManager.sClassContainer.get(KeyguardStub$registerKeyguardEditor$1)
+        // 旧版通过 Stub 容器获取
         if (editor == null) {
             editor = getStubContainerImplIfExists(cl, "miui.stub.keyguard.KeyguardStub$registerKeyguardEditor$1");
         }
@@ -299,11 +281,11 @@ final class SystemUiCompat {
             if ("com.android.keyguard.injector.KeyguardUpdateMonitorInjector".equals(holder.getClass().getName())) {
                 return holder;
             }
-            // 17.03 / 20250121: MiuiKeyguardUpdateMonitorInjectorStub -> mKeyguardUpdateMonitorInjector(Lazy).get()
+            // 新版从 Stub 的 Lazy 字段解析
             Object injector = tryResolveLazy(tryGetField(holder, "mKeyguardUpdateMonitorInjector"));
             if (injector != null) return injector;
 
-            // 20240808: KeyguardStub$registerKeyguardUpdateMonitorInjector$1 -> $miuiModuleProvider -> mKeyguardUpdateMonitorInjector(Lazy).get()
+            // 旧版经 $miuiModuleProvider 解析
             Object miuiProvider = tryGetField(holder, "$miuiModuleProvider");
             if (miuiProvider != null) {
                 injector = tryResolveLazy(tryGetField(miuiProvider, "mKeyguardUpdateMonitorInjector"));
@@ -322,11 +304,11 @@ final class SystemUiCompat {
         if (gxzwManager == null) return null;
         Object holder = tryGetField(gxzwManager, "mKeyguardUpdateMonitor");
         if (holder != null) {
-            // 17.03 / 20250121: MiuiKeyguardUpdateMonitorStub -> keyguardUpdateMonitor(Lazy).get()
+            // 新版从 Stub 的 Lazy 字段解析
             Object um = tryResolveLazy(tryGetField(holder, "keyguardUpdateMonitor"));
             if (um != null) return um;
 
-            // 20240808: KeyguardStub$registerKeyguardUpdateMonitor$1 -> $sysUIProvider -> mKeyguardUpdateMonitor(Lazy).get()
+            // 旧版经 $sysUIProvider 解析
             Object sysProvider = tryGetField(holder, "$sysUIProvider");
             if (sysProvider != null) {
                 um = tryResolveLazy(tryGetField(sysProvider, "mKeyguardUpdateMonitor"));
@@ -339,10 +321,10 @@ final class SystemUiCompat {
 
     static Object resolveUpdateMonitorFromWhenUnlockedThis(Object target) {
         if (target == null) return null;
-        // 17.03 / 20250121: target is KeyguardUpdateMonitorInjector
+        // 新版 target 为 KeyguardUpdateMonitorInjector
         Object um = tryResolveLazy(tryGetField(target, "keyguardUpdateMonitor"));
         if (um != null) return um;
-        // 20240808: target is KeyguardStub$registerKeyguardUpdateMonitorInjector$1
+        // 旧版 target 为 KeyguardStub 包装对象
         Object miuiProvider = tryGetField(target, "$miuiModuleProvider");
         if (miuiProvider != null) {
             Object injector = tryResolveLazy(tryGetField(miuiProvider, "mKeyguardUpdateMonitorInjector"));
@@ -375,10 +357,7 @@ final class SystemUiCompat {
         return false;
     }
 
-    /**
-     * 从 MiuiGxzwQuickOpenView$1$$ExternalSyntheticLambda0 实例跨版本解析宿主 MiuiGxzwQuickOpenView：
-     * 17.03.260226.r / 20250121.0 / 20240808.0 均为 lambda.f$0 (MiuiGxzwQuickOpenView$1) -> this$0 (MiuiGxzwQuickOpenView)。
-     */
+    /** 从加载圆环 Lambda 实例跨版本反查宿主 MiuiGxzwQuickOpenView。 */
     static Object resolveQuickOpenViewFromLoadingLambda(Object lambda) {
         if (lambda == null) return null;
         try {
@@ -411,10 +390,7 @@ final class SystemUiCompat {
         return null;
     }
 
-    /**
-     * 跳过系统 600ms 圆环加载动画 (MiuiGxzwQuickLoadingView / mLoadingAnimator)，
-     * 清理加载态并直接触发 startShowQuickOpenItemAnimation()。
-     */
+    /** 跳过系统 600ms 加载圆环动画并直接触发展开。 */
     static boolean skipLoadingAnimAndExpand(Object quickOpenView) {
         if (!(quickOpenView instanceof ViewGroup)) return false;
         try {
@@ -510,24 +486,10 @@ final class SystemUiCompat {
         }
     }
 
-    // ──────────────────────────────────────────────────────────────
-    // 跨版本兼容层：BlurUtils#applyBlur 签名适配
-    // ──────────────────────────────────────────────────────────────
+    // 跨版本兼容：BlurUtils#applyBlur 签名适配
 
     /**
-     * 跨版本兼容调用 {@code BlurUtils#applyBlur}。
-     *
-     * 该方法签名随系统界面版本变化（三份系统界面 APK 反编译核对）：
-     * <ul>
-     *   <li>17.03.x（17.03.260226.r 等新版）：{@code applyBlur(ViewRootImpl, int)} —— 2 参；</li>
-     *   <li>20250121.x 及更早旧版：{@code applyBlur(ViewRootImpl, int, boolean)} —— 3 参，
-     *       第 3 参直通 {@code SyncRtSurfaceTransactionApplier$SurfaceParams$Builder#withOpaque(Z)}，
-     *       旧版原生调用惯例恒传 false。</li>
-     * </ul>
-     *
-     * 按「方法名 + 参数个数」探测并缓存解析结果，不依赖版本号硬编码判断，对未来新版本同样健壮；
-     * 旧版 3 参签名自动补 {@code withOpaque(false)}，与原生行为严格对齐。
-     * 解析/调用失败向上抛，由各调用点既有的 try/catch 记录，不改变原有容错语义。
+     * 跨版本兼容调用 BlurUtils#applyBlur：新版为 2 参，旧版为 3 参（自动补第 3 参 withOpaque=false）。
      */
     static void applyBlurCompat(Object blurUtils, Object vri, int radius) throws Throwable {
         Method m = cachedApplyBlurMethod;
@@ -537,18 +499,18 @@ final class SystemUiCompat {
         }
         try {
             if (m.getParameterTypes().length == 3) {
-                // 旧版签名：第 3 参 withOpaque 恒传 false，对齐原生调用惯例
+                // 旧版 3 参签名自动补 false
                 m.invoke(blurUtils, vri, radius, Boolean.FALSE);
             } else {
                 m.invoke(blurUtils, vri, radius);
             }
         } catch (InvocationTargetException e) {
-            // 还原目标方法自身抛出的异常，保持与旧实现 callMethod 一致的异常语义
+            // 还原目标方法自身抛出的异常
             throw e.getCause() != null ? e.getCause() : e;
         }
     }
 
-    /** 解析 BlurUtils#applyBlur：优先新版 2 参签名，其次旧版 3 参签名；均不存在则抛 NoSuchMethodException。 */
+    /** 按参数个数解析 BlurUtils#applyBlur（优先 2 参，其次 3 参）。 */
     static Method resolveApplyBlur(Class<?> blurUtilsClass) throws NoSuchMethodException {
         Method twoArg = null;
         Method threeArg = null;
@@ -568,7 +530,7 @@ final class SystemUiCompat {
         return resolved;
     }
 
-    /** 宿主 SystemUI 的 versionName（仅用于跨版本兼容诊断日志；取不到时返回 unknown）。 */
+    /** 获取宿主 SystemUI 版本名，仅用于兼容诊断日志；取不到返回 unknown。 */
     static String hostVersionName(Context context) {
         String v = cachedHostVersionName;
         if (v != null) return v;
@@ -581,14 +543,10 @@ final class SystemUiCompat {
         return v;
     }
 
-    // ──────────────────────────────────────────────────────────────
-    // 跨版本兼容层：dismiss 双签名 + BlurUtils 取链（20240808.0 / 20230316.0 适配）
-    // ──────────────────────────────────────────────────────────────
+    // 跨版本兼容：dismiss 双签名与 BlurUtils 取链
 
     /**
-     * 调用宿主 dismiss：新版 {@code dismiss(I)V} 优先，无参 {@code dismiss()}V 降级。
-     * 20240808.0 / 20230316.0 只有无参版本；带参调用会抛 NoSuchMethodError，此处捕获后重试无参。
-     * 解析结果缓存到 {@link #cachedDismissMethod}，失败不缓存，交由调用点容错。
+     * 跨版本调用宿主 dismiss：新版优先带参 dismiss(1) 立即移除窗口，旧版降级无参 dismiss()。
      */
     static void dismissCompat(Object host) throws Throwable {
         Method m = cachedDismissMethod;
@@ -598,7 +556,7 @@ final class SystemUiCompat {
         }
         try {
             if (m.getParameterTypes().length == 1) {
-                // 传 1 立即移除宿主窗口，避免 150ms 透明窗口残留阻塞后续点击
+                // 传 1 立即移除窗口，避免透明窗口残留阻塞点击
                 m.invoke(host, 1);
             } else {
                 m.invoke(host);
@@ -608,7 +566,7 @@ final class SystemUiCompat {
         }
     }
 
-    /** 解析 dismiss：优先 dismiss(I)V，其次 dismiss()V；均不存在则抛 NoSuchMethodException。 */
+    /** 解析宿主 dismiss 方法（优先 dismiss(int)，其次无参 dismiss()）。 */
     static Method resolveDismiss(Class<?> hostClass) throws NoSuchMethodException {
         Method withInt = null;
         Method noArg = null;
@@ -628,19 +586,7 @@ final class SystemUiCompat {
     }
 
     /**
-     * 跨版本解析宿主的 BlurUtils 实例。三代取链殊途同归，终点都是
-     * {@code com.android.systemui.statusbar.BlurUtils} 单例：
-     * <ul>
-     *   <li>HyperOS 族（17.03.x / 20250121.x / 20250121.0.8）：
-     *       {@code mBlurUtils(BlurUtilsDelegate) → blurUtils(BlurUtils)} 直达；</li>
-     *   <li>20240808.0：{@code mBlurUtils(CommonStub$registerBlur$1) → $sysUIProvider(SysUIProvider)}
-     *       → {@code mBlurUtils(dagger.Lazy) → get()}；</li>
-     *   <li>20230316.0：{@code mBlurUtils(MiuiStub$6) → this$0(MiuiStub) → mSysUIProvider(SysUIProvider)}
-     *       → {@code mBlurUtils(dagger.Lazy) → get()}。</li>
-     * </ul>
-     * SysUIProvider 字段名两代不同（$sysUIProvider / mSysUIProvider），按字段类型
-     * {@code miui.stub.MiuiStub$SysUIProvider} 查找而非按名字；直查失败再走 this$0 一跳。
-     * 解析成功的实例缓存；失败返回 null（BlurUtils 为进程单例，缓存安全）。
+     * 跨版本解析 BlurUtils 单例：兼容 HyperOS 直达字段与旧版 MIUI 经 SysUIProvider(Lazy) 两级取链。
      */
     static Object resolveBlurUtils(Object view) {
         Object cached = cachedBlurUtilsInstance;
@@ -649,7 +595,7 @@ final class SystemUiCompat {
             Object holder = XposedHelpers.getObjectField(view, "mBlurUtils");
             if (holder == null) return null;
 
-            // 1) HyperOS 直达：holder.blurUtils
+            // HyperOS 直达：holder.blurUtils
             Object direct = tryGetField(holder, "blurUtils");
             if (direct != null) {
                 cachedBlurUtilsInstance = direct;
@@ -657,7 +603,7 @@ final class SystemUiCompat {
                 return direct;
             }
 
-            // 2) MIUI stub 链：holder[.this$0] → SysUIProvider → mBlurUtils(Lazy).get()
+            // 旧版 MIUI stub 链：按 SysUIProvider 类型查找后取 mBlurUtils(Lazy)
             Object result = tryResolveViaSysUIProvider(holder);
             if (result == null) {
                 Object outer = tryGetField(holder, "this$0");

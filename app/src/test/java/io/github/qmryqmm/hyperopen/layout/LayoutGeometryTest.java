@@ -15,6 +15,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+/** 验证扇区圆环、蜂窝、空心环、弧形扇面及文件夹子项排版的几何与容量计算。 */
 public class LayoutGeometryTest {
 
     @Test
@@ -29,15 +30,15 @@ public class LayoutGeometryTest {
             assertEquals(count, spec.points.size());
             assertEquals(-90f, spec.startAngleDeg, 1e-4f);
 
-            // First icon sits directly above center (-90 deg)
+            // 首个图标位于圆心正上方 (-90 度)
             assertEquals(500f, spec.points.get(0).x, 1e-2f);
             assertEquals(800f - spec.ringRadius, spec.points.get(0).y, 1e-2f);
 
-            // Inside cancel zone -> -1
+            // 取消区内部返回 -1
             assertEquals(-1, RingSectorPacking.findTouchedIndex(spec, 500f, 800f, 500f, 800f));
             assertEquals(-1, RingSectorPacking.findTouchedIndex(spec, 500f, 800f - spec.cancelRadius * 0.5f, 500f, 800f));
 
-            // Far outside ring along each icon's ray -> hits exact sector index
+            // 沿各图标射线向外延伸至环外，命中对应扇区索引
             for (int i = 0; i < count; i++) {
                 PointF p = spec.points.get(i);
                 float dx = p.x - 500f;

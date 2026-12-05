@@ -103,7 +103,7 @@ internal class HyperOpenConfigState(
     var glassEdgePower by mutableFloatStateOf(initialConfig.glassEdgePower)
     var glassReflectOffset by mutableFloatStateOf(initialConfig.glassReflectOffset)
 
-    // 全局模糊材质 / 跟随全局开关 / per-component matteAlpha
+    // 全局模糊材质与组件跟随开关
     var globalBlurRadius by mutableFloatStateOf(initialConfig.globalBlurRadius.toFloat())
     var globalDimAlpha by mutableFloatStateOf(initialConfig.globalDimAlpha)
     var bubbleMaterialFollowGlobal by mutableStateOf(initialConfig.bubbleMaterialFollowGlobal)
@@ -166,6 +166,7 @@ internal class HyperOpenConfigState(
     val shortcuts: SnapshotStateList<ShortcutItem> =
         mutableStateListOf<ShortcutItem>().apply { addAll(initialConfig.shortcuts) }
 
+    /** 将可编辑参数写回目标配置对象。 */
     fun writeParamsTo(target: HyperOpenConfig) {
         target.materialStyle = materialStyle
         target.offsetY = offsetY.toInt()
@@ -283,6 +284,7 @@ internal class HyperOpenConfigState(
         target.headerGlassMatteAlpha = headerGlassMatteAlpha
     }
 
+    /** 将 App 界面偏好写回目标配置对象。 */
     fun writeAppUiPrefsTo(target: HyperOpenConfig) {
         target.themeMode = themeMode
         target.monetColors = monetColors
@@ -291,6 +293,7 @@ internal class HyperOpenConfigState(
         target.predictiveBack = predictiveBack
     }
 
+    /** 从配置对象加载参数、界面偏好与快捷项目列表到当前状态。 */
     fun applyFrom(
         config: HyperOpenConfig,
         applyShortcuts: Boolean,
@@ -432,6 +435,7 @@ internal class HyperOpenConfigState(
         }
     }
 
+    /** 构建当前实时预览配置（不落盘），并按设备能力自动回退柔光玻璃。 */
     fun buildLivePreviewConfig(
         ctx: Context,
         overrideShortcuts: List<ShortcutItem>? = null,
@@ -452,8 +456,7 @@ internal class HyperOpenConfigState(
             glassBackgroundSaturation, glassBackgroundBrightness, glassBackgroundBurn,
             glassMatteWhiteMix, glassMatteColorMix, glassMatteColorPower,
             glassEdgeRange, glassEdgePower, glassReflectOffset,
-            // 组件级材质解析依赖项（effectiveBlurRadiusDp / effectiveDimAlpha / glassParamsFor）：
-            // 跟随全局开关、全局模糊/压暗与气泡磨砂浓度变化时，列表卡片的气泡材质必须同步刷新
+            // 依赖全局开关、模糊/压暗及气泡磨砂浓度，确保列表卡片气泡材质同步刷新
             bubbleMaterialFollowGlobal, globalBlurRadius, globalDimAlpha, bubbleGlassMatteAlpha, bubbleBlurRadius
         ) {
             HyperOpenConfig.loadFromApp(ctx, false).also { cfg ->
@@ -490,6 +493,7 @@ internal class HyperOpenConfigState(
         }
     }
 
+    /** 按当前几何参数计算布局容量上限。 */
     fun computeLayoutCapacity(density: Float): Int = LayoutCapacity.maxFeasibleCount(
         layoutStyle,
         (regionDiameter / 2f) * density,
@@ -498,7 +502,7 @@ internal class HyperOpenConfigState(
         density,
     )
 
-    /** 钳制「图标数量」到当前容量内（0=全部显示永不钳制）；调用方负责 persist() */
+    /** 钳制图标数量到当前几何容量（0 表示显示全部）；调用方负责持久化。 */
     fun clampIconCountToCapacity(density: Float) {
         val cap = computeLayoutCapacity(density)
         if (maxIconCount > cap) maxIconCount = cap.toFloat()

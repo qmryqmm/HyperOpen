@@ -101,11 +101,13 @@ class ShortcutMarketState {
     var requestGeneration by mutableIntStateOf(0)
 }
 
+/** 记忆并创建快捷方式市场页面状态实例。 */
 @Composable
 fun rememberShortcutMarketState(): ShortcutMarketState {
     return remember { ShortcutMarketState() }
 }
 
+/** 快捷方式市场主页面：负责单个快捷方式与快捷包的检索筛选、分页加载、快速添加/测试及详情托管。 */
 @Composable
 fun ShortcutMarketPage(
     contentPadding: PaddingValues,
@@ -143,6 +145,7 @@ fun ShortcutMarketPage(
             MarketSettings.hasManageToken(ctx, MarketSettings.KIND_SHORTCUT, item.id)
     }
 
+    // 重置分页并拉取快捷方式市场首页数据（利用 requestGeneration 丢弃过期响应）
     fun loadFirstPage(queryOverride: String = marketState.searchQuery.trim()) {
         val gen = ++marketState.requestGeneration
         marketState.appliedQuery = queryOverride
@@ -178,6 +181,7 @@ fun ShortcutMarketPage(
         }
     }
 
+    // 追加拉取下一页快捷方式并按条目 ID 去重
     fun loadNextPage() {
         val curPage = marketState.pagination ?: return
         if (!curPage.hasMore || marketState.isLoading || marketState.isLoadingMore) return
@@ -228,6 +232,7 @@ fun ShortcutMarketPage(
         }
     }
 
+    // 搜索框输入防抖刷新（380ms），避免高频重复请求
     LaunchedEffect(marketState.searchQuery) {
         val trimmed = marketState.searchQuery.trim()
         if (trimmed == marketState.appliedQuery) return@LaunchedEffect
@@ -237,6 +242,7 @@ fun ShortcutMarketPage(
         }
     }
 
+    // 滚动至接近底部时自动加载下一页
     val lastVisibleIndex = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
     val totalItemCount = lazyListState.layoutInfo.totalItemsCount
     LaunchedEffect(
@@ -536,6 +542,7 @@ fun ShortcutMarketPage(
     }
 }
 
+/** 快捷方式市场搜索与形态/动作类型/安全/自定义图筛选卡片。 */
 @Composable
 private fun ShortcutMarketFilterCard(
     searchQuery: String,
@@ -702,6 +709,7 @@ private fun ShortcutMarketFilterCard(
     }
 }
 
+/** 单个快捷方式条目的列表卡片，支持实时安装状态检查、快捷添加与启动测试。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShortcutMarketSingleCard(
@@ -939,6 +947,7 @@ private fun ShortcutMarketSingleCard(
     }
 }
 
+/** 快捷方式包条目的列表卡片，展示条目数量、动作类型与风险标识。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShortcutMarketPackCard(

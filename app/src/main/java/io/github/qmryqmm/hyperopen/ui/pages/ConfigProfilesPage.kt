@@ -112,6 +112,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+/** 配置方案多选状态管理。 */
 class ConfigProfileSelectionState {
     var multiSelect by mutableStateOf(false)
     var showDeleteRequest by mutableStateOf(false)
@@ -159,6 +160,7 @@ fun rememberConfigProfileSelectionState(): ConfigProfileSelectionState {
     return remember { ConfigProfileSelectionState() }
 }
 
+/** 配置卡片长按拖拽排序的交互与位置状态。 */
 class ConfigProfileInteractionState {
     var draggingId by mutableStateOf<String?>(null)
     var dragOriginWindowY by mutableFloatStateOf(0f)
@@ -395,6 +397,7 @@ private fun SoftGlassNoticeBanner(text: String) {
     )
 }
 
+/** 配置方案管理页面：支持当前状态同步、新建/应用/同步/导入导出及拖拽排序。 */
 @Composable
 fun ConfigProfilesPage(
     contentPadding: PaddingValues,
@@ -537,7 +540,7 @@ fun ConfigProfilesPage(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── 方案 A：顶部当前生效配置状态卡 ──
+        // 顶部当前生效配置状态卡
         item(key = "active_status_card") {
             ActiveProfileStatusCard(
                 activeProfile = activeProfile,
@@ -786,7 +789,7 @@ fun ConfigProfilesPage(
         }
     }
 
-    // ── 新建配置弹窗 ──
+    // 新建配置弹窗
     if (showCreateDialog) {
         val suggestedName = remember(profiles.size, currentLayoutLabel, currentMaterialLabel) {
             suggestProfileName(currentLayoutLabel, currentMaterialLabel, profiles)
@@ -805,7 +808,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 单卡「更多操作」菜单弹窗 ──
+    // 单卡「更多操作」菜单弹窗
     actionSheetProfile?.let { profile ->
         val latest = profiles.firstOrNull { it.id == profile.id } ?: profile
         val isActive = latest.id == activeProfileId
@@ -849,7 +852,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 重命名弹窗（兼容单卡与多选） ──
+    // 重命名弹窗（兼容单卡与多选）
     val renameTarget = renameSingleProfile
         ?: if (selectionState.showRenameRequest && selectionState.selectedIds.size == 1) {
             profiles.firstOrNull { it.id == selectionState.selectedIds.first() }
@@ -882,7 +885,7 @@ fun ConfigProfilesPage(
         }
     }
 
-    // ── 应用 / 还原配置弹窗 ──
+    // 应用 / 还原配置弹窗
     applyTargetProfile?.let { profile ->
         val isActiveRestore = profile.id == activeProfileId && activeSyncStatus.isModified()
         val needsBackupSuggestion = !isActiveRestore && (activeProfileId.isEmpty() || activeSyncStatus.isModified())
@@ -899,7 +902,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 同步 / 覆盖更新弹窗 ──
+    // 同步 / 覆盖更新弹窗
     syncTargetProfile?.let { profile ->
         ProfileSyncDialog(
             profile = profile,
@@ -914,7 +917,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 导入预览确认弹窗（先选文件，解析预览后再提交） ──
+    // 导入预览确认弹窗
     pendingImportPreview?.let { preview ->
         val needsBackupSuggestion = activeProfileId.isEmpty() || activeSyncStatus.isModified()
         ImportPreviewDialog(
@@ -929,7 +932,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 配置库文件损坏恢复提示弹窗 ──
+    // 配置库文件损坏恢复提示弹窗
     if (showCorruptRecoveryDialog) {
         Dialog(
             onDismissRequest = { showCorruptRecoveryDialog = false },
@@ -970,7 +973,7 @@ fun ConfigProfilesPage(
         }
     }
 
-    // ── 导出弹窗 ──
+    // 导出弹窗
     if (showExportDialog) {
         var includeShortcuts by remember(exportTargetIds, profiles.size) { mutableStateOf(true) }
         val exportLiveCurrent = profiles.isEmpty() && exportTargetIds == null
@@ -996,7 +999,7 @@ fun ConfigProfilesPage(
         )
     }
 
-    // ── 删除确认弹窗（兼容单卡与多选） ──
+    // 删除确认弹窗（兼容单卡与多选）
     val pendingDeleteIds = deleteSingleIds
         ?: if (selectionState.showDeleteRequest && selectionState.selectedIds.isNotEmpty()) {
             selectionState.selectedIds.toSet()
@@ -1291,6 +1294,7 @@ private fun StatusActionChip(
     }
 }
 
+/** 配置方案多选模式底部操作栏（自动适配悬浮或常规样式）。 */
 @Composable
 fun ConfigProfileMultiSelectBottomBar(
     floating: Boolean,
@@ -1562,9 +1566,7 @@ private fun ProfileActionDialog(
     }
 }
 
-/**
- * 配置详情内的只读快捷项目清单：支持聚合文件夹折叠摘要与点击展开树形子项。
- */
+/** 配置详情内的只读快捷项目清单：支持聚合文件夹折叠摘要与展开子项。 */
 @Composable
 private fun ProfileShortcutListPreview(
     shortcutItems: List<ShortcutItem>,

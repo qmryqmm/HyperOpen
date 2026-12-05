@@ -16,23 +16,26 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+/**
+ * Xposed 模块主入口：负责自身进程自检激活，以及在 SystemUI 进程中经安全闸门异步部署 Hook。
+ */
 public class MainHook implements IXposedHookLoadPackage {
     private static final String TAG = "HyperOpen";
     public static final String TARGET_PACKAGE = "com.android.systemui";
     public static final String MODULE_PACKAGE = "io.github.qmryqmm.hyperopen";
 
-    /** 是否已得出明确结论（允许安装 / 明确拒绝）。只有「未决」才允许后续重试与解锁补装 */
+    /** 是否已得出明确结论（允许或拒绝）；未决时才允许后续重试与解锁补装 */
     private static volatile boolean concluded = false;
-    /** 严格防止 attachBaseContext / onCreate / callApplicationOnCreate / 重试并发重入 */
+    /** 防止多部署点与重试并发重入 */
     private static final AtomicBoolean deploying = new AtomicBoolean(false);
     /** 已排定一次重试，防止多个部署点重复排队 */
     private static final AtomicBoolean retryPending = new AtomicBoolean(false);
-    /** 重试上下文（补装需要 lpparam，而解锁广播回调里拿不到参数） */
+    /** 缓存加载参数，供异步重试与解锁广播补装使用 */
     private static volatile XC_LoadPackage.LoadPackageParam savedLpparam;
     private static volatile Context appContext;
     /** ACTION_USER_UNLOCKED 补装监听只注册一次 */
     private static final AtomicBoolean unlockReceiverArmed = new AtomicBoolean(false);
-    /** Provider 未就绪/存储不可用时的后台重试次数上限（之后转为等解锁事件补装） */
+    /** Provider 未就绪时的后台重试上限，超限后等待用户解锁补装 */
     private static final int MAX_SAFETY_RETRY = 8;
     private static final AtomicInteger safetyRetry = new AtomicInteger(0);
 
@@ -59,24 +62,20 @@ public class MainHook implements IXposedHookLoadPackage {
 
         Log.i(TAG, "检测到小米 SystemUI 进程加载，开始部署指纹快捷方式增强 Hook: " + lpparam.processName);
 
-        // 1. 若此刻 Application 已就绪，直接进入安全模式闸门
+        // 若 Application 已就绪则直接部署，否则挂载最早可用的 Context 回调
         Context ctx = currentApplication(lpparam);
         if (ctx != null) {
             deploy(lpparam, ctx);
             return;
         }
 
-        // 2. 否则挂到最早的可用 Context 回调点上，拿到 Context 后再过闸门
         if (!armContextCallbacks(lpparam)) {
             Log.e(TAG, "未能挂载任何 Context 回调点，本次启动放弃部署 Hook");
         }
     }
 
     /**
-     * 安全模式闸门：只有 SafetyGuard 判定允许，才真正安装 Hook。
-     *
-     * 本地崩溃哨兵在当前线程同步安装（无 IPC），Provider 查询迁移到后台 IPC 线程，
-     * 获批后再切回主线程安装 Hook 并回溯绑定宿主单例，彻底消除主线程同步等待锁/Binder ANR。
+     * 安全模式闸门：经 SafetyGuard 异步检查通过后再切回主线程安装 Hook，避免阻塞主线程。
      */
     private static void deploy(final XC_LoadPackage.LoadPackageParam lpparam, Context ctx) {
         if (concluded || lpparam == null || ctx == null) {
@@ -91,7 +90,7 @@ public class MainHook implements IXposedHookLoadPackage {
         savedLpparam = lpparam;
         appContext = resolvedCtx;
 
-        // 先在本地同步安装崩溃哨兵（纯本地反射，无跨进程调用）
+        // 先在当前线程同步安装本地崩溃哨兵（无 IPC）
         try {
             SafetyGuard.installCrashSentinel(resolvedCtx);
         } catch (Throwable ignored) {}
@@ -123,7 +122,7 @@ public class MainHook implements IXposedHookLoadPackage {
                 }
 
                 if (allowed == null) {
-                    // 状态暂不可查：后台线程指数退避重试，绝不阻塞/占用主线程
+                    // 状态暂不可查时在后台指数退避重试
                     deploying.set(false);
                     scheduleRetry();
                     return;
@@ -142,8 +141,7 @@ public class MainHook implements IXposedHookLoadPackage {
                     @Override
                     public void run() {
                         try {
-                            // 注册「运行期即时停用」执行器：崩溃哨兵凑够阈值的那一刻，
-                            // 由 SafetyGuard 直接回调这里，把已装好的 Hook 全部拆掉。
+                            // 注册运行期停用回调，供崩溃达阈值时立即卸载 Hook
                             SafetyGuard.setDeactivator(new Runnable() {
                                 @Override
                                 public void run() {
@@ -176,8 +174,7 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     /**
-     * 状态暂不可查时的后台重试：1s/2s/4s/…/30s 封顶，共约 2 分钟；
-     * 超限后不再空转，转入等待 ACTION_USER_UNLOCKED 解锁事件补装。
+     * Provider 暂不可达时的后台指数退避重试（1s 起，30s 封顶），超限后等待用户解锁事件补装。
      */
     private static void scheduleRetry() {
         if (!retryPending.compareAndSet(false, true)) {
@@ -193,8 +190,7 @@ public class MainHook implements IXposedHookLoadPackage {
         final long delay = Math.min(500L << attempt, 30000L);
         Log.w(TAG, "安全模式状态暂不可查，第 " + attempt + " 次重试将在 " + delay + "ms 后进行（后台线程）");
         try {
-            // 重试走 IpcExecutor 后台线程：模块进程可能被冻结/冷启动耗时数秒，
-            // 以前放主线程 postDelayed 有 SystemUI 输入 ANR 风险
+            // 在后台线程执行重试，避免模块进程冷启动阻塞 SystemUI 主线程
             IpcExecutor.runAsyncDelayed(new Runnable() {
                 @Override
                 public void run() {
@@ -214,12 +210,7 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     /**
-     * 注册 ACTION_USER_UNLOCKED 补装监听（进程级一次）。
-     *
-     * Direct Boot 场景：SystemUI 在用户解锁前启动，锁定期安全状态可能不可查；
-     * 用户解锁瞬间系统发出 ACTION_USER_UNLOCKED，此刻 CE/Provider 均就绪，
-     * 立即补装并刷新配置。若此前已装好（concluded=true），仅做一次配置热刷新，
-     * 把锁定期临时用的默认配置换成迁移后的用户真实配置。
+     * 注册 ACTION_USER_UNLOCKED 监听（进程级一次）：Direct Boot 解锁后补装 Hook 并刷新真实配置。
      */
     private static void armUnlockReceiver() {
         if (!unlockReceiverArmed.compareAndSet(false, true)) {
@@ -270,8 +261,7 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     /**
-     * 依次尝试 Application#attachBaseContext / Application#onCreate /
-     * Instrumentation#callApplicationOnCreate 三个回调点，任一触发即完成部署。
+     * 依次挂载 Application/Instrumentation 回调点，任一触发即完成部署。
      */
     private static boolean armContextCallbacks(XC_LoadPackage.LoadPackageParam lpparam) {
         boolean armed = false;

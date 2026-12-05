@@ -97,11 +97,13 @@ class ConfigMarketState {
     var requestGeneration by mutableIntStateOf(0)
 }
 
+/** 记忆并创建配置市场页面状态实例。 */
 @Composable
 fun rememberConfigMarketState(): ConfigMarketState {
     return remember { ConfigMarketState() }
 }
 
+/** 配置市场主页面：负责公开配置检索、筛选分页、详情预览、本地导入/应用及举报撤回流程。 */
 @Composable
 fun ConfigMarketPage(
     contentPadding: PaddingValues,
@@ -170,6 +172,7 @@ fun ConfigMarketPage(
             MarketSettings.hasManageToken(ctx, MarketSettings.KIND_CONFIG, item.id)
     }
 
+    // 重置分页并拉取配置市场首页数据（利用 requestGeneration 丢弃过期响应）
     fun loadFirstPage(queryOverride: String = marketState.searchQuery.trim()) {
         val gen = ++marketState.requestGeneration
         marketState.appliedQuery = queryOverride
@@ -203,6 +206,7 @@ fun ConfigMarketPage(
         }
     }
 
+    // 追加拉取下一页配置并按条目 ID 去重
     fun loadNextPage() {
         val curPage = marketState.pagination ?: return
         if (!curPage.hasMore || marketState.isLoading || marketState.isLoadingMore) return
@@ -672,6 +676,7 @@ fun ConfigMarketPage(
     }
 }
 
+/** 配置市场搜索与布局/材质/排序筛选卡片。 */
 @Composable
 private fun ConfigMarketFilterCard(
     searchQuery: String,
@@ -813,6 +818,7 @@ private fun ConfigMarketFilterCard(
     }
 }
 
+/** 单个配置市场条目的列表卡片。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConfigMarketItemCard(
@@ -953,6 +959,7 @@ private fun ConfigMarketItemCard(
     }
 }
 
+/** 配置详情弹窗：提供参数概览、配套快捷包入口、沙箱预览及下载导入操作。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConfigMarketDetailDialog(
@@ -1445,6 +1452,7 @@ private fun ConfigMarketDetailDialog(
 
 private class LinkedPackPreviewException(cause: Throwable) : Exception(cause)
 
+/** 关联配套快捷包时的沙箱预览模式选择弹窗。 */
 @Composable
 private fun ConfigPreviewModeDialog(
     linkedPack: MarketLinkedShortcutPack,

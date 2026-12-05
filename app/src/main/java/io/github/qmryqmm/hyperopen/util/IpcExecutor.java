@@ -14,12 +14,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * SystemUI 进程内的跨进程调用专用后台线程。
- *
- * 所有发往模块 App 的 ContentResolver.call() 都必须走这里，绝不能出现在
- * SystemUI 主线程 / 手势线程上：模块 App 进程经常被系统冻结（frozen）或已被杀，
- * Provider 响应前要先解冻 / 冷启动，耗时可达秒级；同期 system_server 的 binder
- * 线程若被其它模块拖慢，阻塞时间还会进一步放大，直接导致 SystemUI 输入 ANR。
+ * SystemUI 进程内专用的跨进程与后台任务调度器。
+ * ContentResolver.call() 等跨进程调用可能因模块进程被冻结而阻塞，严禁在主线程或手势线程执行。
  */
 public final class IpcExecutor {
     private static final String TAG = "HyperOpen_Ipc";
@@ -72,7 +68,7 @@ public final class IpcExecutor {
                             new ThreadPoolExecutor.CallerRunsPolicy() {
                                 @Override
                                 public void rejectedExecution(Runnable r, ThreadPoolExecutor e) {
-                                    // Avoid running blocking shortcut work back on main/gesture thread
+                                    // 拒绝回退到调用线程（主线程/手势线程）执行，改由溢出守护线程处理
                                     if (!e.isShutdown()) {
                                         Thread fallback = new Thread(r, "HyperOpen-Shortcut-Overflow");
                                         fallback.setDaemon(true);
@@ -104,6 +100,7 @@ public final class IpcExecutor {
         runAsyncDelayed(r, 0);
     }
 
+    /** 延迟指定毫秒后在后台串行 IPC 线程执行任务。 */
     public static void runAsyncDelayed(final Runnable r, long delayMs) {
         if (r == null) {
             return;

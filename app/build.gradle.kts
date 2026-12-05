@@ -1,3 +1,4 @@
+// HyperOpen App 模块构建配置
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -57,13 +58,12 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.11.0")
 
-    // ---- MIUIX 0.9.4（官方推荐模块化依赖）----
+    // MIUIX 0.9.4 模块化 UI 依赖
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
-    // 隐藏 API 豁免：让 App 进程也能反射 ViewRootImpl.createBackgroundBlurDrawable，
-    // 与 SystemUI 侧真实渲染完全同源（SurfaceFlinger 硬件毛玻璃）
+    // 隐藏 API 豁免：允许 App 进程反射硬件背景模糊接口，与 SystemUI 渲染同源
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
 
     testImplementation("junit:junit:4.13.2")

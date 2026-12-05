@@ -12,16 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 「启动 Activity (ACTIVITY)」动作的结构化 Intent 规格 —— actionPayload 的 JSON 形态。
- *
- * JSON 字段：
- * - action     : Intent Action（可空；编辑界面提供预设与自定义）
- * - data       : Data URI 字符串（可空）
- * - component  : 目标组件「仅类名」（可空；兼容旧数据「包名/类名」）
- * - packageName: 目标包名（可空；component 为空时按包名启动/解析）
- * - extras     : [{key,type,value}]，type ∈ string/int/long/bool/float
- * - newTask    : 是否加 Intent.FLAG_ACTIVITY_NEW_TASK（默认 true）
- * - useRoot    : 是否经 root（桥接 su）am start 打开（默认 false）
+ * 「启动 Activity」动作的结构化 Intent 规格（actionPayload 的 JSON 载体）。
+ * 包含 action、data、component、packageName、extras、newTask 与 useRoot 字段。
  */
 public final class ActivityLaunchSpec {
     private static final String TAG = "HyperOpen_ActivitySpec";
@@ -165,13 +157,7 @@ public final class ActivityLaunchSpec {
         return pkg.isEmpty() ? null : pkg;
     }
 
-    /**
-     * 规范化目标组件，容错三种输入：
-     * 1) "包名/类名"（旧数据兼容，标准 ComponentName.flatten 形式）
-     * 2) "类名"（如 com.follow.clash.MainActivity）—— 拼上「目标包名」
-     * 3) ".相对类名"（如 .MainActivity）—— 拼上「目标包名」前缀
-     * 解析不出来返回 null（例如只填了类名但没填包名）。
-     */
+    /** 规范化目标组件：兼容「包名/类名」、「类名」与「.相对类名」，无法解析返回 null */
     public ComponentName resolveComponent() {
         String comp = component == null ? "" : component.trim();
         if (comp.isEmpty()) return null;
@@ -184,11 +170,7 @@ public final class ActivityLaunchSpec {
         return new ComponentName(pkg, cls);
     }
 
-    /**
-     * 规范化 Action：带 '.' 的原样返回（标准全限定名或自定义 scheme action）；
-     * 不带 '.' 的简写（main/view/send/...，大小写不敏感）映射为 android.intent.action.*，
-     * SETTINGS 单独映射到 android.settings.SETTINGS。
-     */
+    /** 规范化 Action：含 '.' 原样返回，简写自动映射为 android.intent.action.*（SETTINGS 除外） */
     public static String normalizeAction(String action) {
         String a = action == null ? "" : action.trim();
         if (a.isEmpty()) return "";

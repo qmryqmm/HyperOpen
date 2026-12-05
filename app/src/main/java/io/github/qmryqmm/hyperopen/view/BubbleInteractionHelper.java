@@ -13,9 +13,8 @@ import io.github.qmryqmm.hyperopen.layout.StockFanPacking;
 import io.github.qmryqmm.hyperopen.util.FisheyeScale;
 
 /**
- * 真机 SystemUI 容器 ({@link CustomHyperOpenContainer}) 与应用内整体预览
- * ({@link io.github.qmryqmm.hyperopen.ui.HyperOpenPreviewView}) 共用的交互计算助手：
- * 统一封装扇区鱼眼、距离鱼眼、一级命中裁决及文件夹屏幕安全区计算，确保锁屏实机与预览 1:1 对齐。
+ * 真机容器 (CustomHyperOpenContainer) 与应用内预览 (HyperOpenPreviewView) 共用的交互计算助手，
+ * 统一封装扇区鱼眼、距离鱼眼、一级命中裁决及文件夹屏幕安全区计算。
  */
 public final class BubbleInteractionHelper {
 
@@ -46,7 +45,7 @@ public final class BubbleInteractionHelper {
         for (int i = 0, n = bubbles.size(); i < n; i++) {
             CircularBubbleView b = bubbles.get(i);
             float dist = (float) Math.hypot(touchX - b.targetX, touchY - b.targetY);
-            // 命中项锁定峰值：扇区内手指可能离图标中心很远，按距离衰减会抵消 maxScale
+            // 命中项锁定峰值，防止扇区内手指距图标中心较远时按距离衰减抵消 maxScale
             float scale = (b == closest)
                 ? maxScale
                 : FisheyeScale.scaleForDistance(dist, influenceRadiusPx, cfg.maxScale);
@@ -105,9 +104,7 @@ public final class BubbleInteractionHelper {
         }
     }
 
-    /**
-     * 在给定气泡集合中查找欧氏距离最近的一项，并把最小距离写入 {@code outMinDistance[0]}。
-     */
+    /** 在给定气泡集合中查找欧氏距离最近的一项，并将最小距离写入 outMinDistance[0] */
     public static CircularBubbleView findNearestBubble(
             List<CircularBubbleView> targets,
             float touchX,
@@ -132,8 +129,8 @@ public final class BubbleInteractionHelper {
     }
 
     /**
-     * 统一裁决一级气泡的三种互斥悬停命中模式（空心圆环扇区 / 原生系统扇区 / 经典距离鱼眼），
-     * 同步刷新鱼眼缩放、透明度与扇区高亮，并返回最终有效选中的气泡（未命中返回 null）。
+     * 裁决一级气泡的悬停命中模式（空心圆环扇区 / 原生系统扇区 / 经典距离鱼眼），
+     * 同步刷新鱼眼缩放、透明度与扇区高亮，并返回最终选中气泡（未命中返回 null）。
      */
     public static CircularBubbleView evaluateRootHover(
             List<CircularBubbleView> bubbles,
@@ -204,9 +201,7 @@ public final class BubbleInteractionHelper {
         return (closest != null && minDistance < hitDistanceThreshold) ? closest : null;
     }
 
-    /**
-     * 计算子气泡展开时的屏幕安全边框 [left, top, right, bottom]，兼顾状态栏、导航栏与刘海/挖孔屏安全区。
-     */
+    /** 计算子气泡展开时的屏幕安全区 [left, top, right, bottom]，兼顾系统栏与刘海/挖孔屏 */
     @SuppressWarnings("deprecation")
     public static float[] computeFolderSafeBounds(View hostView, float marginPx) {
         float w = hostView != null ? hostView.getWidth() : 0f;

@@ -5,11 +5,8 @@ import android.graphics.PointF;
 import java.util.List;
 
 /**
- * 文件夹展开态的保活几何与扇区模式动态远程护航判定。
- *
- * <p>真机容器（CustomHyperOpenContainer）与应用内预览（HyperOpenPreviewView）共用此类，
- * 用「父图标核心圈 + 子项迟滞保活圈 + 父→子胶囊走廊 + 相邻子项桥接走廊」替代单一 360° 大圆，
- * 并为扇区触发模式提供单调收缩的远程护航走廊，消除向无子项方向滑出时的超长拖曳距离。</p>
+ * 文件夹展开态的保活区域与扇区模式动态远程护航判定（真机容器与预览共用）。
+ * 组合父图标圈、子项圈与胶囊走廊替代单一 360° 大圆，减少向无子项方向滑出时的拖曳距离。
  */
 public final class FolderKeepAliveZone {
 
@@ -43,6 +40,7 @@ public final class FolderKeepAliveZone {
     private boolean remoteEscortActive;
     private float escortMaxDistToSkeleton;
 
+    /** 初始化核心保活区几何，并在允许时开启扇区模式的初始远程护航走廊。 */
     public FolderKeepAliveZone(float folderX,
                                float folderY,
                                List<PointF> subPoints,
@@ -102,11 +100,7 @@ public final class FolderKeepAliveZone {
         remoteEscortActive = false;
     }
 
-    /**
-     * 判定当前手指位置是否应当收起文件夹。
-     *
-     * @return true 表示手指已离开核心保活区（且未处于有效的远程接近护航走廊内），应立即收起
-     */
+    /** 判定当前手指位置是否应当收起文件夹；返回 true 表示已离开核心保活区及有效护航走廊。 */
     public boolean shouldDismiss(float touchX, float touchY) {
         if (isInCoreZone(touchX, touchY)) {
             remoteEscortActive = false;

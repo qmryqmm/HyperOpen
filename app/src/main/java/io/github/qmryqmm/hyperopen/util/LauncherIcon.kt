@@ -5,16 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * 桌面图标显隐控制。
- *
- * 承载 LAUNCHER 入口的是 manifest 里的 activity-alias（LauncherEntry），
- * 所以「隐藏图标」只是把该 alias 置为 disabled：MainActivity 本身仍带
- * `de.robv.android.xposed.category.MODULE_SETTINGS` 入口，依然能从 LSPosed
- * 管理器打开设置页把图标恢复回来，不会把自己锁在外面。
- *
- * 状态以系统的组件状态为唯一真相源（不落 SharedPreferences）：
- * 组件启用状态由 PackageManagerService 持久化，清 App 数据也不会丢，
- * 用 adb 改过之后回到设置页显示的也是桌面实际表现。
+ * 桌面图标显隐控制：通过禁用/启用 manifest 中的 activity-alias 实现，
+ * MainActivity 仍保留 MODULE_SETTINGS 入口以便从 LSPosed 恢复。
+ * 组件启用状态由 PackageManagerService 持久化，作为唯一状态源。
  */
 object LauncherIcon {
 
@@ -23,6 +16,7 @@ object LauncherIcon {
 
     private fun alias(ctx: Context): ComponentName = ComponentName(ctx.packageName, ALIAS_CLASS)
 
+    /** 判断桌面图标入口当前是否处于隐藏状态。 */
     fun isHidden(ctx: Context): Boolean = try {
         val state = ctx.packageManager.getComponentEnabledSetting(alias(ctx))
         state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
@@ -31,13 +25,7 @@ object LauncherIcon {
         false
     }
 
-    /**
-     * 切换桌面图标显隐。
-     *
-     * `DONT_KILL_APP` 是必需的：改组件状态默认会连带杀掉本进程，设置页会当场闪退。
-     *
-     * @return true 表示系统已接受新的组件状态；false 表示写入失败，调用方应回滚 UI。
-     */
+    /** 切换桌面图标显隐；必须携带 DONT_KILL_APP 以免系统修改组件状态后立即杀掉当前进程。 */
     fun setHidden(ctx: Context, hidden: Boolean): Boolean = try {
         val state = if (hidden) {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED

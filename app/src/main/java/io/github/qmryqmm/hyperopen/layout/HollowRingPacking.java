@@ -5,14 +5,12 @@ import android.graphics.PointF;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 单圈空心圆环布局：中心保持空心，所有图标沿一圈均匀排布。
- * 与 {@link CircularHoneycombPacking} 共享同一套间距语义。
- */
+/** 单圈空心圆环布局：中心留白，图标沿圆周均匀排布（与 CircularHoneycombPacking 共享间距语义）。 */
 public final class HollowRingPacking {
 
     private HollowRingPacking() {}
 
+    /** 在圆形区域内计算单圈均匀分布的图标中心坐标。 */
     public static List<PointF> calculatePoints(int count, float centerX, float centerY,
                                                float regionRadius, float iconSize,
                                                float spacingOffset, float density) {

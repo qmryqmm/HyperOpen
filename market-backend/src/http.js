@@ -1,7 +1,9 @@
+// HTTP 请求解析、CORS/安全响应头、摘要哈希与管理员鉴权工具
 import { MAX_PAYLOAD_BYTES, ValidationError } from "./validator.js";
 
 export const MAX_SEARCH_QUERY_LEN = 100;
 
+// 限流触发异常（429）与资源冲突异常（409）
 export class RateLimitError extends Error {
   constructor(message, retryAfterSeconds) {
     super(message);
@@ -20,6 +22,7 @@ export class ConflictError extends Error {
   }
 }
 
+// 公开接口与管理接口 CORS 及安全响应头构造
 export function publicCorsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
@@ -65,6 +68,7 @@ export function adminCorsHeaders(request, env, requestOrigin) {
   return headers;
 }
 
+// 标准 JSON 响应与错误响应封装
 export function jsonResponse(data, status = 200, extraHeaders = {}, baseHeaders = publicCorsHeaders()) {
   return new Response(JSON.stringify(data), {
     status,
@@ -109,6 +113,7 @@ export function adminErrorResponse(request, env, url, status, message, extra = {
   );
 }
 
+// SHA-256 摘要、常量时间比对与管理令牌生成
 export async function sha256Buffer(text) {
   const bytes = new TextEncoder().encode(text);
   return crypto.subtle.digest("SHA-256", bytes);
@@ -149,6 +154,7 @@ export function generateManageToken() {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+// 客户端 IP 加盐脱敏哈希，用于限流与防刷举报
 export async function getClientIpHash(request, env) {
   const cfIp = request.headers.get("CF-Connecting-IP");
   const xff = request.headers.get("X-Forwarded-For");
@@ -160,6 +166,7 @@ export async function getClientIpHash(request, env) {
   return sha256Hex(`hyperopen-market-ip-v1:${rawIp}`);
 }
 
+// 读取并校验作者身份请求头（X-Author-Secret）
 export async function readAuthorSecret(request, { required = true } = {}) {
   const raw = request.headers.get("X-Author-Secret");
   const secret = typeof raw === "string" ? raw.trim() : "";
@@ -174,6 +181,7 @@ export async function readAuthorSecret(request, { required = true } = {}) {
   return { secret, secretHash };
 }
 
+// 校验管理员 Bearer Token（使用常量时间比对）
 export async function verifyAdmin(request, env) {
   const expected = env?.ADMIN_TOKEN;
   if (typeof expected !== "string" || expected.length === 0) {
@@ -194,6 +202,7 @@ export async function verifyAdmin(request, env) {
   return { ok: true };
 }
 
+// 带 512 KB 体积上限的流式 JSON 请求体读取
 export async function readLimitedJsonBody(request, allowEmpty = false) {
   const contentLenHeader = request.headers.get("Content-Length");
   if (contentLenHeader !== null) {
@@ -253,6 +262,7 @@ export async function readLimitedJsonBody(request, allowEmpty = false) {
   }
 }
 
+// 查询转义、分页解析、ETag 匹配与唯一约束判断
 export function escapeLike(q) {
   return q.replace(/[\\%_]/g, "\\$&");
 }

@@ -14,6 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+/** 验证 HyperOpenConfig 多来源解析、旧版配置迁移、材质降级及快捷方式序列化逻辑。 */
 public class HyperOpenConfigTest {
 
     private static final class MapValueSource implements HyperOpenConfig.ValueSource {
@@ -269,7 +270,7 @@ public class HyperOpenConfigTest {
 
     @Test
     public void legacyMigrationAndOnceOnlyBlurBaselineHealingWorkCorrectly() {
-        // Without global_blur_radius -> v0.50 migration runs
+        // 缺少 global_blur_radius 时触发 v0.50 迁移
         MapValueSource legacy = new MapValueSource()
                 .put("bubble_blur_radius", 25)
                 .put("region_blur_radius", 40)
@@ -286,7 +287,7 @@ public class HyperOpenConfigTest {
         assertEquals(0.05f, migrated.headerGlassMatteAlpha, 1e-4f);
         assertTrue(migrated.blurBaselineHealed);
 
-        // With global_blur_radius=0, followGlobal=true, blurBaselineHealed=false -> heals once
+        // global_blur_radius=0、followGlobal=true 且未自愈时触发一次性基线修复
         MapValueSource trapped = new MapValueSource()
                 .put("global_blur_radius", 0)
                 .put("global_dim_alpha", 0f)
@@ -299,7 +300,7 @@ public class HyperOpenConfigTest {
         assertEquals(0.3f, healed.globalDimAlpha, 1e-4f);
         assertTrue(healed.blurBaselineHealed);
 
-        // Already healed -> explicit 0 is respected
+        // 已完成基线修复时保留显式设置的 0
         trapped.put("blur_baseline_healed", true);
         HyperOpenConfig explicitZero = HyperOpenConfig.fromValueSource(trapped, false, true);
         assertEquals(0, explicitZero.globalBlurRadius);
@@ -361,7 +362,7 @@ public class HyperOpenConfigTest {
         assertEquals(-6f, parsed.get(0).customOffsetY, 1e-4f);
         assertEquals(ShortcutItem.ACTION_FOLDER, parsed.get(1).actionType);
 
-        // Empty or corrupt JSON falls back to default shortcuts without throwing
+        // 空字符串或损坏 JSON 时回退默认快捷方式且不抛异常
         assertFalse(HyperOpenConfig.parseShortcutsJson("").isEmpty());
         assertFalse(HyperOpenConfig.parseShortcutsJson("{not-valid-json").isEmpty());
     }
