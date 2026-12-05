@@ -31,8 +31,8 @@ import io.github.qmryqmm.hyperopen.layout.StockFanPacking
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.util.BubbleBlurSpec
 import io.github.qmryqmm.hyperopen.util.BubblePanelAnimator
-import io.github.qmryqmm.hyperopen.util.FisheyeScale
 import io.github.qmryqmm.hyperopen.util.FolderChildAnimator
+import io.github.qmryqmm.hyperopen.view.BubbleInteractionHelper
 import io.github.qmryqmm.hyperopen.view.CircularBubbleView
 import io.github.qmryqmm.hyperopen.view.CircularRegionBackdropView
 import io.github.qmryqmm.hyperopen.view.SectorOverlayView
@@ -2197,111 +2197,6 @@ class HyperOpenPreviewView(
         triggerHaptic()
     }
 
-    /**
-     * 扇区式命中（空心圆环扇区 / 系统原生 Region 扇形）的鱼眼缩放与透明度应用。
-     *
-     * 这两条判定路径没有欧氏距离参与，命中完全由角度 / Region 多边形决定。旧实现只套用
-     * 选中强调倍率，导致「鱼眼最大放大倍率」在它们上面完全不生效。
-     * 现在统一走同一套鱼眼曲线：
-     * - 命中项：锁定峰值 [HyperOpenConfig.maxScale]（与手指在扇区内的位置无关）。扇面会一直
-     *   延伸到屏幕外，手指常离图标中心很远，若按距离衰减就会把峰值又抵消回去（这正是旧实现
-     *   失效的根因），因此命中即满峰值，最终倍率在所有布局下都等于 maxScale；
-     * - 未命中邻居：按各自中心距离余弦衰减，衰减快慢由感应辐射半径决定（调小半径即可
-     *   逼近「只放大命中图标」）；手指在扇区边界时仍能看到相邻图标微放大，
-     *   鱼眼透镜感不再被扇区判定切断。
-     *
-     * 未命中任何扇区（手指在中心取消区）时全部回到 1.0x 与常态透明度。
-     */
-    private fun applySectorFisheye(
-        touchX: Float,
-        touchY: Float,
-        closest: CircularBubbleView?,
-        influenceRadiusPx: Float
-    ) {
-        // 命中已由角度 / Region 判定完成，这里只负责缩放与透明度的连续过渡
-        val hit = closest
-        if (hit == null) {
-            // 手指落在中心取消区：完全回到常态，避免空放大造成「有目标」的错觉
-            for (b in bubbleViews) {
-                b.applyScale(1.0f)
-                b.setIconAlpha(config.iconAlpha)
-            }
-            return
-        }
-
-        val maxScale = FisheyeScale.peakScale(config.maxScale)
-        for (b in bubbleViews) {
-            val dist = Math.hypot((touchX - b.targetX).toDouble(), (touchY - b.targetY).toDouble()).toFloat()
-            // 命中项锁定峰值：扇区内手指可能离图标中心很远（扇面一直延伸到屏幕外），
-            // 若按距离衰减就会把 maxScale 又抵消回去，这正是旧实现失效的根因
-            val scale = if (b == hit) {
-                maxScale
-            } else {
-                FisheyeScale.scaleForDistance(dist, influenceRadiusPx, config.maxScale)
-            }
-            b.applyScale(scale)
-
-            b.setIconAlpha(
-                if (b == hit) {
-                    config.fisheyeZoomAlpha
-                } else {
-                    // 邻居透明度按距离在「常态 → 其他图标透明度」之间插值，与距离型布局手感一致
-                    val factor = FisheyeScale.cosineFactor(dist, influenceRadiusPx)
-                    config.iconAlpha + (config.fisheyeOtherAlpha - config.iconAlpha) * factor
-                }
-            )
-        }
-    }
-
-    /**
-     * 经典连续余弦鱼眼：缩放与透明度完全由各气泡中心到手指的距离决定。
-     *
-     * 一级气泡（蜂窝 / 弧形扇面 / 非扇区圆环 / 非扇区系统扇形）与文件夹二级子气泡
-     * 共用这同一份实现，保证两类图标的手感与视觉效果完全一致，子气泡没有任何额外的绘制效果。
-     * - 缩放：每个气泡独立按 scaleForDistance 连续衰减（命中气泡因为在阈值内距离很小，天然接近峰值）；
-     * - 透明度：最近气泡（在有效半径内）在 iconAlpha → fisheyeZoomAlpha 间插值，
-     *   其余气泡统一在 iconAlpha → fisheyeOtherAlpha 间按焦点系数插值。
-     */
-    private fun applyDistanceFisheye(
-        targets: List<CircularBubbleView>,
-        touchX: Float,
-        touchY: Float,
-        closest: CircularBubbleView?,
-        minDistance: Float,
-        influenceRadiusPx: Float,
-        hitDistanceThreshold: Float
-    ) {
-        val effectiveRadiusPx = maxOf(influenceRadiusPx, hitDistanceThreshold)
-        var focusFactor = 0f
-        if (closest != null && minDistance < effectiveRadiusPx) {
-            focusFactor = if (minDistance < hitDistanceThreshold) {
-                1.0f
-            } else {
-                FisheyeScale.cosineFactor(minDistance, effectiveRadiusPx)
-            }
-        }
-        val otherAlpha = config.iconAlpha + (config.fisheyeOtherAlpha - config.iconAlpha) * focusFactor
-
-        for (b in targets) {
-            val dist = Math.hypot((touchX - b.targetX).toDouble(), (touchY - b.targetY).toDouble()).toFloat()
-
-            val scale = FisheyeScale.scaleForDistance(dist, influenceRadiusPx, config.maxScale)
-
-            val currentAlpha = if (b == closest && dist < effectiveRadiusPx) {
-                val alphaFactor = if (dist < hitDistanceThreshold) {
-                    1.0f
-                } else {
-                    FisheyeScale.cosineFactor(dist, effectiveRadiusPx)
-                }
-                config.iconAlpha + (config.fisheyeZoomAlpha - config.iconAlpha) * alphaFactor
-            } else {
-                otherAlpha
-            }
-            b.applyScale(scale)
-            b.setIconAlpha(currentAlpha)
-        }
-    }
-
     private fun isSectorModeActive(): Boolean {
         if (isRingSectorActive()) return true
         return config.layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK &&
@@ -2332,65 +2227,23 @@ class HyperOpenPreviewView(
             return
         }
 
-        val isStockSystem = (config.layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK)
-        val useStockRegion = isStockSystem && config.stockSystemRegion
-
         val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
         val iconSizePx = dpToPx(config.iconSize.toFloat())
         val hitDistanceThreshold = iconSizePx * 0.95f
+        val activeSectorSpec = if (isRingSectorActive()) ringSectorSpec else null
 
-        var closest: CircularBubbleView? = null
-        var minDistance = Float.MAX_VALUE
+        val closest = BubbleInteractionHelper.evaluateRootHover(
+            bubbleViews, touchX, touchY,
+            lastFodX, lastFodY, lastRegionCenterY,
+            influenceRadiusPx, hitDistanceThreshold,
+            config, activeSectorSpec, stockSpecs, sectorOverlay
+        )
 
-        val sectorSpec = ringSectorSpec
-        val useRingSector = isRingSectorActive() && sectorSpec != null
-
-        if (useRingSector) {
-            // 空心圆环扇区触发：中心圆内取消，圆外按角度均分扇区命中。
-            // 命中不依赖欧氏距离，但缩放仍走统一鱼眼曲线，保证「鱼眼最大放大倍率」在本布局生效
-            val hitIndex = RingSectorPacking.findTouchedIndex(
-                sectorSpec,
-                touchX,
-                touchY,
-                lastFodX,
-                lastRegionCenterY
-            )
-            if (hitIndex >= 0 && hitIndex < bubbleViews.size) {
-                closest = bubbleViews[hitIndex]
-                minDistance = 0f
-            }
-            applySectorFisheye(touchX, touchY, closest, influenceRadiusPx)
-            val hlIdx = if (closest != null) bubbleViews.indexOf(closest) else -1
-            val hlCol = closest?.item?.resolveIconPrimaryColor() ?: 0
-            sectorOverlay.setHighlight(hlIdx, hlCol, config.sectorHighlightEnabled)
-        } else if (useStockRegion && stockSpecs.isNotEmpty()) {
-            sectorOverlay.setHighlight(-1, 0, false)
-            val hitIndex = StockFanPacking.findTouchedIndex(stockSpecs, touchX, touchY, lastFodX, lastFodY)
-            if (hitIndex >= 0 && hitIndex < bubbleViews.size) {
-                closest = bubbleViews[hitIndex]
-                minDistance = 0f
-            }
-            applySectorFisheye(touchX, touchY, closest, influenceRadiusPx)
-        } else {
-            sectorOverlay.setHighlight(-1, 0, false)
-            for (b in bubbleViews) {
-                val dist = Math.hypot((touchX - b.targetX).toDouble(), (touchY - b.targetY).toDouble()).toFloat()
-                if (dist < minDistance) {
-                    minDistance = dist
-                    closest = b
-                }
-            }
-
-            applyDistanceFisheye(bubbleViews, touchX, touchY, closest, minDistance, influenceRadiusPx, hitDistanceThreshold)
-        }
-
-        val isSelected = if (useRingSector || useStockRegion) (closest != null) else (closest != null && minDistance < hitDistanceThreshold)
-
-        if (isSelected) {
+        if (closest != null) {
             if (currentSelectedBubble != closest) {
                 currentSelectedBubble?.setSelectedState(false)
 
-                closest!!.setSelectedState(true)
+                closest.setSelectedState(true)
                 closest.bringToFront()
                 currentSelectedBubble = closest
 
@@ -2410,7 +2263,6 @@ class HyperOpenPreviewView(
                 HintTextStyler.apply(headerSubtitle, closest.item, false, config)
                 triggerSlideHaptic()
             } else if (
-                closest != null &&
                 ShortcutItem.ACTION_FOLDER.equals(closest.item.actionType) &&
                 !isEditMode &&
                 !isDraggingActive &&
@@ -2630,7 +2482,7 @@ class HyperOpenPreviewView(
     /**
      * 文件夹子气泡展开时的滑动命中计算。
      *
-     * 子气泡完全复用一级气泡的距离型鱼眼实现 [applyDistanceFisheye]（缩放、透明度、
+     * 子气泡完全复用 [BubbleInteractionHelper.applyDistanceFisheye]（缩放、透明度、
      * 命中阈值均一致，无任何额外绘制效果），仅命中判定对象换成子气泡集合。
      */
     private fun handleFolderSubBubbleMove(touchX: Float, touchY: Float) {
@@ -2638,19 +2490,14 @@ class HyperOpenPreviewView(
         val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
         // 与一级气泡一致的命中阈值（旧版 1.1x 是子气泡专属的宽松判定，会造成两者手感不一致）
         val threshold = iconSizePx * 0.95f
-        var closestSub: CircularBubbleView? = null
-        var minDist = Float.MAX_VALUE
-
-        for (sub in folderSubBubbles) {
-            val dist = Math.hypot((touchX - sub.targetX).toDouble(), (touchY - sub.targetY).toDouble()).toFloat()
-            if (dist < minDist) {
-                minDist = dist
-                closestSub = sub
-            }
-        }
+        val minDistOut = FloatArray(1)
+        val closestSub = BubbleInteractionHelper.findNearestBubble(folderSubBubbles, touchX, touchY, minDistOut)
+        val minDist = minDistOut[0]
 
         // 子气泡与一级气泡共用同一份距离型鱼眼缩放与透明度插值
-        applyDistanceFisheye(folderSubBubbles, touchX, touchY, closestSub, minDist, influenceRadiusPx, threshold)
+        BubbleInteractionHelper.applyDistanceFisheye(
+            folderSubBubbles, touchX, touchY, closestSub, minDist, influenceRadiusPx, threshold, config
+        )
 
         val hitSub = (closestSub != null && minDist < threshold)
         if (hitSub) {
@@ -2797,28 +2644,7 @@ class HyperOpenPreviewView(
     }
 
     private fun folderSafeBounds(): FloatArray {
-        val margin = dpToPx(8f)
-        var left = margin
-        var top = margin
-        var right = width - margin
-        var bottom = height - margin
-        val insets = rootWindowInsets
-        if (insets != null) {
-            @Suppress("DEPRECATION")
-            val systemInsets = insets.systemWindowInsets
-            left = maxOf(left, systemInsets.left.toFloat())
-            top = maxOf(top, systemInsets.top.toFloat())
-            right = minOf(right, width - systemInsets.right.toFloat())
-            bottom = minOf(bottom, height - systemInsets.bottom.toFloat())
-            val cutout = insets.displayCutout
-            if (cutout != null) {
-                left = maxOf(left, cutout.safeInsetLeft.toFloat())
-                top = maxOf(top, cutout.safeInsetTop.toFloat())
-                right = minOf(right, width - cutout.safeInsetRight.toFloat())
-                bottom = minOf(bottom, height - cutout.safeInsetBottom.toFloat())
-            }
-        }
-        return floatArrayOf(left, top, right, bottom)
+        return BubbleInteractionHelper.computeFolderSafeBounds(this, dpToPx(8f))
     }
 
     /** 组件模糊 + 全屏模糊的高斯近似叠加，与 SystemUI 真机侧同源。 */

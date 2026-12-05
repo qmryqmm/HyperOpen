@@ -1,11 +1,6 @@
 package io.github.qmryqmm.hyperopen.ui
 
-import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,59 +9,26 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -75,7 +37,6 @@ import io.github.qmryqmm.hyperopen.config.ConfigProfile
 import io.github.qmryqmm.hyperopen.config.ConfigProfileStore
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory
-import io.github.qmryqmm.hyperopen.layout.LayoutCapacity
 import io.github.qmryqmm.hyperopen.market.ConfigMarketImportDialog
 import io.github.qmryqmm.hyperopen.market.ConfigMarketImportMode
 import io.github.qmryqmm.hyperopen.market.ConfigMarketImportRequest
@@ -83,7 +44,6 @@ import io.github.qmryqmm.hyperopen.market.ConfigMarketPage
 import io.github.qmryqmm.hyperopen.market.ConfigMarketUploadDialog
 import io.github.qmryqmm.hyperopen.market.MarketApiClient
 import io.github.qmryqmm.hyperopen.market.MarketConfigSummary
-import io.github.qmryqmm.hyperopen.market.MarketSandboxFloatingBar
 import io.github.qmryqmm.hyperopen.market.MarketSandboxKind
 import io.github.qmryqmm.hyperopen.market.MarketSandboxPreview
 import io.github.qmryqmm.hyperopen.market.MarketShortcutPackDetail
@@ -97,66 +57,31 @@ import io.github.qmryqmm.hyperopen.market.hasDuplicateTargetInLocal
 import io.github.qmryqmm.hyperopen.market.rememberConfigMarketState
 import io.github.qmryqmm.hyperopen.market.rememberShortcutMarketState
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
-import io.github.qmryqmm.hyperopen.safety.SafetyStore
 import io.github.qmryqmm.hyperopen.ui.components.BackNavigationIcon
 import io.github.qmryqmm.hyperopen.ui.edit.PresetActionPickerDialog
-import io.github.qmryqmm.hyperopen.ui.edit.ShortcutEditPage
-import io.github.qmryqmm.hyperopen.ui.pages.ParamsPage
-import io.github.qmryqmm.hyperopen.ui.pages.FolderLayoutSettings
-import io.github.qmryqmm.hyperopen.ui.pages.FolderMotionSettings
-import io.github.qmryqmm.hyperopen.ui.pages.HapticSettings
-import io.github.qmryqmm.hyperopen.ui.pages.HeaderHintSettings
-import io.github.qmryqmm.hyperopen.ui.pages.MaterialSurfaceSettings
-import io.github.qmryqmm.hyperopen.ui.pages.PanelMotionSettings
-import io.github.qmryqmm.hyperopen.ui.pages.PermissionCheckPage
 import io.github.qmryqmm.hyperopen.ui.pages.BlurMaterialSettingsPage
-import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfileMultiSelectBottomBar
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfilesPage
-import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfileSelectionState
+import io.github.qmryqmm.hyperopen.ui.pages.ParamsPage
+import io.github.qmryqmm.hyperopen.ui.pages.PermissionCheckPage
 import io.github.qmryqmm.hyperopen.ui.pages.SettingsPage
 import io.github.qmryqmm.hyperopen.ui.pages.ShortcutLaunchLogPage
 import io.github.qmryqmm.hyperopen.ui.pages.ShortcutsManagementPage
 import io.github.qmryqmm.hyperopen.ui.pages.SoftGlassSettingsPage
-import io.github.qmryqmm.hyperopen.ui.pages.ShortcutsTreeState
-import io.github.qmryqmm.hyperopen.ui.pages.ShortcutMultiSelectBottomBar
-import io.github.qmryqmm.hyperopen.ui.pages.rememberShortcutsTreeState
-import io.github.qmryqmm.hyperopen.ui.pages.rememberConfigProfileSelectionState
 import io.github.qmryqmm.hyperopen.ui.pages.ThemeSettingsPage
-import io.github.qmryqmm.hyperopen.util.LiveWallpaperLoader
+import io.github.qmryqmm.hyperopen.ui.pages.rememberConfigProfileSelectionState
+import io.github.qmryqmm.hyperopen.ui.pages.rememberShortcutsTreeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Reset
-import top.yukonga.miuix.kmp.icon.extended.Scan
-import top.yukonga.miuix.kmp.icon.extended.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Share
-import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.UUID
 
 /**
@@ -178,144 +103,19 @@ fun HyperOpenApp(
 ) {
     val ctx = LocalContext.current
 
-    // 配置镜像状态
+    // 配置镜像状态容器
     val softGlassSupported = remember {
-        io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory.isSoftGlassSupported()
+        HyperOSMaterialFactory.isSoftGlassSupported()
     }
-    var materialStyle by remember {
-        mutableStateOf(
-            if (!softGlassSupported || initialConfig.materialStyle == HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR) {
-                HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR
-            } else {
-                HyperOpenConfig.MATERIAL_SOFT_GLASS
-            }
-        )
-    }
-    var offsetY by remember { mutableFloatStateOf(initialConfig.offsetY.toFloat()) }
-    var regionDiameter by remember { mutableFloatStateOf(initialConfig.regionDiameter.toFloat()) }
-    var showRegionBg by remember { mutableStateOf(initialConfig.showRegionBg) }
-    var showHeaderPill by remember { mutableStateOf(initialConfig.showHeaderPill) }
-    var showHeaderPillBg by remember { mutableStateOf(initialConfig.showHeaderPillBg) }
-    var headerTopMargin by remember { mutableFloatStateOf(initialConfig.headerTopMargin.toFloat()) }
-    var headerTitleSize by remember { mutableFloatStateOf(initialConfig.headerTitleSize.toFloat()) }
-    var headerSubtitleSize by remember { mutableFloatStateOf(initialConfig.headerSubtitleSize.toFloat()) }
-    var headerBlurRadius by remember { mutableFloatStateOf(initialConfig.headerBlurRadius.toFloat()) }
-    var headerTextCentered by remember { mutableStateOf(initialConfig.headerTextCentered) }
-    var iconSize by remember { mutableFloatStateOf(initialConfig.iconSize.toFloat()) }
-    var maxScale by remember { mutableFloatStateOf(initialConfig.maxScale) }
-    var influenceRadius by remember { mutableFloatStateOf(initialConfig.influenceRadius.toFloat()) }
-    var iconAlpha by remember { mutableFloatStateOf(initialConfig.iconAlpha) }
-    var fisheyeZoomAlpha by remember { mutableFloatStateOf(initialConfig.fisheyeZoomAlpha) }
-    var fisheyeOtherAlpha by remember { mutableFloatStateOf(initialConfig.fisheyeOtherAlpha) }
-    var iconCornerRadius by remember { mutableFloatStateOf(initialConfig.iconCornerRadius.toFloat()) }
-    var fullscreenBlurMaskAlpha by remember { mutableFloatStateOf(initialConfig.fullscreenBlurMaskAlpha) }
-    var fullscreenDimAlpha by remember { mutableFloatStateOf(initialConfig.fullscreenDimAlpha) }
-    var headerDimAlpha by remember { mutableFloatStateOf(initialConfig.headerDimAlpha) }
-    var regionDimAlpha by remember { mutableFloatStateOf(initialConfig.regionDimAlpha) }
-    var bubbleDimAlpha by remember { mutableFloatStateOf(initialConfig.bubbleDimAlpha) }
-    var showDelayMs by remember { mutableFloatStateOf(initialConfig.showDelayMs.toFloat()) }
-    var disableSystemEnterAnim by remember { mutableStateOf(initialConfig.disableSystemEnterAnim) }
-    var faceUnlockQuickOpen by remember { mutableStateOf(initialConfig.faceUnlockQuickOpen) }
-    var bleUnlockQuickOpen by remember { mutableStateOf(initialConfig.bleUnlockQuickOpen) }
-    var disableBleUnlockToast by remember { mutableStateOf(initialConfig.disableBleUnlockToast) }
-    var hapticEnabled by remember { mutableStateOf(initialConfig.hapticEnabled) }
-    var hapticStrength by remember { mutableFloatStateOf(initialConfig.hapticStrength.toFloat()) }
-    var hapticDurationMs by remember { mutableFloatStateOf(initialConfig.hapticDurationMs.toFloat()) }
-    var hapticMode by remember { mutableIntStateOf(initialConfig.hapticMode) }
-    var hapticSlideEnabled by remember { mutableStateOf(initialConfig.hapticSlideEnabled) }
-    var hapticSlideStrength by remember { mutableFloatStateOf(initialConfig.hapticSlideStrength.toFloat()) }
-    var hapticSlideDurationMs by remember { mutableFloatStateOf(initialConfig.hapticSlideDurationMs.toFloat()) }
-    var hapticSlideMode by remember { mutableIntStateOf(initialConfig.hapticSlideMode) }
-    var hapticStockWaveExpand by remember { mutableIntStateOf(initialConfig.hapticStockWaveExpand) }
-    var hapticStockWaveSlide by remember { mutableIntStateOf(initialConfig.hapticStockWaveSlide) }
-    var hapticBrakePulse by remember { mutableStateOf(initialConfig.hapticBrakePulse) }
-    var hapticDoubleGapMs by remember { mutableFloatStateOf(initialConfig.hapticDoubleGapMs.toFloat()) }
-    var hapticSlideBrakePulse by remember { mutableStateOf(initialConfig.hapticSlideBrakePulse) }
-    var hapticSlideDoubleGapMs by remember { mutableFloatStateOf(initialConfig.hapticSlideDoubleGapMs.toFloat()) }
-    var regionBlurRadius by remember { mutableFloatStateOf(initialConfig.regionBlurRadius.toFloat()) }
-    var iconSpacingOffset by remember { mutableFloatStateOf(initialConfig.iconSpacingOffset.toFloat()) }
-    var showBubbleBg by remember { mutableStateOf(initialConfig.showBubbleBg) }
-    var bubblePaddingPercent by remember { mutableFloatStateOf(initialConfig.bubblePaddingPercent.toFloat()) }
-    var bubbleBlurRadius by remember { mutableFloatStateOf(initialConfig.bubbleBlurRadius.toFloat()) }
-    var glyphPadEnabled by remember { mutableStateOf(initialConfig.glyphPadEnabled) }
-    var glyphPadColor by remember { mutableIntStateOf(initialConfig.glyphPadColor) }
-    var glyphPadMode by remember { mutableIntStateOf(initialConfig.glyphPadMode) }
-    var glassPreset by remember { mutableIntStateOf(initialConfig.glassPreset) }
-    var glassRefractIor by remember { mutableFloatStateOf(initialConfig.glassRefractIor) }
-    var glassThickness by remember { mutableFloatStateOf(initialConfig.glassThickness) }
-    var glassSpecular by remember { mutableFloatStateOf(initialConfig.glassSpecular) }
-    var glassMatteAlpha by remember { mutableFloatStateOf(initialConfig.glassMatteAlpha) }
-    var glassBorderLight by remember { mutableFloatStateOf(initialConfig.glassBorderLight) }
-    var glassBackgroundSaturation by remember { mutableFloatStateOf(initialConfig.glassBackgroundSaturation) }
-    var glassBackgroundBrightness by remember { mutableFloatStateOf(initialConfig.glassBackgroundBrightness) }
-    var glassBackgroundBurn by remember { mutableFloatStateOf(initialConfig.glassBackgroundBurn) }
-    var glassMatteWhiteMix by remember { mutableFloatStateOf(initialConfig.glassMatteWhiteMix) }
-    var glassMatteColorMix by remember { mutableFloatStateOf(initialConfig.glassMatteColorMix) }
-    var glassMatteColorPower by remember { mutableFloatStateOf(initialConfig.glassMatteColorPower) }
-    var glassEdgeRange by remember { mutableFloatStateOf(initialConfig.glassEdgeRange) }
-    var glassEdgePower by remember { mutableFloatStateOf(initialConfig.glassEdgePower) }
-    var glassReflectOffset by remember { mutableFloatStateOf(initialConfig.glassReflectOffset) }
-    // 全局模糊材质 / 跟随全局开关 / per-component matteAlpha
-    var globalBlurRadius by remember { mutableFloatStateOf(initialConfig.globalBlurRadius.toFloat()) }
-    var globalDimAlpha by remember { mutableFloatStateOf(initialConfig.globalDimAlpha) }
-    var bubbleMaterialFollowGlobal by remember { mutableStateOf(initialConfig.bubbleMaterialFollowGlobal) }
-    var regionMaterialFollowGlobal by remember { mutableStateOf(initialConfig.regionMaterialFollowGlobal) }
-    var headerMaterialFollowGlobal by remember { mutableStateOf(initialConfig.headerMaterialFollowGlobal) }
-    var bubbleGlassMatteAlpha by remember { mutableFloatStateOf(initialConfig.bubbleGlassMatteAlpha) }
-    var regionGlassMatteAlpha by remember { mutableFloatStateOf(initialConfig.regionGlassMatteAlpha) }
-    var headerGlassMatteAlpha by remember { mutableFloatStateOf(initialConfig.headerGlassMatteAlpha) }
-    var themeMode by remember { mutableStateOf(initialConfig.themeMode) }
-    var monetColors by remember { mutableStateOf(initialConfig.monetColors) }
-    var barBlur by remember { mutableStateOf(initialConfig.barBlur) }
-    var floatingNavBar by remember { mutableStateOf(initialConfig.floatingNavBar) }
-    var predictiveBack by remember { mutableStateOf(initialConfig.predictiveBack) }
-    var maxIconCount by remember { mutableStateOf(initialConfig.maxIconCount.toFloat()) }
-    var layoutStyle by remember { mutableStateOf(initialConfig.layoutStyle) }
-    var stockSystemRegion by remember { mutableStateOf(initialConfig.stockSystemRegion) }
-    var ringSectorMode by remember { mutableStateOf(initialConfig.ringSectorMode) }
-    var sectorLineColor by remember { mutableIntStateOf(initialConfig.sectorLineColor) }
-    var sectorLineAlpha by remember { mutableStateOf(initialConfig.sectorLineAlpha) }
-    var sectorDashLength by remember { mutableStateOf(initialConfig.sectorDashLength.toFloat()) }
-    var sectorDashGap by remember { mutableStateOf(initialConfig.sectorDashGap.toFloat()) }
-    var sectorLineWidth by remember { mutableStateOf(initialConfig.sectorLineWidth) }
-    var sectorHighlightEnabled by remember { mutableStateOf(initialConfig.sectorHighlightEnabled) }
-    var animDurationMs by remember { mutableFloatStateOf(initialConfig.animDurationMs.toFloat()) }
-    var panelExpandAnimType by remember { mutableIntStateOf(initialConfig.panelExpandAnimType) }
-    var panelExpandStaggerMs by remember { mutableFloatStateOf(initialConfig.panelExpandStaggerMs.toFloat()) }
-    var dismissAnimEnabled by remember { mutableStateOf(initialConfig.dismissAnimEnabled) }
-    var panelCollapseAnimType by remember { mutableIntStateOf(initialConfig.panelCollapseAnimType) }
-    var panelCollapseDurationMs by remember { mutableFloatStateOf(initialConfig.panelCollapseDurationMs.toFloat()) }
-    var panelCollapseStaggerMs by remember { mutableFloatStateOf(initialConfig.panelCollapseStaggerMs.toFloat()) }
-    var panelSelectedPopScale by remember { mutableFloatStateOf(initialConfig.panelSelectedPopScale) }
-    var globalHintColorMode by remember { mutableIntStateOf(initialConfig.globalHintColorMode) }
-    var globalHintCustomColor by remember { mutableIntStateOf(initialConfig.globalHintCustomColor) }
-    var defaultHintTextStroke by remember { mutableFloatStateOf(initialConfig.defaultHintTextStroke.toFloat()) }
-    var defaultHintTextShadow by remember { mutableFloatStateOf(initialConfig.defaultHintTextShadow.toFloat()) }
-    var defaultHintTextWeight by remember { mutableIntStateOf(initialConfig.defaultHintTextWeight) }
-    var defaultHintTextLetterSpacing by remember { mutableFloatStateOf(initialConfig.defaultHintTextLetterSpacing) }
-    var defaultShowHintTitle by remember { mutableStateOf(initialConfig.defaultShowHintTitle) }
-    var defaultShowHintSubtitle by remember { mutableStateOf(initialConfig.defaultShowHintSubtitle) }
-    var folderHoverDelayMs by remember { mutableFloatStateOf(initialConfig.folderHoverDelayMs.toFloat()) }
-    var folderChildDisplayRangeScale by remember { mutableFloatStateOf(initialConfig.folderChildDisplayRangeScale) }
-    var folderChildDirectionMode by remember { mutableIntStateOf(initialConfig.folderChildDirectionMode) }
-    var folderChildDirectionOffsetDeg by remember { mutableFloatStateOf(initialConfig.folderChildDirectionOffsetDeg) }
-    var folderChildOrderMode by remember { mutableIntStateOf(initialConfig.folderChildOrderMode) }
-    var folderChildMinGapDp by remember { mutableFloatStateOf(initialConfig.folderChildMinGapDp.toFloat()) }
-    var folderChildSizeScale by remember { mutableFloatStateOf(initialConfig.folderChildSizeScale) }
-    var folderChildExpandAnimType by remember { mutableIntStateOf(initialConfig.folderChildExpandAnimType) }
-    var folderChildExpandDurationMs by remember { mutableFloatStateOf(initialConfig.folderChildExpandDurationMs.toFloat()) }
-    var folderChildExpandStaggerMs by remember { mutableFloatStateOf(initialConfig.folderChildExpandStaggerMs.toFloat()) }
-    var folderChildCollapseAnimType by remember { mutableIntStateOf(initialConfig.folderChildCollapseAnimType) }
-    var folderChildCollapseDurationMs by remember { mutableFloatStateOf(initialConfig.folderChildCollapseDurationMs.toFloat()) }
-    var folderChildCollapseStaggerMs by remember { mutableFloatStateOf(initialConfig.folderChildCollapseStaggerMs.toFloat()) }
-    var folderChildStartScale by remember { mutableFloatStateOf(initialConfig.folderChildStartScale) }
-    var folderChildOvershoot by remember { mutableFloatStateOf(initialConfig.folderChildOvershoot) }
-    val shortcuts = remember { mutableStateListOf<ShortcutItem>().apply { addAll(initialConfig.shortcuts) } }
+    val state = rememberHyperOpenConfigState(initialConfig, softGlassSupported)
+    val shortcuts = state.shortcuts
     var safetyTick by remember { mutableStateOf(0) }
     var page by remember { mutableStateOf(0) }
     var showResetDefaultsDialog by remember { mutableStateOf(false) }
     var showResetShortcutsDialog by remember { mutableStateOf(false) }
-    val configProfiles = remember { mutableStateListOf<ConfigProfile>() }
+    val configProfiles = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateListOf<ConfigProfile>()
+    }
     val configProfileSelectionState = rememberConfigProfileSelectionState()
     var activeConfigProfileId by remember { mutableStateOf("") }
     var configRevision by remember { mutableIntStateOf(0) }
@@ -337,125 +137,8 @@ fun HyperOpenApp(
         persistTracker.pendingWriteShortcuts = false
 
         val c = HyperOpenConfig.loadFromApp(ctx, needShortcuts)
-        c.materialStyle = materialStyle
-        c.offsetY = offsetY.toInt()
-        c.regionDiameter = regionDiameter.toInt()
-        c.showRegionBg = showRegionBg
-        c.showHeaderPill = showHeaderPill
-        c.showHeaderPillBg = showHeaderPillBg
-        c.headerTopMargin = headerTopMargin.toInt()
-        c.headerTitleSize = headerTitleSize.toInt()
-        c.headerSubtitleSize = headerSubtitleSize.toInt()
-        c.headerBlurRadius = headerBlurRadius.toInt()
-        c.headerTextCentered = headerTextCentered
-        c.iconSize = iconSize.toInt()
-        c.maxIconCount = maxIconCount.toInt()
-        c.layoutStyle = layoutStyle
-        c.stockSystemRegion = stockSystemRegion
-        c.ringSectorMode = ringSectorMode
-        c.sectorLineColor = sectorLineColor
-        c.sectorLineAlpha = sectorLineAlpha
-        c.sectorDashLength = sectorDashLength.toInt()
-        c.sectorDashGap = sectorDashGap.toInt()
-        c.sectorLineWidth = sectorLineWidth
-        c.sectorHighlightEnabled = sectorHighlightEnabled
-        c.animDurationMs = animDurationMs.toInt()
-        c.panelExpandAnimType = panelExpandAnimType
-        c.panelExpandStaggerMs = panelExpandStaggerMs.toInt()
-        c.dismissAnimEnabled = dismissAnimEnabled
-        c.panelCollapseAnimType = panelCollapseAnimType
-        c.panelCollapseDurationMs = panelCollapseDurationMs.toInt()
-        c.panelCollapseStaggerMs = panelCollapseStaggerMs.toInt()
-        c.panelSelectedPopScale = panelSelectedPopScale
-        c.globalHintColorMode = globalHintColorMode
-        c.globalHintCustomColor = globalHintCustomColor
-        c.defaultHintTextStroke = defaultHintTextStroke.toInt()
-        c.defaultHintTextShadow = defaultHintTextShadow.toInt()
-        c.defaultHintTextWeight = defaultHintTextWeight
-        c.defaultHintTextLetterSpacing = defaultHintTextLetterSpacing
-        c.defaultShowHintTitle = defaultShowHintTitle
-        c.defaultShowHintSubtitle = defaultShowHintSubtitle
-        c.folderHoverDelayMs = folderHoverDelayMs.toInt()
-        c.folderChildDisplayRangeScale = folderChildDisplayRangeScale
-        c.folderChildDirectionMode = folderChildDirectionMode
-        c.folderChildDirectionOffsetDeg = folderChildDirectionOffsetDeg
-        c.folderChildOrderMode = folderChildOrderMode
-        c.folderChildMinGapDp = folderChildMinGapDp.toInt()
-        c.folderChildSizeScale = folderChildSizeScale
-        c.folderChildExpandAnimType = folderChildExpandAnimType
-        c.folderChildExpandDurationMs = folderChildExpandDurationMs.toInt()
-        c.folderChildExpandStaggerMs = folderChildExpandStaggerMs.toInt()
-        c.folderChildCollapseAnimType = folderChildCollapseAnimType
-        c.folderChildCollapseDurationMs = folderChildCollapseDurationMs.toInt()
-        c.folderChildCollapseStaggerMs = folderChildCollapseStaggerMs.toInt()
-        c.folderChildStartScale = folderChildStartScale
-        c.folderChildOvershoot = folderChildOvershoot
-        c.maxScale = maxScale
-        c.influenceRadius = influenceRadius.toInt()
-        c.iconAlpha = iconAlpha
-        c.fisheyeZoomAlpha = fisheyeZoomAlpha
-        c.fisheyeOtherAlpha = fisheyeOtherAlpha
-        c.iconCornerRadius = iconCornerRadius.toInt().coerceIn(0, 50)
-        c.fullscreenBlurMaskAlpha = fullscreenBlurMaskAlpha
-        c.fullscreenDimAlpha = fullscreenDimAlpha
-        c.headerDimAlpha = headerDimAlpha
-        c.regionDimAlpha = regionDimAlpha
-        c.bubbleDimAlpha = bubbleDimAlpha
-        c.showDelayMs = showDelayMs.toInt()
-        c.disableSystemEnterAnim = disableSystemEnterAnim
-        c.faceUnlockQuickOpen = faceUnlockQuickOpen
-        c.bleUnlockQuickOpen = bleUnlockQuickOpen
-        c.disableBleUnlockToast = disableBleUnlockToast
-        c.hapticEnabled = hapticEnabled
-        c.hapticStrength = hapticStrength.toInt()
-        c.hapticDurationMs = hapticDurationMs.toInt()
-        c.hapticMode = hapticMode
-        c.hapticStockWaveExpand = hapticStockWaveExpand
-        c.hapticBrakePulse = hapticBrakePulse
-        c.hapticDoubleGapMs = hapticDoubleGapMs.toInt()
-        c.hapticSlideEnabled = hapticSlideEnabled
-        c.hapticSlideStrength = hapticSlideStrength.toInt()
-        c.hapticSlideDurationMs = hapticSlideDurationMs.toInt()
-        c.hapticSlideMode = hapticSlideMode
-        c.hapticStockWaveSlide = hapticStockWaveSlide
-        c.hapticSlideBrakePulse = hapticSlideBrakePulse
-        c.hapticSlideDoubleGapMs = hapticSlideDoubleGapMs.toInt()
-        c.regionBlurRadius = regionBlurRadius.toInt()
-        c.iconSpacingOffset = iconSpacingOffset.toInt()
-        c.showBubbleBg = showBubbleBg
-        c.bubblePaddingPercent = bubblePaddingPercent.toInt()
-        c.bubbleBlurRadius = bubbleBlurRadius.toInt()
-        c.glyphPadEnabled = glyphPadEnabled
-        c.glyphPadColor = glyphPadColor
-        c.glyphPadMode = glyphPadMode
-        c.glassPreset = glassPreset
-        c.glassRefractIor = glassRefractIor
-        c.glassThickness = glassThickness
-        c.glassSpecular = glassSpecular
-        c.glassMatteAlpha = glassMatteAlpha
-        c.glassBorderLight = glassBorderLight
-        c.glassBackgroundSaturation = glassBackgroundSaturation
-        c.glassBackgroundBrightness = glassBackgroundBrightness
-        c.glassBackgroundBurn = glassBackgroundBurn
-        c.glassMatteWhiteMix = glassMatteWhiteMix
-        c.glassMatteColorMix = glassMatteColorMix
-        c.glassMatteColorPower = glassMatteColorPower
-        c.glassEdgeRange = glassEdgeRange
-        c.glassEdgePower = glassEdgePower
-        c.glassReflectOffset = glassReflectOffset
-        c.globalBlurRadius = globalBlurRadius.toInt()
-        c.globalDimAlpha = globalDimAlpha
-        c.bubbleMaterialFollowGlobal = bubbleMaterialFollowGlobal
-        c.regionMaterialFollowGlobal = regionMaterialFollowGlobal
-        c.headerMaterialFollowGlobal = headerMaterialFollowGlobal
-        c.bubbleGlassMatteAlpha = bubbleGlassMatteAlpha
-        c.regionGlassMatteAlpha = regionGlassMatteAlpha
-        c.headerGlassMatteAlpha = headerGlassMatteAlpha
-        c.themeMode = themeMode
-        c.monetColors = monetColors
-        c.barBlur = barBlur
-        c.floatingNavBar = floatingNavBar
-        c.predictiveBack = predictiveBack
+        state.writeParamsTo(c)
+        state.writeAppUiPrefsTo(c)
         if (needShortcuts) {
             c.shortcuts = ArrayList(shortcuts)
         }
@@ -646,23 +329,8 @@ fun HyperOpenApp(
     // ── 布局容量联动（方案 A）：几何参数决定「图标数量」滑块上限，超额值就地钳制使滑块位置随容量移动 ──
     // 容量探针与排布引擎同源（同一 dpToPx 管道的 px 值），弧形扇面无几何上限恒为 15
     val density = ctx.resources.displayMetrics.density
-
-    fun computeLayoutCapacity(): Int = LayoutCapacity.maxFeasibleCount(
-        layoutStyle,
-        (regionDiameter / 2f) * density,
-        iconSize * density,
-        iconSpacingOffset * density,
-        density,
-    )
-
-    val iconCapacity = computeLayoutCapacity()
+    val iconCapacity = state.computeLayoutCapacity(density)
     val enabledShortcutsCount = shortcuts.count { it.enabled }
-
-    /** 钳制「图标数量」到当前容量内（0=全部显示永不钳制）；调用方负责 persist() */
-    fun clampIconCountToCapacity() {
-        val cap = computeLayoutCapacity()
-        if (maxIconCount > cap) maxIconCount = cap.toFloat()
-    }
 
     // 排版预览页：视图引用（返回确认弹窗需调用 commitLayoutChanges/discardLayoutChanges）与「是否保存」弹窗开关
     var previewViewRef by remember { mutableStateOf<HyperOpenPreviewView?>(null) }
@@ -749,9 +417,9 @@ fun HyperOpenApp(
 
     // 进入时校准一次：旧配置的「图标数量」可能超过当前几何容量（仅超出时钳制+持久化，0=全部显示不动）
     LaunchedEffect(Unit) {
-        val cap = computeLayoutCapacity()
-        if (maxIconCount > cap) {
-            maxIconCount = cap.toFloat()
+        val cap = state.computeLayoutCapacity(density)
+        if (state.maxIconCount > cap) {
+            state.maxIconCount = cap.toFloat()
             persistParamsImmediate()
         }
     }
@@ -762,138 +430,13 @@ fun HyperOpenApp(
         applyAppUiPrefs: Boolean,
         applyParams: Boolean = true,
     ) {
-        if (applyParams) {
-            materialStyle = if (!softGlassSupported || config.materialStyle == HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR) {
-                HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR
-            } else {
-                HyperOpenConfig.MATERIAL_SOFT_GLASS
-            }
-            offsetY = config.offsetY.toFloat()
-            regionDiameter = config.regionDiameter.toFloat()
-            showRegionBg = config.showRegionBg
-            showHeaderPill = config.showHeaderPill
-            showHeaderPillBg = config.showHeaderPillBg
-            headerTopMargin = config.headerTopMargin.toFloat()
-            headerTitleSize = config.headerTitleSize.toFloat()
-            headerSubtitleSize = config.headerSubtitleSize.toFloat()
-            headerBlurRadius = config.headerBlurRadius.toFloat()
-            headerTextCentered = config.headerTextCentered
-            iconSize = config.iconSize.toFloat()
-            maxIconCount = config.maxIconCount.toFloat()
-            layoutStyle = config.layoutStyle
-            stockSystemRegion = config.stockSystemRegion
-            ringSectorMode = config.ringSectorMode
-            sectorLineColor = config.sectorLineColor
-            sectorLineAlpha = config.sectorLineAlpha
-            sectorDashLength = config.sectorDashLength.toFloat()
-            sectorDashGap = config.sectorDashGap.toFloat()
-            sectorLineWidth = config.sectorLineWidth
-            sectorHighlightEnabled = config.sectorHighlightEnabled
-            animDurationMs = config.animDurationMs.toFloat()
-            panelExpandAnimType = config.panelExpandAnimType
-            panelExpandStaggerMs = config.panelExpandStaggerMs.toFloat()
-            dismissAnimEnabled = config.dismissAnimEnabled
-            panelCollapseAnimType = config.panelCollapseAnimType
-            panelCollapseDurationMs = config.panelCollapseDurationMs.toFloat()
-            panelCollapseStaggerMs = config.panelCollapseStaggerMs.toFloat()
-            panelSelectedPopScale = config.panelSelectedPopScale
-            globalHintColorMode = config.globalHintColorMode
-            globalHintCustomColor = config.globalHintCustomColor
-            defaultHintTextStroke = config.defaultHintTextStroke.toFloat()
-            defaultHintTextShadow = config.defaultHintTextShadow.toFloat()
-            defaultHintTextWeight = config.defaultHintTextWeight
-            defaultHintTextLetterSpacing = config.defaultHintTextLetterSpacing
-            defaultShowHintTitle = config.defaultShowHintTitle
-            defaultShowHintSubtitle = config.defaultShowHintSubtitle
-            folderHoverDelayMs = config.folderHoverDelayMs.toFloat()
-            folderChildDisplayRangeScale = config.folderChildDisplayRangeScale
-            folderChildDirectionMode = config.folderChildDirectionMode
-            folderChildDirectionOffsetDeg = config.folderChildDirectionOffsetDeg
-            folderChildOrderMode = config.folderChildOrderMode
-            folderChildMinGapDp = config.folderChildMinGapDp.toFloat()
-            folderChildSizeScale = config.folderChildSizeScale
-            folderChildExpandAnimType = config.folderChildExpandAnimType
-            folderChildExpandDurationMs = config.folderChildExpandDurationMs.toFloat()
-            folderChildExpandStaggerMs = config.folderChildExpandStaggerMs.toFloat()
-            folderChildCollapseAnimType = config.folderChildCollapseAnimType
-            folderChildCollapseDurationMs = config.folderChildCollapseDurationMs.toFloat()
-            folderChildCollapseStaggerMs = config.folderChildCollapseStaggerMs.toFloat()
-            folderChildStartScale = config.folderChildStartScale
-            folderChildOvershoot = config.folderChildOvershoot
-            maxScale = config.maxScale
-            influenceRadius = config.influenceRadius.toFloat()
-            iconAlpha = config.iconAlpha
-            fisheyeZoomAlpha = config.fisheyeZoomAlpha
-            fisheyeOtherAlpha = config.fisheyeOtherAlpha
-            iconCornerRadius = config.iconCornerRadius.toFloat()
-            fullscreenBlurMaskAlpha = config.fullscreenBlurMaskAlpha
-            fullscreenDimAlpha = config.fullscreenDimAlpha
-            headerDimAlpha = config.headerDimAlpha
-            regionDimAlpha = config.regionDimAlpha
-            bubbleDimAlpha = config.bubbleDimAlpha
-            showDelayMs = config.showDelayMs.toFloat()
-            disableSystemEnterAnim = config.disableSystemEnterAnim
-            faceUnlockQuickOpen = config.faceUnlockQuickOpen
-            bleUnlockQuickOpen = config.bleUnlockQuickOpen
-            disableBleUnlockToast = config.disableBleUnlockToast
-            hapticEnabled = config.hapticEnabled
-            hapticStrength = config.hapticStrength.toFloat()
-            hapticDurationMs = config.hapticDurationMs.toFloat()
-            hapticMode = config.hapticMode
-            hapticStockWaveExpand = config.hapticStockWaveExpand
-            hapticBrakePulse = config.hapticBrakePulse
-            hapticDoubleGapMs = config.hapticDoubleGapMs.toFloat()
-            hapticSlideEnabled = config.hapticSlideEnabled
-            hapticSlideStrength = config.hapticSlideStrength.toFloat()
-            hapticSlideDurationMs = config.hapticSlideDurationMs.toFloat()
-            hapticSlideMode = config.hapticSlideMode
-            hapticStockWaveSlide = config.hapticStockWaveSlide
-            hapticSlideBrakePulse = config.hapticSlideBrakePulse
-            hapticSlideDoubleGapMs = config.hapticSlideDoubleGapMs.toFloat()
-            regionBlurRadius = config.regionBlurRadius.toFloat()
-            iconSpacingOffset = config.iconSpacingOffset.toFloat()
-            showBubbleBg = config.showBubbleBg
-            bubblePaddingPercent = config.bubblePaddingPercent.toFloat()
-            bubbleBlurRadius = config.bubbleBlurRadius.toFloat()
-            glyphPadEnabled = config.glyphPadEnabled
-            glyphPadColor = config.glyphPadColor
-            glyphPadMode = config.glyphPadMode
-            glassPreset = config.glassPreset
-            glassRefractIor = config.glassRefractIor
-            glassThickness = config.glassThickness
-            glassSpecular = config.glassSpecular
-            glassMatteAlpha = config.glassMatteAlpha
-            glassBorderLight = config.glassBorderLight
-            glassBackgroundSaturation = config.glassBackgroundSaturation
-            glassBackgroundBrightness = config.glassBackgroundBrightness
-            glassBackgroundBurn = config.glassBackgroundBurn
-            glassMatteWhiteMix = config.glassMatteWhiteMix
-            glassMatteColorMix = config.glassMatteColorMix
-            glassMatteColorPower = config.glassMatteColorPower
-            glassEdgeRange = config.glassEdgeRange
-            glassEdgePower = config.glassEdgePower
-            glassReflectOffset = config.glassReflectOffset
-            globalBlurRadius = config.globalBlurRadius.toFloat()
-            globalDimAlpha = config.globalDimAlpha
-            bubbleMaterialFollowGlobal = config.bubbleMaterialFollowGlobal
-            regionMaterialFollowGlobal = config.regionMaterialFollowGlobal
-            headerMaterialFollowGlobal = config.headerMaterialFollowGlobal
-            bubbleGlassMatteAlpha = config.bubbleGlassMatteAlpha
-            regionGlassMatteAlpha = config.regionGlassMatteAlpha
-            headerGlassMatteAlpha = config.headerGlassMatteAlpha
-        }
-        if (applyAppUiPrefs) {
-            themeMode = config.themeMode
-            monetColors = config.monetColors
-            barBlur = config.barBlur
-            floatingNavBar = config.floatingNavBar
-            predictiveBack = config.predictiveBack
-        }
-        if (applyShortcuts) {
-            shortcuts.clear()
-            shortcuts.addAll(config.shortcuts)
-            shortcutsTreeState.interactionState.clearSelection()
-        }
+        state.applyFrom(
+            config = config,
+            applyShortcuts = applyShortcuts,
+            applyAppUiPrefs = applyAppUiPrefs,
+            applyParams = applyParams,
+            onShortcutsReplaced = { shortcutsTreeState.interactionState.clearSelection() },
+        )
     }
 
     fun createConfigProfile(name: String) {
@@ -994,9 +537,9 @@ fun HyperOpenApp(
                             applyParams = applyParams,
                         )
                         val clamped = if (applyParams) {
-                            val cap = computeLayoutCapacity()
-                            if (maxIconCount > cap) {
-                                maxIconCount = cap.toFloat()
+                            val cap = state.computeLayoutCapacity(density)
+                            if (state.maxIconCount > cap) {
+                                state.maxIconCount = cap.toFloat()
                                 persistParamsImmediate()
                                 true
                             } else {
@@ -1285,7 +828,7 @@ fun HyperOpenApp(
         linkedShortcuts: List<ShortcutItem>? = null,
         linkedShortcutPackId: String? = null,
     ) {
-        val localOffset = offsetY.toInt()
+        val localOffset = state.offsetY.toInt()
         val hasOverrideShortcuts = includeShortcuts && !linkedShortcuts.isNullOrEmpty()
         if (applyImmediately) {
             flushPendingPersist()
@@ -1375,7 +918,7 @@ fun HyperOpenApp(
         onApplied: () -> Unit = {},
     ) {
         val activeSnapshotName = configProfiles.firstOrNull { it.id == activeConfigProfileId }?.name
-        val localOffset = offsetY.toInt()
+        val localOffset = state.offsetY.toInt()
         val hasOverrideShortcuts = includeShortcuts && !linkedShortcuts.isNullOrEmpty()
         flushPendingPersist()
         if (backupCurrentFirst) {
@@ -1443,9 +986,9 @@ fun HyperOpenApp(
                         applyAppUiPrefs = false,
                         applyParams = true,
                     )
-                    val cap = computeLayoutCapacity()
-                    if (maxIconCount > cap) {
-                        maxIconCount = cap.toFloat()
+                    val cap = state.computeLayoutCapacity(density)
+                    if (state.maxIconCount > cap) {
+                        state.maxIconCount = cap.toFloat()
                         persistParamsImmediate()
                     } else {
                         activeSyncStatus = ConfigProfileStore.ProfileSyncStatus.CLEAN
@@ -1490,124 +1033,7 @@ fun HyperOpenApp(
     }
 
     fun buildLivePreviewConfig(overrideShortcuts: List<ShortcutItem>? = null): HyperOpenConfig {
-        return HyperOpenConfig.loadFromApp(ctx, false).apply {
-            this.materialStyle = materialStyle
-            this.offsetY = offsetY.toInt()
-            this.regionDiameter = regionDiameter.toInt()
-            this.showRegionBg = showRegionBg
-            this.showHeaderPill = showHeaderPill
-            this.showHeaderPillBg = showHeaderPillBg
-            this.headerTopMargin = headerTopMargin.toInt()
-            this.headerTitleSize = headerTitleSize.toInt()
-            this.headerSubtitleSize = headerSubtitleSize.toInt()
-            this.headerTextCentered = headerTextCentered
-            this.iconSize = iconSize.toInt()
-            this.maxIconCount = maxIconCount.toInt()
-            this.layoutStyle = layoutStyle
-            this.stockSystemRegion = stockSystemRegion
-            this.ringSectorMode = ringSectorMode
-            this.sectorLineColor = sectorLineColor
-            this.sectorLineAlpha = sectorLineAlpha
-            this.sectorDashLength = sectorDashLength.toInt()
-            this.sectorDashGap = sectorDashGap.toInt()
-            this.sectorLineWidth = sectorLineWidth
-            this.sectorHighlightEnabled = sectorHighlightEnabled
-            this.animDurationMs = animDurationMs.toInt()
-            this.panelExpandAnimType = panelExpandAnimType
-            this.panelExpandStaggerMs = panelExpandStaggerMs.toInt()
-            this.dismissAnimEnabled = dismissAnimEnabled
-            this.panelCollapseAnimType = panelCollapseAnimType
-            this.panelCollapseDurationMs = panelCollapseDurationMs.toInt()
-            this.panelCollapseStaggerMs = panelCollapseStaggerMs.toInt()
-            this.panelSelectedPopScale = panelSelectedPopScale
-            this.globalHintColorMode = globalHintColorMode
-            this.globalHintCustomColor = globalHintCustomColor
-            this.defaultHintTextStroke = defaultHintTextStroke.toInt()
-            this.defaultHintTextShadow = defaultHintTextShadow.toInt()
-            this.defaultHintTextWeight = defaultHintTextWeight
-            this.defaultHintTextLetterSpacing = defaultHintTextLetterSpacing
-            this.defaultShowHintTitle = defaultShowHintTitle
-            this.defaultShowHintSubtitle = defaultShowHintSubtitle
-            this.folderHoverDelayMs = folderHoverDelayMs.toInt()
-            this.folderChildDisplayRangeScale = folderChildDisplayRangeScale
-            this.folderChildDirectionMode = folderChildDirectionMode
-            this.folderChildDirectionOffsetDeg = folderChildDirectionOffsetDeg
-            this.folderChildOrderMode = folderChildOrderMode
-            this.folderChildMinGapDp = folderChildMinGapDp.toInt()
-            this.folderChildSizeScale = folderChildSizeScale
-            this.folderChildExpandAnimType = folderChildExpandAnimType
-            this.folderChildExpandDurationMs = folderChildExpandDurationMs.toInt()
-            this.folderChildExpandStaggerMs = folderChildExpandStaggerMs.toInt()
-            this.folderChildCollapseAnimType = folderChildCollapseAnimType
-            this.folderChildCollapseDurationMs = folderChildCollapseDurationMs.toInt()
-            this.folderChildCollapseStaggerMs = folderChildCollapseStaggerMs.toInt()
-            this.folderChildStartScale = folderChildStartScale
-            this.folderChildOvershoot = folderChildOvershoot
-            this.maxScale = maxScale
-            this.influenceRadius = influenceRadius.toInt()
-            this.iconAlpha = iconAlpha
-            this.fisheyeZoomAlpha = fisheyeZoomAlpha
-            this.fisheyeOtherAlpha = fisheyeOtherAlpha
-            this.iconCornerRadius = iconCornerRadius.toInt().coerceIn(0, 50)
-            this.fullscreenBlurMaskAlpha = fullscreenBlurMaskAlpha
-            this.fullscreenDimAlpha = fullscreenDimAlpha
-            this.headerDimAlpha = headerDimAlpha
-            this.regionDimAlpha = regionDimAlpha
-            this.bubbleDimAlpha = bubbleDimAlpha
-            this.showDelayMs = showDelayMs.toInt()
-            this.disableSystemEnterAnim = disableSystemEnterAnim
-            this.faceUnlockQuickOpen = faceUnlockQuickOpen
-            this.bleUnlockQuickOpen = bleUnlockQuickOpen
-            this.disableBleUnlockToast = disableBleUnlockToast
-            this.hapticEnabled = hapticEnabled
-            this.hapticStrength = hapticStrength.toInt()
-            this.hapticDurationMs = hapticDurationMs.toInt()
-            this.hapticMode = hapticMode
-            this.hapticStockWaveExpand = hapticStockWaveExpand
-            this.hapticBrakePulse = hapticBrakePulse
-            this.hapticDoubleGapMs = hapticDoubleGapMs.toInt()
-            this.hapticSlideEnabled = hapticSlideEnabled
-            this.hapticSlideStrength = hapticSlideStrength.toInt()
-            this.hapticSlideDurationMs = hapticSlideDurationMs.toInt()
-            this.hapticSlideMode = hapticSlideMode
-            this.hapticStockWaveSlide = hapticStockWaveSlide
-            this.hapticSlideBrakePulse = hapticSlideBrakePulse
-            this.hapticSlideDoubleGapMs = hapticSlideDoubleGapMs.toInt()
-            this.iconSpacingOffset = iconSpacingOffset.toInt()
-            this.showBubbleBg = showBubbleBg
-            this.bubblePaddingPercent = bubblePaddingPercent.toInt()
-            this.glyphPadEnabled = glyphPadEnabled
-            this.glyphPadColor = glyphPadColor
-            this.glyphPadMode = glyphPadMode
-            this.glassPreset = glassPreset
-            this.glassRefractIor = glassRefractIor
-            this.glassThickness = glassThickness
-            this.glassSpecular = glassSpecular
-            this.glassMatteAlpha = glassMatteAlpha
-            this.glassBorderLight = glassBorderLight
-            this.glassBackgroundSaturation = glassBackgroundSaturation
-            this.glassBackgroundBrightness = glassBackgroundBrightness
-            this.glassBackgroundBurn = glassBackgroundBurn
-            this.glassMatteWhiteMix = glassMatteWhiteMix
-            this.glassMatteColorMix = glassMatteColorMix
-            this.glassMatteColorPower = glassMatteColorPower
-            this.glassEdgeRange = glassEdgeRange
-            this.glassEdgePower = glassEdgePower
-            this.glassReflectOffset = glassReflectOffset
-            this.bubbleBlurRadius = bubbleBlurRadius.toInt()
-            this.regionBlurRadius = regionBlurRadius.toInt()
-            this.headerBlurRadius = headerBlurRadius.toInt()
-            this.globalBlurRadius = globalBlurRadius.toInt()
-            this.globalDimAlpha = globalDimAlpha
-            this.bubbleMaterialFollowGlobal = bubbleMaterialFollowGlobal
-            this.regionMaterialFollowGlobal = regionMaterialFollowGlobal
-            this.headerMaterialFollowGlobal = headerMaterialFollowGlobal
-            this.bubbleGlassMatteAlpha = bubbleGlassMatteAlpha
-            this.regionGlassMatteAlpha = regionGlassMatteAlpha
-            this.headerGlassMatteAlpha = headerGlassMatteAlpha
-            this.shortcuts = ArrayList(overrideShortcuts ?: shortcuts)
-            HyperOpenConfig.adaptUnsupportedSoftGlass(this, softGlassSupported)
-        }
+        return state.buildLivePreviewConfig(ctx, overrideShortcuts)
     }
 
     fun refreshAllMarkets() {
@@ -1818,55 +1244,13 @@ fun HyperOpenApp(
         }
     }
 
-    val currentLiveConfig = remember(
-        materialStyle, bubbleDimAlpha, iconCornerRadius, iconAlpha,
-        showBubbleBg, bubblePaddingPercent, glyphPadEnabled, glyphPadColor, glyphPadMode,
-        glassPreset, glassRefractIor, glassThickness, glassSpecular, glassMatteAlpha, glassBorderLight,
-        glassBackgroundSaturation, glassBackgroundBrightness, glassBackgroundBurn,
-        glassMatteWhiteMix, glassMatteColorMix, glassMatteColorPower,
-        glassEdgeRange, glassEdgePower, glassReflectOffset,
-        // 组件级材质解析依赖项（effectiveBlurRadiusDp / effectiveDimAlpha / glassParamsFor）：
-        // 跟随全局开关、全局模糊/压暗与气泡磨砂浓度变化时，列表卡片的气泡材质必须同步刷新
-        bubbleMaterialFollowGlobal, globalBlurRadius, globalDimAlpha, bubbleGlassMatteAlpha, bubbleBlurRadius
-    ) {
-        HyperOpenConfig.loadFromApp(ctx, false).apply {
-            this.materialStyle = materialStyle
-            this.bubbleDimAlpha = bubbleDimAlpha
-            this.iconCornerRadius = iconCornerRadius.toInt().coerceIn(0, 50)
-            this.iconAlpha = iconAlpha
-            this.showBubbleBg = showBubbleBg
-            this.bubblePaddingPercent = bubblePaddingPercent.toInt().coerceIn(0, 40)
-            this.glyphPadEnabled = glyphPadEnabled
-            this.glyphPadColor = glyphPadColor
-            this.glyphPadMode = glyphPadMode
-            this.glassPreset = glassPreset
-            this.glassRefractIor = glassRefractIor
-            this.glassThickness = glassThickness
-            this.glassSpecular = glassSpecular
-            this.glassMatteAlpha = glassMatteAlpha
-            this.glassBorderLight = glassBorderLight
-            this.glassBackgroundSaturation = glassBackgroundSaturation
-            this.glassBackgroundBrightness = glassBackgroundBrightness
-            this.glassBackgroundBurn = glassBackgroundBurn
-            this.glassMatteWhiteMix = glassMatteWhiteMix
-            this.glassMatteColorMix = glassMatteColorMix
-            this.glassMatteColorPower = glassMatteColorPower
-            this.glassEdgeRange = glassEdgeRange
-            this.glassEdgePower = glassEdgePower
-            this.glassReflectOffset = glassReflectOffset
-            this.bubbleMaterialFollowGlobal = bubbleMaterialFollowGlobal
-            this.globalBlurRadius = globalBlurRadius.toInt()
-            this.globalDimAlpha = globalDimAlpha
-            this.bubbleGlassMatteAlpha = bubbleGlassMatteAlpha
-            this.bubbleBlurRadius = bubbleBlurRadius.toInt()
-        }
-    }
+    val currentLiveConfig = state.rememberBubblePreviewConfig(ctx)
 
     HyperOpenTheme(
-        themeMode = themeMode,
-        monet = monetColors,
+        themeMode = state.themeMode,
+        monet = state.monetColors,
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(
+        CompositionLocalProvider(
             LocalHyperOpenConfig provides currentLiveConfig
         ) {
             val topAppBarScrollBehavior = MiuixScrollBehavior()
@@ -1979,7 +1363,7 @@ fun HyperOpenApp(
                     AppBottomBarOrMultiSelect(
                         items = navItems,
                         selectedPage = page,
-                        floating = floatingNavBar,
+                        floating = state.floatingNavBar,
                         shortcutsTreeState = shortcutsTreeState,
                         configProfiles = configProfiles,
                         configProfileSelectionState = configProfileSelectionState,
@@ -2009,12 +1393,12 @@ fun HyperOpenApp(
                         ThemeSettingsPage(
                             contentPadding = pagePadding,
                             lazyListState = themeListState,
-                            themeMode = themeMode,
-                            onThemeMode = { themeMode = it; persistParamsImmediate() },
-                            monet = monetColors,
-                            onMonet = { monetColors = it; persistParamsImmediate() },
-                            floatingNavBar = floatingNavBar,
-                            onFloatingNavBar = { floatingNavBar = it; persistParamsImmediate() },
+                            themeMode = state.themeMode,
+                            onThemeMode = { state.themeMode = it; persistParamsImmediate() },
+                            monet = state.monetColors,
+                            onMonet = { state.monetColors = it; persistParamsImmediate() },
+                            floatingNavBar = state.floatingNavBar,
+                            onFloatingNavBar = { state.floatingNavBar = it; persistParamsImmediate() },
                         )
                     }
                     2 -> {
@@ -2056,7 +1440,7 @@ fun HyperOpenApp(
                             onPreviewViewRef = { previewViewRef = it },
                             onLocalOrderSaved = { persist() },
                             onLocalHeaderTopMarginChanged = {
-                                headerTopMargin = it
+                                state.headerTopMargin = it
                                 persistParamsImmediate()
                             },
                             onSandboxSaveToLibrary = {
@@ -2122,52 +1506,38 @@ fun HyperOpenApp(
                         SoftGlassSettingsPage(
                             contentPadding = pagePadding,
                             lazyListState = softGlassListState,
-                            glassPreset = glassPreset,
-                            onGlassPreset = { glassPreset = it; persistParamsImmediate() },
-                            glassRefractIor = glassRefractIor,
-                            onGlassRefractIor = { glassRefractIor = it; persistParamsDebounced() },
-                            glassThickness = glassThickness,
-                            onGlassThickness = { glassThickness = it; persistParamsDebounced() },
-                            glassSpecular = glassSpecular,
-                            onGlassSpecular = { glassSpecular = it; persistParamsDebounced() },
-                            glassMatteAlpha = glassMatteAlpha,
-                            onGlassMatteAlpha = { glassMatteAlpha = it; persistParamsDebounced() },
-                            glassBorderLight = glassBorderLight,
-                            onGlassBorderLight = { glassBorderLight = it; persistParamsDebounced() },
-                            glassBackgroundSaturation = glassBackgroundSaturation,
-                            onGlassBackgroundSaturation = { glassBackgroundSaturation = it; persistParamsDebounced() },
-                            glassBackgroundBrightness = glassBackgroundBrightness,
-                            onGlassBackgroundBrightness = { glassBackgroundBrightness = it; persistParamsDebounced() },
-                            glassBackgroundBurn = glassBackgroundBurn,
-                            onGlassBackgroundBurn = { glassBackgroundBurn = it; persistParamsDebounced() },
-                            glassMatteWhiteMix = glassMatteWhiteMix,
-                            onGlassMatteWhiteMix = { glassMatteWhiteMix = it; persistParamsDebounced() },
-                            glassMatteColorMix = glassMatteColorMix,
-                            onGlassMatteColorMix = { glassMatteColorMix = it; persistParamsDebounced() },
-                            glassMatteColorPower = glassMatteColorPower,
-                            onGlassMatteColorPower = { glassMatteColorPower = it; persistParamsDebounced() },
-                            glassEdgeRange = glassEdgeRange,
-                            onGlassEdgeRange = { glassEdgeRange = it; persistParamsDebounced() },
-                            glassEdgePower = glassEdgePower,
-                            onGlassEdgePower = { glassEdgePower = it; persistParamsDebounced() },
-                            glassReflectOffset = glassReflectOffset,
-                            onGlassReflectOffset = { glassReflectOffset = it; persistParamsDebounced() },
+                            glassPreset = state.glassPreset,
+                            onGlassPreset = { state.glassPreset = it; persistParamsImmediate() },
+                            glassRefractIor = state.glassRefractIor,
+                            onGlassRefractIor = { state.glassRefractIor = it; persistParamsDebounced() },
+                            glassThickness = state.glassThickness,
+                            onGlassThickness = { state.glassThickness = it; persistParamsDebounced() },
+                            glassSpecular = state.glassSpecular,
+                            onGlassSpecular = { state.glassSpecular = it; persistParamsDebounced() },
+                            glassMatteAlpha = state.glassMatteAlpha,
+                            onGlassMatteAlpha = { state.glassMatteAlpha = it; persistParamsDebounced() },
+                            glassBorderLight = state.glassBorderLight,
+                            onGlassBorderLight = { state.glassBorderLight = it; persistParamsDebounced() },
+                            glassBackgroundSaturation = state.glassBackgroundSaturation,
+                            onGlassBackgroundSaturation = { state.glassBackgroundSaturation = it; persistParamsDebounced() },
+                            glassBackgroundBrightness = state.glassBackgroundBrightness,
+                            onGlassBackgroundBrightness = { state.glassBackgroundBrightness = it; persistParamsDebounced() },
+                            glassBackgroundBurn = state.glassBackgroundBurn,
+                            onGlassBackgroundBurn = { state.glassBackgroundBurn = it; persistParamsDebounced() },
+                            glassMatteWhiteMix = state.glassMatteWhiteMix,
+                            onGlassMatteWhiteMix = { state.glassMatteWhiteMix = it; persistParamsDebounced() },
+                            glassMatteColorMix = state.glassMatteColorMix,
+                            onGlassMatteColorMix = { state.glassMatteColorMix = it; persistParamsDebounced() },
+                            glassMatteColorPower = state.glassMatteColorPower,
+                            onGlassMatteColorPower = { state.glassMatteColorPower = it; persistParamsDebounced() },
+                            glassEdgeRange = state.glassEdgeRange,
+                            onGlassEdgeRange = { state.glassEdgeRange = it; persistParamsDebounced() },
+                            glassEdgePower = state.glassEdgePower,
+                            onGlassEdgePower = { state.glassEdgePower = it; persistParamsDebounced() },
+                            glassReflectOffset = state.glassReflectOffset,
+                            onGlassReflectOffset = { state.glassReflectOffset = it; persistParamsDebounced() },
                             onResetToDefaultPreset = {
-                                glassPreset = HyperOpenConfig.GLASS_PRESET_DEFAULT
-                                glassRefractIor = 1.12f
-                                glassThickness = 1.5f
-                                glassSpecular = 0.8f
-                                glassMatteAlpha = 0.12f
-                                glassBorderLight = 0.45f
-                                glassBackgroundSaturation = 1.5f
-                                glassBackgroundBrightness = 0f
-                                glassBackgroundBurn = 0f
-                                glassMatteWhiteMix = 0f
-                                glassMatteColorMix = 0.4f
-                                glassMatteColorPower = 1.5f
-                                glassEdgeRange = 50f
-                                glassEdgePower = 4f
-                                glassReflectOffset = 600f
+                                state.resetSoftGlassToDefaultPreset()
                                 persistParamsImmediate()
                             },
                         )
@@ -2176,13 +1546,12 @@ fun HyperOpenApp(
                         BlurMaterialSettingsPage(
                             contentPadding = pagePadding,
                             lazyListState = blurMaterialListState,
-                            globalBlurRadius = globalBlurRadius,
-                            onGlobalBlurRadius = { globalBlurRadius = it; persistParamsDebounced() },
-                            globalDimAlpha = globalDimAlpha,
-                            onGlobalDimAlpha = { globalDimAlpha = it; persistParamsDebounced() },
+                            globalBlurRadius = state.globalBlurRadius,
+                            onGlobalBlurRadius = { state.globalBlurRadius = it; persistParamsDebounced() },
+                            globalDimAlpha = state.globalDimAlpha,
+                            onGlobalDimAlpha = { state.globalDimAlpha = it; persistParamsDebounced() },
                             onResetToDefaults = {
-                                globalBlurRadius = 25f
-                                globalDimAlpha = 0f
+                                state.resetBlurMaterialToDefaults()
                                 persistParamsImmediate()
                             },
                         )
@@ -2196,232 +1565,90 @@ fun HyperOpenApp(
                     else -> {
                         // when(page) 整段抽为局部组合 lambda（编译为独立合成方法，避免 Scaffold content 方法体超 64KB）
                         val paramsPageContent: @Composable () -> Unit = {
-                            fun buildPanelMotionSettings() = PanelMotionSettings(
-                                animDurationMs = animDurationMs,
-                                onAnimDurationMs = { animDurationMs = it; persistParamsDebounced() },
-                                expandAnimType = panelExpandAnimType,
-                                onExpandAnimType = { panelExpandAnimType = it; persistParamsImmediate() },
-                                expandStaggerMs = panelExpandStaggerMs,
-                                onExpandStaggerMs = { panelExpandStaggerMs = it; persistParamsDebounced() },
-                                dismissEnabled = dismissAnimEnabled,
-                                onDismissEnabled = { dismissAnimEnabled = it; persistParamsImmediate() },
-                                collapseAnimType = panelCollapseAnimType,
-                                onCollapseAnimType = { panelCollapseAnimType = it; persistParamsImmediate() },
-                                collapseDurationMs = panelCollapseDurationMs,
-                                onCollapseDurationMs = { panelCollapseDurationMs = it; persistParamsDebounced() },
-                                collapseStaggerMs = panelCollapseStaggerMs,
-                                onCollapseStaggerMs = { panelCollapseStaggerMs = it; persistParamsDebounced() },
-                                selectedPopScale = panelSelectedPopScale,
-                                onSelectedPopScale = { panelSelectedPopScale = it; persistParamsDebounced() },
-                            )
-                            fun buildFolderLayoutSettings() = FolderLayoutSettings(
-                                iconSize = iconSize,
-                                onIconSize = { iconSize = it; clampIconCountToCapacity(); persistParamsDebounced() },
-                                displayRangeScale = folderChildDisplayRangeScale,
-                                onDisplayRangeScale = { folderChildDisplayRangeScale = it; persistParamsDebounced() },
-                                directionMode = folderChildDirectionMode,
-                                onDirectionMode = { folderChildDirectionMode = it; persistParamsImmediate() },
-                                directionOffsetDeg = folderChildDirectionOffsetDeg,
-                                onDirectionOffsetDeg = { folderChildDirectionOffsetDeg = it; persistParamsDebounced() },
-                                minGapDp = folderChildMinGapDp,
-                                onMinGapDp = { folderChildMinGapDp = it; persistParamsDebounced() },
-                                sizeScale = folderChildSizeScale,
-                                onSizeScale = { folderChildSizeScale = it; persistParamsDebounced() },
-                            )
-                            fun buildFolderMotionSettings() = FolderMotionSettings(
-                                hoverDelayMs = folderHoverDelayMs,
-                                onHoverDelayMs = { folderHoverDelayMs = it; persistParamsDebounced() },
-                                expandAnimType = folderChildExpandAnimType,
-                                onExpandAnimType = { folderChildExpandAnimType = it; persistParamsImmediate() },
-                                expandDurationMs = folderChildExpandDurationMs,
-                                onExpandDurationMs = { folderChildExpandDurationMs = it; persistParamsDebounced() },
-                                expandStaggerMs = folderChildExpandStaggerMs,
-                                onExpandStaggerMs = { folderChildExpandStaggerMs = it; persistParamsDebounced() },
-                                collapseAnimType = folderChildCollapseAnimType,
-                                onCollapseAnimType = { folderChildCollapseAnimType = it; persistParamsImmediate() },
-                                collapseDurationMs = folderChildCollapseDurationMs,
-                                onCollapseDurationMs = { folderChildCollapseDurationMs = it; persistParamsDebounced() },
-                                collapseStaggerMs = folderChildCollapseStaggerMs,
-                                onCollapseStaggerMs = { folderChildCollapseStaggerMs = it; persistParamsDebounced() },
-                                orderMode = folderChildOrderMode,
-                                onOrderMode = { folderChildOrderMode = it; persistParamsImmediate() },
-                                startScale = folderChildStartScale,
-                                onStartScale = { folderChildStartScale = it; persistParamsDebounced() },
-                                overshoot = folderChildOvershoot,
-                                onOvershoot = { folderChildOvershoot = it; persistParamsDebounced() },
-                            )
-                            fun buildMaterialSurfaceSettings() = MaterialSurfaceSettings(
-                                materialStyle = materialStyle,
-                                onMaterialStyle = {
-                                    if (it == HyperOpenConfig.MATERIAL_SOFT_GLASS && !softGlassSupported) {
-                                        android.widget.Toast.makeText(
-                                            ctx,
-                                            "当前系统不支持柔光玻璃材质，已自动使用高斯模糊",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                        materialStyle = HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR
-                                    } else {
-                                        materialStyle = it
-                                    }
-                                    persistParamsImmediate()
-                                },
-                                onOpenSoftGlassPage = { flushPendingPersist(); subPage = 5 },
-                                onOpenBlurMaterialPage = { flushPendingPersist(); subPage = 6 },
-                                bubbleMaterialFollowGlobal = bubbleMaterialFollowGlobal,
-                                onBubbleMaterialFollowGlobal = { bubbleMaterialFollowGlobal = it; persistParamsImmediate() },
-                                regionMaterialFollowGlobal = regionMaterialFollowGlobal,
-                                onRegionMaterialFollowGlobal = { regionMaterialFollowGlobal = it; persistParamsImmediate() },
-                                headerMaterialFollowGlobal = headerMaterialFollowGlobal,
-                                onHeaderMaterialFollowGlobal = { headerMaterialFollowGlobal = it; persistParamsImmediate() },
-                                bubbleGlassMatteAlpha = bubbleGlassMatteAlpha,
-                                onBubbleGlassMatteAlpha = { bubbleGlassMatteAlpha = it; persistParamsDebounced() },
-                                regionGlassMatteAlpha = regionGlassMatteAlpha,
-                                onRegionGlassMatteAlpha = { regionGlassMatteAlpha = it; persistParamsDebounced() },
-                                headerGlassMatteAlpha = headerGlassMatteAlpha,
-                                onHeaderGlassMatteAlpha = { headerGlassMatteAlpha = it; persistParamsDebounced() },
-                                fullscreenBlurMaskAlpha = fullscreenBlurMaskAlpha,
-                                onFullscreenBlurMaskAlpha = { fullscreenBlurMaskAlpha = it; persistParamsDebounced() },
-                                fullscreenDimAlpha = fullscreenDimAlpha,
-                                onFullscreenDimAlpha = { fullscreenDimAlpha = it; persistParamsDebounced() },
-                                headerDimAlpha = headerDimAlpha,
-                                onHeaderDimAlpha = { headerDimAlpha = it; persistParamsDebounced() },
-                                regionDimAlpha = regionDimAlpha,
-                                onRegionDimAlpha = { regionDimAlpha = it; persistParamsDebounced() },
-                                bubbleDimAlpha = bubbleDimAlpha,
-                                onBubbleDimAlpha = { bubbleDimAlpha = it; persistParamsDebounced() },
-                                regionBlurRadius = regionBlurRadius,
-                                onRegionBlurRadius = { regionBlurRadius = it; persistParamsDebounced() },
-                                showBubbleBg = showBubbleBg,
-                                onShowBubbleBg = { showBubbleBg = it; persistParamsImmediate() },
-                                bubblePaddingPercent = bubblePaddingPercent,
-                                onBubblePaddingPercent = { bubblePaddingPercent = it; persistParamsDebounced() },
-                                bubbleBlurRadius = bubbleBlurRadius,
-                                onBubbleBlurRadius = { bubbleBlurRadius = it; persistParamsDebounced() },
-                            )
-                            fun buildHeaderHintSettings() = HeaderHintSettings(
-                                showHeaderPill = showHeaderPill,
-                                onShowHeaderPill = { showHeaderPill = it; persistParamsImmediate() },
-                                showHeaderPillBg = showHeaderPillBg,
-                                onShowHeaderPillBg = { showHeaderPillBg = it; persistParamsImmediate() },
-                                headerTopMargin = headerTopMargin,
-                                onHeaderTopMargin = { headerTopMargin = it; persistParamsDebounced() },
-                                headerTitleSize = headerTitleSize,
-                                onHeaderTitleSize = { headerTitleSize = it; persistParamsDebounced() },
-                                headerSubtitleSize = headerSubtitleSize,
-                                onHeaderSubtitleSize = { headerSubtitleSize = it; persistParamsDebounced() },
-                                headerBlurRadius = headerBlurRadius,
-                                onHeaderBlurRadius = { headerBlurRadius = it; persistParamsDebounced() },
-                                headerTextCentered = headerTextCentered,
-                                onHeaderTextCentered = { headerTextCentered = it; persistParamsImmediate() },
-                                globalHintColorMode = globalHintColorMode,
-                                onGlobalHintColorMode = { globalHintColorMode = it; persistParamsImmediate() },
-                                globalHintCustomColor = globalHintCustomColor,
-                                onGlobalHintCustomColor = { globalHintCustomColor = it; persistParamsImmediate() },
-                                defaultHintTextStroke = defaultHintTextStroke,
-                                onDefaultHintTextStroke = { defaultHintTextStroke = it; persistParamsDebounced() },
-                                defaultHintTextShadow = defaultHintTextShadow,
-                                onDefaultHintTextShadow = { defaultHintTextShadow = it; persistParamsDebounced() },
-                                defaultHintTextWeight = defaultHintTextWeight,
-                                onDefaultHintTextWeight = { defaultHintTextWeight = it; persistParamsImmediate() },
-                                defaultHintTextLetterSpacing = defaultHintTextLetterSpacing,
-                                onDefaultHintTextLetterSpacing = { defaultHintTextLetterSpacing = it; persistParamsDebounced() },
-                                defaultShowHintTitle = defaultShowHintTitle,
-                                onDefaultShowHintTitle = { defaultShowHintTitle = it; persistParamsImmediate() },
-                                defaultShowHintSubtitle = defaultShowHintSubtitle,
-                                onDefaultShowHintSubtitle = { defaultShowHintSubtitle = it; persistParamsImmediate() },
-                            )
-                            fun buildHapticSettings() = HapticSettings(
-                                hapticEnabled = hapticEnabled,
-                                onHapticEnabled = { hapticEnabled = it; persistParamsImmediate() },
-                                hapticStrength = hapticStrength,
-                                onHapticStrength = { hapticStrength = it; persistParamsDebounced() },
-                                hapticDurationMs = hapticDurationMs,
-                                onHapticDurationMs = { hapticDurationMs = it; persistParamsDebounced() },
-                                hapticMode = hapticMode,
-                                onHapticMode = { hapticMode = it; persistParamsImmediate() },
-                                hapticSlideEnabled = hapticSlideEnabled,
-                                onHapticSlideEnabled = { hapticSlideEnabled = it; persistParamsImmediate() },
-                                hapticSlideStrength = hapticSlideStrength,
-                                onHapticSlideStrength = { hapticSlideStrength = it; persistParamsDebounced() },
-                                hapticSlideDurationMs = hapticSlideDurationMs,
-                                onHapticSlideDurationMs = { hapticSlideDurationMs = it; persistParamsDebounced() },
-                                hapticSlideMode = hapticSlideMode,
-                                onHapticSlideMode = { hapticSlideMode = it; persistParamsImmediate() },
-                                hapticStockWaveExpand = hapticStockWaveExpand,
-                                onHapticStockWaveExpand = { hapticStockWaveExpand = it; persistParamsImmediate() },
-                                hapticStockWaveSlide = hapticStockWaveSlide,
-                                onHapticStockWaveSlide = { hapticStockWaveSlide = it; persistParamsImmediate() },
-                                hapticBrakePulse = hapticBrakePulse,
-                                onHapticBrakePulse = { hapticBrakePulse = it; persistParamsImmediate() },
-                                hapticDoubleGapMs = hapticDoubleGapMs,
-                                onHapticDoubleGapMs = { hapticDoubleGapMs = it; persistParamsDebounced() },
-                                hapticSlideBrakePulse = hapticSlideBrakePulse,
-                                onHapticSlideBrakePulse = { hapticSlideBrakePulse = it; persistParamsImmediate() },
-                                hapticSlideDoubleGapMs = hapticSlideDoubleGapMs,
-                                onHapticSlideDoubleGapMs = { hapticSlideDoubleGapMs = it; persistParamsDebounced() },
-                            )
                             ParamsPage(
                                 contentPadding = innerPadding,
                                 lazyListState = paramsListStates[paramsTab.coerceIn(0, paramsListStates.lastIndex)],
                                 selectedTab = paramsTab,
-                                panelMotion = buildPanelMotionSettings(),
-                                folderLayout = buildFolderLayoutSettings(),
-                                folderMotion = buildFolderMotionSettings(),
-                                materialSurface = buildMaterialSurfaceSettings(),
-                                headerHint = buildHeaderHintSettings(),
-                                haptic = buildHapticSettings(),
-                                offsetY = offsetY,
-                                onOffsetY = { offsetY = it; persistParamsDebounced() },
-                                regionDiameter = regionDiameter,
-                                onRegionDiameter = { regionDiameter = it; clampIconCountToCapacity(); persistParamsDebounced() },
-                                iconSpacingOffset = iconSpacingOffset,
-                                onIconSpacingOffset = { iconSpacingOffset = it; clampIconCountToCapacity(); persistParamsDebounced() },
-                                showRegionBg = showRegionBg,
-                                onShowRegionBg = { showRegionBg = it; persistParamsImmediate() },
-                                maxIconCount = maxIconCount,
-                                onMaxIconCount = { maxIconCount = it; persistParamsDebounced() },
+                                panelMotion = state.buildPanelMotionSettings(
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                ),
+                                folderLayout = state.buildFolderLayoutSettings(
+                                    density = density,
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                ),
+                                folderMotion = state.buildFolderMotionSettings(
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                ),
+                                materialSurface = state.buildMaterialSurfaceSettings(
+                                    ctx = ctx,
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                    onOpenSoftGlassPage = { flushPendingPersist(); subPage = 5 },
+                                    onOpenBlurMaterialPage = { flushPendingPersist(); subPage = 6 },
+                                ),
+                                headerHint = state.buildHeaderHintSettings(
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                ),
+                                haptic = state.buildHapticSettings(
+                                    onDebounced = ::persistParamsDebounced,
+                                    onImmediate = ::persistParamsImmediate,
+                                ),
+                                offsetY = state.offsetY,
+                                onOffsetY = { state.offsetY = it; persistParamsDebounced() },
+                                regionDiameter = state.regionDiameter,
+                                onRegionDiameter = { state.regionDiameter = it; state.clampIconCountToCapacity(density); persistParamsDebounced() },
+                                iconSpacingOffset = state.iconSpacingOffset,
+                                onIconSpacingOffset = { state.iconSpacingOffset = it; state.clampIconCountToCapacity(density); persistParamsDebounced() },
+                                showRegionBg = state.showRegionBg,
+                                onShowRegionBg = { state.showRegionBg = it; persistParamsImmediate() },
+                                maxIconCount = state.maxIconCount,
+                                onMaxIconCount = { state.maxIconCount = it; persistParamsDebounced() },
                                 iconCapacity = iconCapacity,
                                 enabledShortcutsCount = enabledShortcutsCount,
-                                layoutStyle = layoutStyle,
-                                onLayoutStyle = { layoutStyle = it; clampIconCountToCapacity(); persistParamsImmediate() },
-                                stockSystemRegion = stockSystemRegion,
-                                onStockSystemRegion = { stockSystemRegion = it; persistParamsImmediate() },
-                                ringSectorMode = ringSectorMode,
-                                onRingSectorMode = { ringSectorMode = it; persistParamsImmediate() },
-                                sectorLineColor = sectorLineColor,
-                                onSectorLineColor = { sectorLineColor = it; persistParamsImmediate() },
-                                sectorLineAlpha = sectorLineAlpha,
-                                onSectorLineAlpha = { sectorLineAlpha = it; persistParamsDebounced() },
-                                sectorDashLength = sectorDashLength,
-                                onSectorDashLength = { sectorDashLength = it; persistParamsDebounced() },
-                                sectorDashGap = sectorDashGap,
-                                onSectorDashGap = { sectorDashGap = it; persistParamsDebounced() },
-                                sectorLineWidth = sectorLineWidth,
-                                onSectorLineWidth = { sectorLineWidth = it; persistParamsDebounced() },
-                                sectorHighlightEnabled = sectorHighlightEnabled,
-                                onSectorHighlightEnabled = { sectorHighlightEnabled = it; persistParamsImmediate() },
-                                maxScale = maxScale,
-                                onMaxScale = { maxScale = it; persistParamsDebounced() },
-                                influenceRadius = influenceRadius,
-                                onInfluenceRadius = { influenceRadius = it; persistParamsDebounced() },
-                                iconAlpha = iconAlpha,
-                                onIconAlpha = { iconAlpha = it; persistParamsDebounced() },
-                                fisheyeZoomAlpha = fisheyeZoomAlpha,
-                                onFisheyeZoomAlpha = { fisheyeZoomAlpha = it; persistParamsDebounced() },
-                                fisheyeOtherAlpha = fisheyeOtherAlpha,
-                                onFisheyeOtherAlpha = { fisheyeOtherAlpha = it; persistParamsDebounced() },
-                                iconCornerRadius = iconCornerRadius,
-                                onIconCornerRadius = { iconCornerRadius = it; persistParamsDebounced() },
-                                showDelayMs = showDelayMs,
-                                onShowDelayMs = { showDelayMs = it; persistParamsDebounced() },
-                                disableSystemEnterAnim = disableSystemEnterAnim,
-                                onDisableSystemEnterAnim = { disableSystemEnterAnim = it; persistParamsImmediate() },
-                                faceUnlockQuickOpen = faceUnlockQuickOpen,
-                                onFaceUnlockQuickOpen = { faceUnlockQuickOpen = it; persistParamsImmediate() },
-                                bleUnlockQuickOpen = bleUnlockQuickOpen,
-                                onBleUnlockQuickOpen = { bleUnlockQuickOpen = it; persistParamsImmediate() },
-                                disableBleUnlockToast = disableBleUnlockToast,
-                                onDisableBleUnlockToast = { disableBleUnlockToast = it; persistParamsImmediate() },
+                                layoutStyle = state.layoutStyle,
+                                onLayoutStyle = { state.layoutStyle = it; state.clampIconCountToCapacity(density); persistParamsImmediate() },
+                                stockSystemRegion = state.stockSystemRegion,
+                                onStockSystemRegion = { state.stockSystemRegion = it; persistParamsImmediate() },
+                                ringSectorMode = state.ringSectorMode,
+                                onRingSectorMode = { state.ringSectorMode = it; persistParamsImmediate() },
+                                sectorLineColor = state.sectorLineColor,
+                                onSectorLineColor = { state.sectorLineColor = it; persistParamsImmediate() },
+                                sectorLineAlpha = state.sectorLineAlpha,
+                                onSectorLineAlpha = { state.sectorLineAlpha = it; persistParamsDebounced() },
+                                sectorDashLength = state.sectorDashLength,
+                                onSectorDashLength = { state.sectorDashLength = it; persistParamsDebounced() },
+                                sectorDashGap = state.sectorDashGap,
+                                onSectorDashGap = { state.sectorDashGap = it; persistParamsDebounced() },
+                                sectorLineWidth = state.sectorLineWidth,
+                                onSectorLineWidth = { state.sectorLineWidth = it; persistParamsDebounced() },
+                                sectorHighlightEnabled = state.sectorHighlightEnabled,
+                                onSectorHighlightEnabled = { state.sectorHighlightEnabled = it; persistParamsImmediate() },
+                                maxScale = state.maxScale,
+                                onMaxScale = { state.maxScale = it; persistParamsDebounced() },
+                                influenceRadius = state.influenceRadius,
+                                onInfluenceRadius = { state.influenceRadius = it; persistParamsDebounced() },
+                                iconAlpha = state.iconAlpha,
+                                onIconAlpha = { state.iconAlpha = it; persistParamsDebounced() },
+                                fisheyeZoomAlpha = state.fisheyeZoomAlpha,
+                                onFisheyeZoomAlpha = { state.fisheyeZoomAlpha = it; persistParamsDebounced() },
+                                fisheyeOtherAlpha = state.fisheyeOtherAlpha,
+                                onFisheyeOtherAlpha = { state.fisheyeOtherAlpha = it; persistParamsDebounced() },
+                                iconCornerRadius = state.iconCornerRadius,
+                                onIconCornerRadius = { state.iconCornerRadius = it; persistParamsDebounced() },
+                                showDelayMs = state.showDelayMs,
+                                onShowDelayMs = { state.showDelayMs = it; persistParamsDebounced() },
+                                disableSystemEnterAnim = state.disableSystemEnterAnim,
+                                onDisableSystemEnterAnim = { state.disableSystemEnterAnim = it; persistParamsImmediate() },
+                                faceUnlockQuickOpen = state.faceUnlockQuickOpen,
+                                onFaceUnlockQuickOpen = { state.faceUnlockQuickOpen = it; persistParamsImmediate() },
+                                bleUnlockQuickOpen = state.bleUnlockQuickOpen,
+                                onBleUnlockQuickOpen = { state.bleUnlockQuickOpen = it; persistParamsImmediate() },
+                                disableBleUnlockToast = state.disableBleUnlockToast,
+                                onDisableBleUnlockToast = { state.disableBleUnlockToast = it; persistParamsImmediate() },
                             )
                         }
                         val pagesContent: @Composable () -> Unit = {
@@ -2537,17 +1764,8 @@ fun HyperOpenApp(
                                 }
                             }
                             2 -> {
-                                val currentLayoutLabel = when (layoutStyle) {
-                                    HyperOpenConfig.LAYOUT_RING -> "空心圆环"
-                                    HyperOpenConfig.LAYOUT_ARC -> "弧形扇面"
-                                    HyperOpenConfig.LAYOUT_SYSTEM_STOCK -> "系统经典"
-                                    else -> "蜂窝"
-                                }
-                                val currentMaterialLabel = if (materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS) {
-                                    "柔光玻璃"
-                                } else {
-                                    "高斯模糊"
-                                }
+                                val currentLayoutLabel = state.currentLayoutLabel()
+                                val currentMaterialLabel = state.currentMaterialLabel()
                                 val activeProfilesTab = if (configProfileSelectionState.multiSelect) 0 else profilesTab
                                 if (activeProfilesTab == 0) {
                                     ConfigProfilesPage(
@@ -2596,7 +1814,7 @@ fun HyperOpenApp(
                                         softGlassSupported = softGlassSupported,
                                         currentShortcuts = shortcuts.toList(),
                                         existingProfileNames = configProfiles.map { it.name }.toSet(),
-                                        localOffsetY = offsetY.toInt(),
+                                        localOffsetY = state.offsetY.toInt(),
                                         needsBackupSuggestion = needsBackupSuggestion,
                                         onOpenUpload = { openMarketUpload(null) },
                                         onAuthorUpdated = ::refreshAllMarkets,
@@ -2708,171 +1926,58 @@ fun HyperOpenApp(
 
         // ── 恢复默认参数二次确认弹窗（必须在 HyperOpenTheme 内，才能跟随深浅色） ──
         if (showResetDefaultsDialog) {
-            Dialog(
-                onDismissRequest = { showResetDefaultsDialog = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .padding(vertical = 16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                    ) {
-                        Text(
-                            text = "恢复默认参数？",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "将重置全部外观、几何、物理、震动与等待时间等参数为出厂默认值，但保留当前配置的快捷项目。确定继续吗？",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            lineHeight = 20.sp,
-                        )
-                        Spacer(Modifier.height(22.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                text = "取消",
-                                onClick = { showResetDefaultsDialog = false },
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            TextButton(
-                                text = "恢复默认",
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                onClick = {
-                                    showResetDefaultsDialog = false
-                                    resetDefaults()
-                                    Toast.makeText(ctx, "已恢复默认参数", Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            AppConfirmDialog(
+                title = "恢复默认参数？",
+                message = "将重置全部外观、几何、物理、震动与等待时间等参数为出厂默认值，但保留当前配置的快捷项目。确定继续吗？",
+                dismissText = "取消",
+                confirmText = "恢复默认",
+                onDismiss = { showResetDefaultsDialog = false },
+                onConfirm = {
+                    showResetDefaultsDialog = false
+                    resetDefaults()
+                    Toast.makeText(ctx, "已恢复默认参数", Toast.LENGTH_SHORT).show()
+                },
+            )
         }
 
         // ── 恢复预设布局二次确认弹窗 ──
         if (showResetShortcutsDialog) {
-            Dialog(
-                onDismissRequest = { showResetShortcutsDialog = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .padding(vertical = 16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                    ) {
-                        Text(
-                            text = "恢复预设快捷项目？",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "将重置快捷项目列表为系统初始预设，您自定义添加或修改的快捷方式将被替换。其他外观与物理参数保持不变。此操作不可撤销，确定继续吗？",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            lineHeight = 20.sp,
-                        )
-                        Spacer(Modifier.height(22.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                text = "取消",
-                                onClick = { showResetShortcutsDialog = false },
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            TextButton(
-                                text = "恢复预设",
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                onClick = {
-                                    showResetShortcutsDialog = false
-                                    shortcuts.clear()
-                                    shortcuts.addAll(HyperOpenConfig.getDefaultShortcuts())
-                                    shortcutsTreeState.interactionState.clearSelection()
-                                    persist()
-                                    Toast.makeText(ctx, "已恢复预设快捷项目", Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            AppConfirmDialog(
+                title = "恢复预设快捷项目？",
+                message = "将重置快捷项目列表为系统初始预设，您自定义添加或修改的快捷方式将被替换。其他外观与物理参数保持不变。此操作不可撤销，确定继续吗？",
+                dismissText = "取消",
+                confirmText = "恢复预设",
+                onDismiss = { showResetShortcutsDialog = false },
+                onConfirm = {
+                    showResetShortcutsDialog = false
+                    shortcuts.clear()
+                    shortcuts.addAll(HyperOpenConfig.getDefaultShortcuts())
+                    shortcutsTreeState.interactionState.clearSelection()
+                    persist()
+                    Toast.makeText(ctx, "已恢复预设快捷项目", Toast.LENGTH_SHORT).show()
+                },
+            )
         }
 
         // ── 排版预览返回确认弹窗：返回键/返回按钮退出排版界面时询问是否保存排版修改 ──
         if (showLayoutSaveDialog) {
-            Dialog(
-                onDismissRequest = { showLayoutSaveDialog = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .padding(vertical = 16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                    ) {
-                        Text(
-                            text = "保存排版修改？",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "当前图标的排版（位置与顺序）尚未保存，退出前是否保存？",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            lineHeight = 20.sp,
-                        )
-                        Spacer(Modifier.height(22.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                text = "放弃修改",
-                                onClick = {
-                                    showLayoutSaveDialog = false
-                                    previewViewRef?.discardLayoutChanges()
-                                    subPage = 0
-                                },
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            TextButton(
-                                text = "保存并退出",
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                onClick = {
-                                    showLayoutSaveDialog = false
-                                    previewViewRef?.commitLayoutChanges()
-                                    subPage = 0
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            AppConfirmDialog(
+                title = "保存排版修改？",
+                message = "当前图标的排版（位置与顺序）尚未保存，退出前是否保存？",
+                dismissText = "放弃修改",
+                confirmText = "保存并退出",
+                onDismiss = { showLayoutSaveDialog = false },
+                onDismissButtonClick = {
+                    showLayoutSaveDialog = false
+                    previewViewRef?.discardLayoutChanges()
+                    subPage = 0
+                },
+                onConfirm = {
+                    showLayoutSaveDialog = false
+                    previewViewRef?.commitLayoutChanges()
+                    subPage = 0
+                },
+            )
         }
 
         if (showMarketUploadDialog) {
@@ -2907,7 +2012,7 @@ fun HyperOpenApp(
             ConfigMarketImportDialog(
                 request = req,
                 existingProfileNames = configProfiles.map { it.name }.toSet(),
-                localOffsetY = offsetY.toInt(),
+                localOffsetY = state.offsetY.toInt(),
                 softGlassSupported = softGlassSupported,
                 needsBackupSuggestion = needsBackupSuggestion,
                 onDismiss = { pendingSandboxImportRequest = null },
@@ -3005,512 +2110,4 @@ fun HyperOpenApp(
 
     }
 }
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// 顶部返回按钮组件（miuix 官方模板 component/BackNavigationIcon.kt 规范）
-// ─────────────────────────────────────────────────────────────────────
-
-
-// ─────────────────────────────────────────────────────────────────────
-// 底部导航栏组件（遵循 miuix 官方模板 AppContent.kt 规范）
-// ─────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun AppBottomBar(
-    items: List<NavigationItem>,
-    selectedPage: Int,
-    floating: Boolean,
-    onPageSelect: (Int) -> Unit,
-) {
-    if (floating) {
-        FloatingNavigationBar(
-            showDivider = true,
-        ) {
-            items.forEachIndexed { index, item ->
-                FloatingNavigationBarItem(
-                    selected = selectedPage == index,
-                    onClick = { onPageSelect(index) },
-                    icon = item.icon,
-                    label = item.label,
-                )
-            }
-        }
-    } else {
-        NavigationBar(
-            showDivider = true,
-        ) {
-            items.forEachIndexed { index, item ->
-                NavigationBarItem(
-                    selected = selectedPage == index,
-                    onClick = { onPageSelect(index) },
-                    icon = item.icon,
-                    label = item.label,
-                )
-            }
-        }
-    }
-}
-
-/**
- * 底部操作栏控制器：在快捷项目页处于多选状态时，
- * 暂时替代常规底部导航栏（自动适配悬浮胶囊底栏与贴底底栏样式）。
- */
-@Composable
-private fun AppBottomBarOrMultiSelect(
-    items: List<NavigationItem>,
-    selectedPage: Int,
-    floating: Boolean,
-    shortcutsTreeState: ShortcutsTreeState,
-    configProfiles: List<ConfigProfile>,
-    configProfileSelectionState: ConfigProfileSelectionState,
-    onPageSelect: (Int) -> Unit,
-    onShortcutShare: () -> Unit,
-    onConfigProfileCopy: () -> Unit,
-) {
-    if (selectedPage == 1 && shortcutsTreeState.multiSelect) {
-        ShortcutMultiSelectBottomBar(
-            floating = floating,
-            isAllSelected = shortcutsTreeState.isAllSelected,
-            hasSelection = shortcutsTreeState.selectedCount > 0,
-            onSelectAll = { shortcutsTreeState.selectAllOrNone() },
-            onMove = { shortcutsTreeState.showMoveDialog = true },
-            onCopy = { shortcutsTreeState.copySelected() },
-            onShare = onShortcutShare,
-            onDelete = { shortcutsTreeState.showDeleteDialog = true },
-            onCancel = { shortcutsTreeState.interactionState.clearSelection() },
-        )
-    } else if (selectedPage == 2 && configProfileSelectionState.multiSelect) {
-        ConfigProfileMultiSelectBottomBar(
-            floating = floating,
-            profiles = configProfiles,
-            selectionState = configProfileSelectionState,
-            onCopy = onConfigProfileCopy,
-            onDelete = { configProfileSelectionState.showDeleteRequest = true },
-            onRename = { configProfileSelectionState.showRenameRequest = true },
-        )
-    } else {
-        AppBottomBar(
-            items = items,
-            selectedPage = selectedPage,
-            floating = floating,
-            onPageSelect = onPageSelect,
-        )
-    }
-}
-
-/**
- * 顶栏分段切换控件（参数页 5 分页与配置管理页「本地配置 | 配置市场」共用）。
- *
- * 刻意不用 Miuix 的 [TabRow]：它的 `backgroundColor` 是按 Tab 逐项求值（带 selected 参数）
- * 的药丸底色，整条容器底色无法覆盖，会和折叠后的标题栏拼出一条深浅不一的白带。
- * 这里自绘：页面底色（与标题栏同色）铺底 + 白色圆角轨道 + 主色浅底选中块，
- * 与应用里「白色卡片落在浅灰页面上」的整体风格一致。
- */
-@Composable
-private fun SegmentedTopTabBar(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surface)
-            // 左右留 12dp，与下方 Card 的 horizontal padding 对齐，避免轨道比卡片窄一圈
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        else Color.Transparent
-                    )
-                    .clickable { onSelected(index) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 14.sp,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = if (active) MiuixTheme.colorScheme.primary
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ParamsTabBar(
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit,
-) {
-    SegmentedTopTabBar(
-        labels = listOf("布局", "动效", "外观", "图标", "震动"),
-        selectedIndex = selectedIndex,
-        onSelected = onSelected,
-    )
-}
-
-/**
- * 整体预览与市场纯内存沙箱预览共用容器（从 HyperOpenApp 拆出避免 Scaffold 方法体超 64KB）。
- * 当 [sandboxPreview] 非空时，使用其纯内存 HyperOpenConfig 并开启 [HyperOpenPreviewView.setSandboxMode](true)，
- * 同时在底部叠加精简 Miuix 悬浮栏，绝不向本地配置写盘或发广播。
- */
-@Composable
-private fun PreviewSessionContent(
-    sandboxPreview: MarketSandboxPreview?,
-    localConfigProvider: () -> HyperOpenConfig,
-    shortcuts: SnapshotStateList<ShortcutItem>,
-    onBackClick: () -> Unit,
-    onPreviewViewRef: (HyperOpenPreviewView?) -> Unit,
-    onLocalOrderSaved: () -> Unit,
-    onLocalHeaderTopMarginChanged: (Float) -> Unit,
-    onSandboxSaveToLibrary: () -> Unit,
-    onSandboxApplyDirectly: () -> Unit,
-    onSandboxImportShortcutPack: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    val isSandbox = sandboxPreview != null
-    val activeConfig = sandboxPreview?.config ?: localConfigProvider()
-    var previewPanelVisible by remember(
-        sandboxPreview?.id,
-        sandboxPreview?.previewingWithLinkedPack,
-    ) { mutableStateOf(false) }
-    val liveWallpaperBitmap by LiveWallpaperLoader.rememberLiveWallpaper(ctx)
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { viewCtx ->
-                WallpaperSurfaceView(viewCtx) {
-                    liveWallpaperBitmap?.asAndroidBitmap()
-                }
-            },
-            update = { it.redraw() },
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        AndroidView(
-            factory = { viewCtx -> android.view.View(viewCtx) },
-            update = { view ->
-                val ratio = activeConfig.fullscreenBlurMaskAlpha.coerceIn(0f, 1f)
-                val blurPx = if (previewPanelVisible && ratio > 0f) {
-                    activeConfig.approximateFullscreenBlurRadiusPx().toInt()
-                } else {
-                    0
-                }
-                val prev = view.tag as? Int ?: -1
-                if (prev != blurPx) {
-                    view.tag = blurPx
-                    view.post {
-                        if (blurPx > 0) {
-                            view.background =
-                                io.github.qmryqmm.hyperopen.factory.HyperOSBlurHelper
-                                    .createSystemBackdropBlurDrawable(view, 0f, blurPx, 0)
-                        } else {
-                            view.background = null
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        if (previewPanelVisible && activeConfig.fullscreenDimAlpha > 0.001f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = activeConfig.fullscreenDimAlpha.coerceIn(0f, 1f)))
-            )
-        }
-
-        key(
-            sandboxPreview != null,
-            sandboxPreview?.id ?: "local",
-            sandboxPreview?.previewingWithLinkedPack ?: false,
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { viewCtx ->
-                    HyperOpenPreviewView(
-                        context = viewCtx,
-                        config = activeConfig,
-                        onBackClick = onBackClick,
-                        onOrderChanged = { newOrder ->
-                            if (!isSandbox) {
-                                val reordered = ArrayList<ShortcutItem>()
-                                reordered.addAll(newOrder)
-                                for (orig in shortcuts) {
-                                    if (reordered.none { it.id == orig.id }) {
-                                        reordered.add(orig)
-                                    }
-                                }
-                                shortcuts.clear()
-                                shortcuts.addAll(reordered)
-                                onLocalOrderSaved()
-                                Toast.makeText(viewCtx, "已更新并保存快捷方式排版", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onPanelVisibleChanged = { previewPanelVisible = it },
-                        onHeaderTopMarginChanged = { nextMargin ->
-                            if (!isSandbox) {
-                                onLocalHeaderTopMarginChanged(nextMargin)
-                            }
-                        },
-                    ).apply {
-                        setSandboxMode(isSandbox)
-                        onPreviewViewRef(this)
-                    }
-                },
-                update = { pv ->
-                    pv.setSandboxMode(isSandbox)
-                    pv.updateConfig(activeConfig)
-                },
-            )
-        }
-
-        if (sandboxPreview != null) {
-            val isShortcutPack = sandboxPreview.kind == MarketSandboxKind.SHORTCUT_PACK
-            val isSingleShortcutSandbox = isShortcutPack &&
-                sandboxPreview.shortcutPackSummary?.isSingleShortcut == true
-            MarketSandboxFloatingBar(
-                preview = sandboxPreview,
-                onExit = onBackClick,
-                onSaveToLibrary = if (!isShortcutPack) {
-                    onSandboxSaveToLibrary
-                } else {
-                    null
-                },
-                onApplyDirectly = if (isShortcutPack) {
-                    onSandboxImportShortcutPack
-                } else {
-                    onSandboxApplyDirectly
-                },
-                exitLabel = if (isShortcutPack) "退出预览" else "退出",
-                primaryLabel = when {
-                    isSingleShortcutSandbox -> "添加到本地"
-                    isShortcutPack -> "导入整个列表"
-                    else -> "直接应用"
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-}
-
-/**
- * 「快捷方式参数设置」编辑会话（从 HyperOpenApp 主体抽出，避免 Scaffold content 方法体超 64KB）。
- * 承载两类会话：
- *  1) 顶层快捷方式 / 聚合文件夹的编辑（childFolder = null）；
- *  2) 聚合文件夹内子快捷方式的编辑（childFolder = 文件夹草稿，currentEdit = 子项）。
- * 会话约定：子项保存时写回文件夹草稿并同步列表（文件夹已在列表时持久化）；
- * 丢弃时子项回滚为最近保存态；exitAfter 后按 returnToEditor 返回文件夹编辑器或快捷项目列表。
- */
-@Composable
-private fun ShortcutEditSession(
-    contentPadding: PaddingValues,
-    shortcuts: SnapshotStateList<ShortcutItem>,
-    currentEdit: ShortcutItem,
-    isNew: Boolean,
-    backTrigger: Int,
-    childFolder: ShortcutItem?,
-    returnToEditor: Boolean,
-    childFolderIsNew: Boolean,
-    persist: () -> Unit,
-    setEditingItem: (ShortcutItem?) -> Unit,
-    setEditingChildFolder: (ShortcutItem?) -> Unit,
-    setEditingChildFolderIsNew: (Boolean) -> Unit,
-    setReturnToEditor: (Boolean) -> Unit,
-    setNew: (Boolean) -> Unit,
-    resetBackTrigger: () -> Unit,
-    exitToList: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    // key：文件夹编辑 ↔ 子项编辑切换时重建编辑页状态
-    //（ShortcutEditPage 内部状态未按 initialItem 加 key，必须在此处兜底）
-    key(currentEdit.id, childFolder?.id ?: "") {
-        ShortcutEditPage(
-            contentPadding = contentPadding,
-            initialItem = currentEdit,
-            isNew = isNew,
-            backTrigger = backTrigger,
-            existingShortcuts = shortcuts,
-            allowFolderAction = childFolder == null,
-            onEditChild = { folderDraft, child ->
-                // 从文件夹编辑器进入子项编辑：保留文件夹草稿，切到子项，退出子项时回到文件夹编辑器
-                setEditingChildFolderIsNew(isNew)
-                setReturnToEditor(true)
-                resetBackTrigger()
-                setNew(false)
-                setEditingChildFolder(folderDraft)
-                setEditingItem(child.copy())
-            },
-            onSave = { updated, exitAfter ->
-                if (childFolder != null) {
-                    // ── 子快捷方式会话：把 updated 写回文件夹草稿 ──
-                    val children = childFolder.parseFolderChildren().toMutableList()
-                    val ci = children.indexOfFirst { it.id == updated.id }
-                    if (ci >= 0) children[ci] = updated.copy() else children.add(updated.copy())
-                    val newFolder = childFolder.copy().apply { setFolderChildren(children) }
-                    // 同步草稿（后续丢弃时以最近保存态回滚）
-                    setEditingChildFolder(newFolder)
-                    setEditingItem(updated.copy())
-                    if (!childFolderIsNew) {
-                        // 文件夹已在列表中：写回并持久化（「进入子级 = 隐式提交父级草稿」）
-                        val fi = shortcuts.indexOfFirst { it.id == newFolder.id }
-                        if (fi >= 0) shortcuts[fi] = newFolder.copy()
-                        persist()
-                    }
-                    if (exitAfter) {
-                        Toast.makeText(ctx, "已保存子快捷方式: ${updated.title}", Toast.LENGTH_SHORT).show()
-                        if (returnToEditor) {
-                            // 返回文件夹编辑器
-                            setReturnToEditor(false)
-                            setNew(childFolderIsNew)
-                            setEditingItem(newFolder)
-                            setEditingChildFolder(null)
-                        } else {
-                            exitToList()
-                        }
-                    } else {
-                        // 「保存修改」：留在子项编辑界面
-                        Toast.makeText(ctx, "已保存参数设置", Toast.LENGTH_SHORT).show()
-                    }
-                } else if (isNew) {
-                    shortcuts.add(updated)
-                    Toast.makeText(ctx, "已添加快捷方式: ${updated.title}", Toast.LENGTH_SHORT).show()
-                    persist()
-                    if (exitAfter) exitToList()
-                } else {
-                    val idx = shortcuts.indexOfFirst { it.id == updated.id }
-                    if (idx >= 0) {
-                        shortcuts[idx] = updated.copy()
-                        Toast.makeText(ctx, "已保存参数设置", Toast.LENGTH_SHORT).show()
-                    }
-                    persist()
-                    if (exitAfter) exitToList()
-                    // exitAfter = false（「保存修改」）：留在编辑界面，editingItem 保持不变
-                }
-            },
-            onDelete = { toDelete ->
-                if (childFolder != null) {
-                    // ── 删除文件夹内子项 ──
-                    val children = childFolder.parseFolderChildren().toMutableList()
-                    children.removeAll { it.id == toDelete.id }
-                    val newFolder = childFolder.copy().apply { setFolderChildren(children) }
-                    if (!childFolderIsNew) {
-                        val fi = shortcuts.indexOfFirst { it.id == newFolder.id }
-                        if (fi >= 0) shortcuts[fi] = newFolder.copy()
-                        persist()
-                    }
-                    Toast.makeText(ctx, "已删除子快捷方式", Toast.LENGTH_SHORT).show()
-                    if (returnToEditor) {
-                        setReturnToEditor(false)
-                        setNew(childFolderIsNew)
-                        setEditingItem(newFolder)
-                        setEditingChildFolder(null)
-                    } else {
-                        exitToList()
-                    }
-                } else {
-                    shortcuts.removeAll { it.id == toDelete.id }
-                    persist()
-                    Toast.makeText(ctx, "已删除快捷方式", Toast.LENGTH_SHORT).show()
-                    exitToList()
-                }
-            },
-            onExitWithoutSave = {
-                if (childFolder != null) {
-                    // ── 丢弃子项改动：子项回滚为最近保存态（currentEdit）──
-                    val children = childFolder.parseFolderChildren().toMutableList()
-                    val ci = children.indexOfFirst { it.id == currentEdit.id }
-                    if (ci >= 0) children[ci] = currentEdit.copy()
-                    val newFolder = childFolder.copy().apply { setFolderChildren(children) }
-                    if (returnToEditor) {
-                        if (!childFolderIsNew) {
-                            val fi = shortcuts.indexOfFirst { it.id == newFolder.id }
-                            if (fi >= 0) shortcuts[fi] = newFolder.copy()
-                            persist()
-                        }
-                        setReturnToEditor(false)
-                        setNew(childFolderIsNew)
-                        setEditingItem(newFolder)
-                        setEditingChildFolder(null)
-                    } else {
-                        exitToList()
-                    }
-                } else {
-                    exitToList()
-                }
-            },
-        )
-    }
-}
-
-/**
- * 壁纸 SurfaceView：Surface 位于窗口后方（setZOrderOnTop(false) 默认行为），
- * BackgroundBlurDrawable 模糊的「窗口后方内容」正是它——与真实锁屏壁纸被硬件模糊的机制同构。
- */
-private class WallpaperSurfaceView(
-    context: android.content.Context,
-    private val bitmapProvider: () -> android.graphics.Bitmap?,
-) : android.view.SurfaceView(context), android.view.SurfaceHolder.Callback {
-
-    private var lastDrawn: android.graphics.Bitmap? = null
-
-    init {
-        holder.addCallback(this)
-    }
-
-    /** 仅在位图引用变化时重绘，避免每次重组都触发 lockCanvas。 */
-    fun redraw() {
-        val bmp = bitmapProvider()
-        if (bmp !== lastDrawn) {
-            lastDrawn = bmp
-            drawWallpaper(holder)
-        }
-    }
-
-    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-        drawWallpaper(holder)
-    }
-
-    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
-        drawWallpaper(holder)
-    }
-
-    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {}
-
-    private fun drawWallpaper(holder: android.view.SurfaceHolder) {
-        val bmp = bitmapProvider()
-        val canvas = holder.lockCanvas() ?: return
-        try {
-            canvas.drawColor(android.graphics.Color.BLACK)
-            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
-                val scale = maxOf(
-                    canvas.width.toFloat() / bmp.width,
-                    canvas.height.toFloat() / bmp.height
-                )
-                val dx = (canvas.width - bmp.width * scale) / 2f
-                val dy = (canvas.height - bmp.height * scale) / 2f
-                val matrix = android.graphics.Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(dx, dy)
-                }
-                canvas.drawBitmap(bmp, matrix, null)
-            }
-        } finally {
-            holder.unlockCanvasAndPost(canvas)
-        }
-    }
 }
