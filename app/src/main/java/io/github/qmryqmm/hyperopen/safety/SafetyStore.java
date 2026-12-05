@@ -289,17 +289,15 @@ public final class SafetyStore {
         }
     }
 
-    /** 仅清空崩溃记录，不改变安全模式开关。 */
+    /** 仅清空崩溃记录与崩溃计数，不改变安全模式开关。 */
     public static Bundle clearCrash(Context ctx) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(ctx);
-            List<String> log = readLog(p);
-            log.add(stamp(System.currentTimeMillis()) + "  [手动操作] 崩溃记录已清空");
 
             p.edit()
                 .putString(KEY_CRASH_TIMES, "")
                 .putInt(KEY_TOTAL_CRASH, 0)
-                .putString(KEY_CRASH_LOG, joinLog(log))
+                .putString(KEY_CRASH_LOG, "")
                 .putLong(KEY_SESSION_START, 0L)
                 .putBoolean(KEY_SESSION_HEALTHY, true)
                 .putBoolean(KEY_SESSION_REPORTED, false)
@@ -307,6 +305,7 @@ public final class SafetyStore {
                 .commit();
 
             applyWorldReadable(ctx);
+            Log.i(TAG, "崩溃记录与计数已清空");
             return getStateLocked(p);
         }
     }

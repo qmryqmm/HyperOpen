@@ -542,7 +542,7 @@ fun SafetyCard(tick: Int, onRequestRefresh: () -> Unit) {
                 )
             }
 
-            if (live.safeMode || live.crashCount > 0 || live.crashLog.isNotBlank()) {
+            if (live.safeMode || live.crashCount > 0 || live.totalCrash > 0 || live.crashLog.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     if (live.safeMode) {
