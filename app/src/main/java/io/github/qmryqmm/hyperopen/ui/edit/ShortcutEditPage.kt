@@ -1676,9 +1676,6 @@ fun ShortcutEditPage(
                                                 valueText = "${Math.round(clampedPadAlpha * 100)}%",
                                                 value = clampedPadAlpha,
                                                 valueRange = ShortcutItem.MIN_GLYPH_PAD_ALPHA..1f,
-                                                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                                showKeyPoints = true,
-                                                keyPoints = listOf(0.25f, 0.5f, ShortcutItem.DEFAULT_GLYPH_PAD_ALPHA, 1f),
                                                 onValueChange = {
                                                     glyphPadAlpha = (Math.round(it * 20f) / 20f)
                                                         .coerceIn(ShortcutItem.MIN_GLYPH_PAD_ALPHA, 1f)
@@ -1967,9 +1964,6 @@ fun ShortcutEditPage(
                                         valueText = "${Math.round(hintTextAlpha.coerceIn(0.05f, 1f) * 100)}%",
                                         value = hintTextAlpha.coerceIn(0.05f, 1f),
                                         valueRange = 0.05f..1f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0.25f, 0.5f, 0.75f, 1f),
                                         onValueChange = { hintTextAlpha = (Math.round(it * 20f) / 20f).coerceIn(0.05f, 1f) },
                                     )
                                     SwitchPreference(
@@ -2056,9 +2050,6 @@ fun ShortcutEditPage(
                                             valueText = "${Math.round(hintTextAlphaSub.coerceIn(0.05f, 1f) * 100)}%",
                                             value = hintTextAlphaSub.coerceIn(0.05f, 1f),
                                             valueRange = 0.05f..1f,
-                                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                            showKeyPoints = true,
-                                            keyPoints = listOf(0.25f, 0.5f, 0.75f, 1f),
                                             onValueChange = { hintTextAlphaSub = (Math.round(it * 20f) / 20f).coerceIn(0.05f, 1f) },
                                         )
                                     }
@@ -2092,9 +2083,6 @@ fun ShortcutEditPage(
                                         valueText = if (hintTextShadow < 0.5f) "关闭" else "${hintTextShadow.toInt()}",
                                         value = hintTextShadow,
                                         valueRange = 0f..100f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
                                         onValueChange = { hintTextShadow = (Math.round(it / 5f) * 5f).coerceIn(0f, 100f) },
                                     )
                                     SliderPreference(
@@ -2126,7 +2114,7 @@ fun ShortcutEditPage(
                                         valueRange = -2f..6f,
                                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                                         showKeyPoints = true,
-                                        keyPoints = listOf(-2f, 0f, 2f, 4f, 6f),
+                                        keyPoints = listOf(0f),
                                         onValueChange = { hintTextLetterSpacing = (Math.round(it * 2f) / 2f).coerceIn(-2f, 6f) },
                                     )
                                 }

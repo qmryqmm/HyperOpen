@@ -56,7 +56,7 @@ tasks.matching { it.name.contains("AarMetadata") }.configureEach {
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
 
-    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
 
     // MIUIX 0.9.4 模块化 UI 依赖
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")

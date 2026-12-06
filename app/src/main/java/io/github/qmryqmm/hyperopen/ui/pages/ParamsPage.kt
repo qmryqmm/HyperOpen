@@ -683,7 +683,6 @@ fun ParamsPage(
                         valueRange = 0f..maxIconCap.toFloat(),
                         steps = if (maxIconCap >= 2) maxIconCap - 1 else 0,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = maxIconCap in 2..10,
                         onValueChange = { onMaxIconCount(kotlin.math.round(it).coerceIn(0f, maxIconCap.toFloat())) },
                     )
                     if (layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
@@ -719,9 +718,6 @@ fun ParamsPage(
                             valueText = "${offsetY.toInt()} dp",
                             value = offsetY,
                             valueRange = 0f..450f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 100f, 200f, 300f, 450f),
                             onValueChange = onOffsetY,
                         )
                     }
@@ -735,9 +731,6 @@ fun ParamsPage(
                         valueText = "${regionDiameter.toInt()} dp",
                         value = regionDiameter,
                         valueRange = 150f..420f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(150f, 220f, 300f, 360f, 420f),
                         onValueChange = onRegionDiameter,
                     )
                     if (layoutStyle != HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
@@ -753,7 +746,7 @@ fun ParamsPage(
                             valueRange = -10f..20f,
                             hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                             showKeyPoints = true,
-                            keyPoints = listOf(-10f, 0f, 5f, 10f, 20f),
+                            keyPoints = listOf(0f),
                             onValueChange = onIconSpacingOffset,
                         )
                     }
@@ -783,7 +776,7 @@ fun ParamsPage(
                         valueRange = 60f..180f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(60f, 100f, 140f, 180f),
+                        keyPoints = listOf(100f),
                         onValueChange = { onFolderChildDisplayRangeScale(it / 100f) },
                     )
                     SliderPreference(
@@ -798,7 +791,7 @@ fun ParamsPage(
                         valueRange = -10f..20f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(-10f, 0f, 8f, 20f),
+                        keyPoints = listOf(0f),
                         onValueChange = onFolderChildMinGapDp,
                     )
                     SliderPreference(
@@ -809,7 +802,7 @@ fun ParamsPage(
                         valueRange = 70f..120f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(70f, 85f, 100f, 120f),
+                        keyPoints = listOf(100f),
                         onValueChange = { onFolderChildSizeScale(it / 100f) },
                     )
                     val selectedDirIdx = FOLDER_DIRECTION_OPTIONS
@@ -834,7 +827,7 @@ fun ParamsPage(
                             valueRange = -180f..180f,
                             hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                             showKeyPoints = true,
-                            keyPoints = listOf(-180f, -90f, 0f, 90f, 180f),
+                            keyPoints = listOf(-90f, 0f, 90f),
                             onValueChange = onFolderChildDirectionOffsetDeg,
                         )
                     }
@@ -1030,9 +1023,6 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(sectorLineAlpha * 100f).toInt()} %",
                             value = sectorLineAlpha * 100f,
                             valueRange = 0f..100f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 40f, 70f, 100f),
                             onValueChange = { onSectorLineAlpha(it / 100f) },
                         )
                         SliderPreference(
@@ -1041,9 +1031,6 @@ fun ParamsPage(
                             valueText = "${sectorDashLength.toInt()} dp",
                             value = sectorDashLength,
                             valueRange = 2f..20f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(2f, 6f, 12f, 20f),
                             onValueChange = onSectorDashLength,
                         )
                         SliderPreference(
@@ -1052,9 +1039,6 @@ fun ParamsPage(
                             valueText = "${sectorDashGap.toInt()} dp",
                             value = sectorDashGap,
                             valueRange = 2f..20f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(2f, 5f, 12f, 20f),
                             onValueChange = onSectorDashGap,
                         )
                         SliderPreference(
@@ -1063,9 +1047,6 @@ fun ParamsPage(
                             valueText = String.format("%.1f dp", sectorLineWidth),
                             value = sectorLineWidth,
                             valueRange = 0.5f..4f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0.5f, 1.2f, 2f, 3f, 4f),
                             onValueChange = onSectorLineWidth,
                         )
                         SwitchPreference(
@@ -1113,7 +1094,7 @@ fun ParamsPage(
                         valueRange = 0f..2000f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(0f, 500f, 1000f, 1500f, 2000f),
+                        keyPoints = listOf(500f),
                         onValueChange = onShowDelayMs,
                     )
                     SwitchPreference(
@@ -1176,9 +1157,6 @@ fun ParamsPage(
                         valueText = if (animDurationMs.toInt() <= 0) "瞬显 (0 ms)" else "${animDurationMs.toInt()} ms",
                         value = animDurationMs,
                         valueRange = 0f..500f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 150f, 320f, 500f),
                         onValueChange = onAnimDurationMs,
                     )
                     SliderPreference(
@@ -1187,9 +1165,6 @@ fun ParamsPage(
                         valueText = "${panelExpandStaggerMs.toInt()} ms",
                         value = panelExpandStaggerMs,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 12f, 50f, 100f),
                         onValueChange = onPanelExpandStaggerMs,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1213,9 +1188,6 @@ fun ParamsPage(
                             valueText = "${panelCollapseDurationMs.toInt()} ms",
                             value = panelCollapseDurationMs,
                             valueRange = 0f..400f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 120f, 250f, 400f),
                             onValueChange = onPanelCollapseDurationMs,
                         )
                         SliderPreference(
@@ -1223,9 +1195,6 @@ fun ParamsPage(
                             valueText = "${panelCollapseStaggerMs.toInt()} ms",
                             value = panelCollapseStaggerMs,
                             valueRange = 0f..100f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 25f, 50f, 100f),
                             onValueChange = onPanelCollapseStaggerMs,
                         )
                         if (panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_SELECTED_POP) {
@@ -1234,9 +1203,6 @@ fun ParamsPage(
                                 valueText = "${"%.2f".format(panelSelectedPopScale)}x",
                                 value = panelSelectedPopScale,
                                 valueRange = 1.05f..1.60f,
-                                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                showKeyPoints = true,
-                                keyPoints = listOf(1.05f, 1.30f, 1.60f),
                                 onValueChange = onPanelSelectedPopScale,
                             )
                         }
@@ -1265,9 +1231,6 @@ fun ParamsPage(
                         valueText = "${folderHoverDelayMs.toInt()} ms",
                         value = folderHoverDelayMs,
                         valueRange = 100f..600f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(100f, 250f, 400f, 600f),
                         onValueChange = onFolderHoverDelayMs,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1285,9 +1248,6 @@ fun ParamsPage(
                         valueText = "${folderChildExpandDurationMs.toInt()} ms",
                         value = folderChildExpandDurationMs,
                         valueRange = 0f..500f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 180f, 320f, 500f),
                         onValueChange = onFolderChildExpandDurationMs,
                     )
                     SliderPreference(
@@ -1295,9 +1255,6 @@ fun ParamsPage(
                         valueText = "${folderChildExpandStaggerMs.toInt()} ms",
                         value = folderChildExpandStaggerMs,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 15f, 50f, 100f),
                         onValueChange = onFolderChildExpandStaggerMs,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1315,9 +1272,6 @@ fun ParamsPage(
                         valueText = "${folderChildCollapseDurationMs.toInt()} ms",
                         value = folderChildCollapseDurationMs,
                         valueRange = 0f..400f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 140f, 260f, 400f),
                         onValueChange = onFolderChildCollapseDurationMs,
                     )
                     SliderPreference(
@@ -1325,9 +1279,6 @@ fun ParamsPage(
                         valueText = "${folderChildCollapseStaggerMs.toInt()} ms",
                         value = folderChildCollapseStaggerMs,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 25f, 50f, 100f),
                         onValueChange = onFolderChildCollapseStaggerMs,
                     )
                     OverlayDropdownPreference(
@@ -1345,9 +1296,6 @@ fun ParamsPage(
                             valueText = "${(folderChildStartScale * 100).toInt()}%",
                             value = folderChildStartScale * 100f,
                             valueRange = 5f..80f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(5f, 10f, 40f, 80f),
                             onValueChange = { onFolderChildStartScale(it / 100f) },
                         )
                         SliderPreference(
@@ -1355,9 +1303,6 @@ fun ParamsPage(
                             valueText = "${"%.2f".format(folderChildOvershoot)}",
                             value = folderChildOvershoot,
                             valueRange = 0f..2f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 1.2f, 2f),
                             onValueChange = onFolderChildOvershoot,
                         )
                     }
@@ -1429,9 +1374,6 @@ fun ParamsPage(
                         valueText = "${(fullscreenBlurMaskAlpha * 100).toInt()} %",
                         value = fullscreenBlurMaskAlpha * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFullscreenBlurMaskAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1440,9 +1382,6 @@ fun ParamsPage(
                         valueText = if (kotlin.math.round(fullscreenDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(fullscreenDimAlpha * 100f).toInt()} %",
                         value = fullscreenDimAlpha * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 45f, 100f),
                         onValueChange = { onFullscreenDimAlpha(it / 100f) },
                     )
                     if (layoutStyle != HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
@@ -1470,9 +1409,6 @@ fun ParamsPage(
                                         valueText = if (regionBlurRadius.toInt() == 0) "已关闭模糊" else "${regionBlurRadius.toInt()} dp",
                                         value = regionBlurRadius,
                                         valueRange = 0f..50f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0f, 25f, 50f),
                                         onValueChange = onRegionBlurRadius,
                                     )
                                     SliderPreference(
@@ -1481,9 +1417,6 @@ fun ParamsPage(
                                         valueText = if (kotlin.math.round(regionDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(regionDimAlpha * 100f).toInt()} %",
                                         value = regionDimAlpha * 100f,
                                         valueRange = 0f..100f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0f, 50f, 100f),
                                         onValueChange = { onRegionDimAlpha(it / 100f) },
                                     )
                                 } else {
@@ -1493,9 +1426,6 @@ fun ParamsPage(
                                         valueText = "${(regionGlassMatteAlpha * 100).toInt()}%",
                                         value = regionGlassMatteAlpha * 100f,
                                         valueRange = 5f..40f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(5f, 12f, 25f, 40f),
                                         onValueChange = { onRegionGlassMatteAlpha(it / 100f) },
                                     )
                                 }
@@ -1541,9 +1471,6 @@ fun ParamsPage(
                             valueText = "${headerTopMargin.toInt()} dp",
                             value = headerTopMargin,
                             valueRange = 24f..360f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(24f, 100f, 200f, 360f),
                             onValueChange = onHeaderTopMargin,
                         )
                         SliderPreference(
@@ -1551,9 +1478,6 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(headerTitleSize).toInt().coerceIn(12, 26)} sp",
                             value = kotlin.math.round(headerTitleSize).coerceIn(12f, 26f),
                             valueRange = 12f..26f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(12f, 17f, 22f, 26f),
                             onValueChange = { onHeaderTitleSize(kotlin.math.round(it).coerceIn(12f, 26f)) },
                         )
                         SliderPreference(
@@ -1561,9 +1485,6 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(headerSubtitleSize).toInt().coerceIn(9, 18)} sp",
                             value = kotlin.math.round(headerSubtitleSize).coerceIn(9f, 18f),
                             valueRange = 9f..18f,
-                            steps = 8,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
                             onValueChange = { onHeaderSubtitleSize(kotlin.math.round(it).coerceIn(9f, 18f)) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1608,9 +1529,6 @@ fun ParamsPage(
                             valueText = if (defaultHintTextShadow.toInt() <= 0) "无投影" else "${defaultHintTextShadow.toInt()} %",
                             value = defaultHintTextShadow,
                             valueRange = 0f..100f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
                             onValueChange = onDefaultHintTextShadow,
                         )
                         SliderPreference(
@@ -1641,7 +1559,7 @@ fun ParamsPage(
                             valueRange = -2f..6f,
                             hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                             showKeyPoints = true,
-                            keyPoints = listOf(-2f, 0f, 2f, 4f, 6f),
+                            keyPoints = listOf(0f),
                             onValueChange = onDefaultHintTextLetterSpacing,
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1665,9 +1583,6 @@ fun ParamsPage(
                                         valueText = if (headerBlurRadius.toInt() == 0) "已关闭模糊" else "${headerBlurRadius.toInt()} dp",
                                         value = headerBlurRadius,
                                         valueRange = 0f..50f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0f, 25f, 50f),
                                         onValueChange = onHeaderBlurRadius,
                                     )
                                     SliderPreference(
@@ -1676,9 +1591,6 @@ fun ParamsPage(
                                         valueText = if (kotlin.math.round(headerDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(headerDimAlpha * 100f).toInt()} %",
                                         value = headerDimAlpha * 100f,
                                         valueRange = 0f..100f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(0f, 50f, 100f),
                                         onValueChange = { onHeaderDimAlpha(it / 100f) },
                                     )
                                 } else {
@@ -1688,9 +1600,6 @@ fun ParamsPage(
                                         valueText = "${(headerGlassMatteAlpha * 100).toInt()}%",
                                         value = headerGlassMatteAlpha * 100f,
                                         valueRange = 5f..40f,
-                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                        showKeyPoints = true,
-                                        keyPoints = listOf(5f, 12f, 25f, 40f),
                                         onValueChange = { onHeaderGlassMatteAlpha(it / 100f) },
                                     )
                                 }
@@ -1723,9 +1632,6 @@ fun ParamsPage(
                         valueText = "${iconSize.toInt()} dp",
                         value = iconSize,
                         valueRange = 40f..80f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(40f, 60f, 80f),
                         onValueChange = onIconSize,
                     )
                     SliderPreference(
@@ -1740,7 +1646,7 @@ fun ParamsPage(
                         valueRange = 0f..50f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(0f, 22f, 35f, 50f),
+                        keyPoints = listOf(22f),
                         onValueChange = onIconCornerRadius,
                     )
                     SliderPreference(
@@ -1748,9 +1654,6 @@ fun ParamsPage(
                         valueText = "${(iconAlpha * 100).toInt()} %",
                         value = iconAlpha * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onIconAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1759,9 +1662,6 @@ fun ParamsPage(
                         valueText = "${(fisheyeZoomAlpha * 100).toInt()} %",
                         value = fisheyeZoomAlpha * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFisheyeZoomAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1770,9 +1670,6 @@ fun ParamsPage(
                         valueText = "${(fisheyeOtherAlpha * 100).toInt()} %",
                         value = fisheyeOtherAlpha * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFisheyeOtherAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1781,9 +1678,6 @@ fun ParamsPage(
                         valueText = "%.2f x".format(maxScale),
                         value = maxScale,
                         valueRange = 1.10f..2.00f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(1.10f, 1.35f, 1.60f, 2.00f),
                         onValueChange = onMaxScale,
                     )
                     SliderPreference(
@@ -1792,9 +1686,6 @@ fun ParamsPage(
                         valueText = "${influenceRadius.toInt()} dp",
                         value = influenceRadius,
                         valueRange = 60f..200f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(60f, 70f, 120f, 200f),
                         onValueChange = onInfluenceRadius,
                     )
                 }
@@ -1841,9 +1732,6 @@ fun ParamsPage(
                             valueText = "${bubblePaddingPercent.toInt()} %",
                             value = bubblePaddingPercent,
                             valueRange = 0f..40f,
-                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                            showKeyPoints = true,
-                            keyPoints = listOf(0f, 10f, 20f, 40f),
                             onValueChange = onBubblePaddingPercent,
                         )
                         SwitchPreference(
@@ -1860,9 +1748,6 @@ fun ParamsPage(
                                     valueText = if (bubbleBlurRadius.toInt() == 0) "已关闭模糊" else "${bubbleBlurRadius.toInt()} dp",
                                     value = bubbleBlurRadius,
                                     valueRange = 0f..50f,
-                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                    showKeyPoints = true,
-                                    keyPoints = listOf(0f, 25f, 50f),
                                     onValueChange = onBubbleBlurRadius,
                                 )
                                 SliderPreference(
@@ -1871,9 +1756,6 @@ fun ParamsPage(
                                     valueText = if (kotlin.math.round(bubbleDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(bubbleDimAlpha * 100f).toInt()} %",
                                     value = bubbleDimAlpha * 100f,
                                     valueRange = 0f..100f,
-                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                    showKeyPoints = true,
-                                    keyPoints = listOf(0f, 50f, 100f),
                                     onValueChange = { onBubbleDimAlpha(it / 100f) },
                                 )
                             } else {
@@ -1883,9 +1765,6 @@ fun ParamsPage(
                                     valueText = "${(bubbleGlassMatteAlpha * 100).toInt()}%",
                                     value = bubbleGlassMatteAlpha * 100f,
                                     valueRange = 5f..40f,
-                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                    showKeyPoints = true,
-                                    keyPoints = listOf(5f, 12f, 25f, 40f),
                                     onValueChange = { onBubbleGlassMatteAlpha(it / 100f) },
                                 )
                             }
@@ -1984,8 +1863,6 @@ fun ParamsPage(
                                 value = hapticDurationMs,
                                 valueRange = 4f..80f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(4f, 24f, 50f, 80f),
                                 onValueChange = {
                                     onHapticDurationMs(it)
                                     triggerSampleHaptic(durationMs = it.toInt())
@@ -2002,8 +1879,6 @@ fun ParamsPage(
                                 value = hapticStrength,
                                 valueRange = 1f..255f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(1f, 140f, 255f),
                                 onValueChange = {
                                     onHapticStrength(it)
                                     triggerSampleHaptic(strength = it.toInt())
@@ -2019,8 +1894,6 @@ fun ParamsPage(
                                 value = hapticDoubleGapMs,
                                 valueRange = 10f..60f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(10f, 28f, 60f),
                                 onValueChange = {
                                     onHapticDoubleGapMs(it)
                                     triggerSampleHaptic(doubleGap = it.toInt())
@@ -2178,8 +2051,6 @@ fun ParamsPage(
                                 value = hapticSlideStrength,
                                 valueRange = 1f..255f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(1f, 100f, 255f),
                                 onValueChange = {
                                     onHapticSlideStrength(it)
                                     triggerSampleHaptic(isSlide = true, strength = it.toInt())
@@ -2194,8 +2065,6 @@ fun ParamsPage(
                                 value = hapticSlideDurationMs,
                                 valueRange = 4f..80f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(4f, 12f, 40f, 80f),
                                 onValueChange = {
                                     onHapticSlideDurationMs(it)
                                     triggerSampleHaptic(isSlide = true, slideDur = it.toInt())
@@ -2211,8 +2080,6 @@ fun ParamsPage(
                                 value = hapticSlideDoubleGapMs,
                                 valueRange = 10f..60f,
                                 hapticEffect = SliderDefaults.SliderHapticEffect.None,
-                                showKeyPoints = true,
-                                keyPoints = listOf(10f, 28f, 60f),
                                 onValueChange = {
                                     onHapticSlideDoubleGapMs(it)
                                     triggerSampleHaptic(isSlide = true, slideDoubleGap = it.toInt())

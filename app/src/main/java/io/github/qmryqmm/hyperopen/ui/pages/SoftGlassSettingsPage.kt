@@ -113,9 +113,6 @@ fun SoftGlassSettingsPage(
                         valueText = "%.2f".format(glassRefractIor),
                         value = glassRefractIor,
                         valueRange = 1.0f..2.0f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(1.0f, 1.12f, 1.5f, 2.0f),
                         onValueChange = onGlassRefractIor,
                     )
                     SliderPreference(
@@ -124,9 +121,6 @@ fun SoftGlassSettingsPage(
                         valueText = "%.2f".format(glassThickness),
                         value = glassThickness,
                         valueRange = 0.5f..4.0f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0.5f, 1.5f, 2.5f, 4.0f),
                         onValueChange = onGlassThickness,
                     )
                     SliderPreference(
@@ -135,9 +129,6 @@ fun SoftGlassSettingsPage(
                         valueText = "%.2f".format(glassSpecular),
                         value = glassSpecular,
                         valueRange = 0.0f..2.0f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0.0f, 0.8f, 1.4f, 2.0f),
                         onValueChange = onGlassSpecular,
                     )
                     SliderPreference(
@@ -146,9 +137,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${(glassMatteAlpha * 100).toInt()}%",
                         value = glassMatteAlpha * 100f,
                         valueRange = 5f..40f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(5f, 12f, 25f, 40f),
                         onValueChange = { onGlassMatteAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -157,9 +145,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${(glassBorderLight * 100).toInt()}%",
                         value = glassBorderLight * 100f,
                         valueRange = 10f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(10f, 45f, 100f),
                         onValueChange = { onGlassBorderLight(it / 100f) },
                     )
                     SliderPreference(
@@ -170,7 +155,7 @@ fun SoftGlassSettingsPage(
                         valueRange = 0f..3f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(0f, 1f, 1.5f, 3f),
+                        keyPoints = listOf(1f),
                         onValueChange = onGlassBackgroundSaturation,
                     )
                     SliderPreference(
@@ -181,7 +166,7 @@ fun SoftGlassSettingsPage(
                         valueRange = -1f..1f,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         showKeyPoints = true,
-                        keyPoints = listOf(-1f, 0f, 1f),
+                        keyPoints = listOf(0f),
                         onValueChange = onGlassBackgroundBrightness,
                     )
                     SliderPreference(
@@ -190,9 +175,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${(glassBackgroundBurn * 100).toInt()}%",
                         value = glassBackgroundBurn * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onGlassBackgroundBurn(it / 100f) },
                     )
                     SliderPreference(
@@ -201,9 +183,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${(glassMatteWhiteMix * 100).toInt()}%",
                         value = glassMatteWhiteMix * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onGlassMatteWhiteMix(it / 100f) },
                     )
                     SliderPreference(
@@ -212,9 +191,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${(glassMatteColorMix * 100).toInt()}%",
                         value = glassMatteColorMix * 100f,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 40f, 100f),
                         onValueChange = { onGlassMatteColorMix(it / 100f) },
                     )
                     SliderPreference(
@@ -223,9 +199,6 @@ fun SoftGlassSettingsPage(
                         valueText = "%.2f".format(glassMatteColorPower),
                         value = glassMatteColorPower,
                         valueRange = 0.25f..4f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0.25f, 1.5f, 4f),
                         onValueChange = onGlassMatteColorPower,
                     )
                     SliderPreference(
@@ -234,9 +207,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${glassEdgeRange.toInt()}",
                         value = glassEdgeRange,
                         valueRange = 0f..100f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = onGlassEdgeRange,
                     )
                     SliderPreference(
@@ -245,9 +215,6 @@ fun SoftGlassSettingsPage(
                         valueText = "%.2f".format(glassEdgePower),
                         value = glassEdgePower,
                         valueRange = 1f..10f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(1f, 4f, 10f),
                         onValueChange = onGlassEdgePower,
                     )
                     SliderPreference(
@@ -256,9 +223,6 @@ fun SoftGlassSettingsPage(
                         valueText = "${glassReflectOffset.toInt()}",
                         value = glassReflectOffset,
                         valueRange = 0f..1200f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        showKeyPoints = true,
-                        keyPoints = listOf(0f, 600f, 1200f),
                         onValueChange = onGlassReflectOffset,
                     )
                 }
