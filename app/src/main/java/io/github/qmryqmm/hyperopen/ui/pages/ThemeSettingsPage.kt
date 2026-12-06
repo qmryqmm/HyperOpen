@@ -12,14 +12,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qmryqmm.hyperopen.ui.ThemeMode
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -52,34 +49,22 @@ fun ThemeSettingsPage(
                     .padding(horizontal = 12.dp)
                     .fillMaxWidth(),
             ) {
-                ArrowPreference(
+                RadioButtonPreference(
                     title = "跟随系统",
                     summary = "随系统深色模式设置自适应切换",
-                    endActions = {
-                        if (themeMode == ThemeMode.FOLLOW_SYSTEM) {
-                            Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    },
+                    selected = themeMode == ThemeMode.FOLLOW_SYSTEM,
                     onClick = { onThemeMode(ThemeMode.FOLLOW_SYSTEM) },
                 )
-                ArrowPreference(
+                RadioButtonPreference(
                     title = "浅色模式",
                     summary = "始终使用明亮色彩",
-                    endActions = {
-                        if (themeMode == ThemeMode.LIGHT) {
-                            Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    },
+                    selected = themeMode == ThemeMode.LIGHT,
                     onClick = { onThemeMode(ThemeMode.LIGHT) },
                 )
-                ArrowPreference(
+                RadioButtonPreference(
                     title = "深色模式",
                     summary = "始终使用暗色护眼色彩",
-                    endActions = {
-                        if (themeMode == ThemeMode.DARK) {
-                            Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    },
+                    selected = themeMode == ThemeMode.DARK,
                     onClick = { onThemeMode(ThemeMode.DARK) },
                 )
             }

@@ -73,6 +73,8 @@ import io.github.qmryqmm.hyperopen.ui.pages.rememberShortcutsTreeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -80,8 +82,10 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.UUID
 
 /** 持久化防抖与待写快捷项目标记跟踪器。 */
@@ -1244,6 +1248,10 @@ fun HyperOpenApp(
             LocalHyperOpenConfig provides currentLiveConfig
         ) {
             val topAppBarScrollBehavior = MiuixScrollBehavior()
+            LaunchedEffect(page, subPage) {
+                topAppBarScrollBehavior.state.heightOffset = 0f
+                topAppBarScrollBehavior.state.contentOffset = 0f
+            }
         val title = when (subPage) {
             1 -> "主题设置"
             2 -> when {
@@ -1307,6 +1315,22 @@ fun HyperOpenApp(
                                     BackNavigationIcon(onClick = {
                                         configProfileSelectionState.clear()
                                     })
+                                }
+                            },
+                            actions = {
+                                if (subPage == 0 && page == 0) {
+                                    IconButton(
+                                        onClick = {
+                                            flushPendingPersist()
+                                            subPage = 3
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.ScreenMirroring,
+                                            contentDescription = "整体预览",
+                                            tint = MiuixTheme.colorScheme.onBackground,
+                                        )
+                                    }
                                 }
                             },
                         )

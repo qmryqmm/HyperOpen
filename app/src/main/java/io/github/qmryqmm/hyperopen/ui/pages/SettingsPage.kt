@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +49,7 @@ import io.github.qmryqmm.hyperopen.safety.SafetyStore
 import io.github.qmryqmm.hyperopen.util.LauncherIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -189,7 +192,7 @@ fun SettingsPage(
                     .padding(horizontal = 12.dp)
                     .fillMaxWidth(),
             ) {
-                ArrowPreference(
+                BasicComponent(
                     title = "重启系统界面",
                     summary = "重启 SystemUI 使配置立即生效（需要 Root 权限）",
                     startAction = {
@@ -212,7 +215,7 @@ fun SettingsPage(
                     .padding(horizontal = 12.dp)
                     .fillMaxWidth(),
             ) {
-                ArrowPreference(
+                BasicComponent(
                     title = "恢复默认参数",
                     summary = "重置全部外观、几何、物理与等待时间参数为出厂默认值，但保留现有快捷项目",
                     startAction = {
@@ -225,7 +228,7 @@ fun SettingsPage(
                     },
                     onClick = onResetDefaults,
                 )
-                ArrowPreference(
+                BasicComponent(
                     title = "恢复预设快捷项目",
                     summary = "重置快捷项目列表为预设",
                     startAction = {
@@ -290,7 +293,7 @@ fun SettingsPage(
                 AboutLine("功能简介", "指纹快捷面板自定义 · 图标与动效增强")
                 AboutLine("使用方式", "指纹解锁时按压指纹传感器唤出快捷面板")
                 AboutLine("生效条件", "LSPosed 激活模块并勾选 SystemUI 作用域，重启 SystemUI")
-                AboutLine("UI 框架", "Miuix Compose 0.9.4 ")
+                AboutLine("UI 框架", "Miuix Compose 0.9.4")
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -358,12 +361,13 @@ fun AboutLine(label: String, value: String, url: String? = null) {
                 } else Modifier
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
             label,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 13.sp,
-            modifier = Modifier.size(width = 84.dp, height = 20.dp),
+            modifier = Modifier.width(84.dp),
         )
         Text(
             value,
@@ -377,6 +381,7 @@ fun AboutLine(label: String, value: String, url: String? = null) {
 private fun android.graphics.Bitmap.toComposeImageBitmap(): androidx.compose.ui.graphics.ImageBitmap = this.asImageBitmap()
 
 /** 模块运行状态与安全模式卡片。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SafetyCard(tick: Int, onRequestRefresh: () -> Unit) {
     val ctx = LocalContext.current
@@ -433,9 +438,10 @@ fun SafetyCard(tick: Int, onRequestRefresh: () -> Unit) {
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             // 实时状态指示胶囊
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(
                     modifier = Modifier

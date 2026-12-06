@@ -1,12 +1,15 @@
 package io.github.qmryqmm.hyperopen.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -23,6 +26,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -80,11 +84,18 @@ fun CollapsibleSectionTitle(
                 )
             }
         }
-        Text(
-            text = if (expanded) "收起 ▲" else "展开 ▼",
-            fontSize = 12.sp,
-            color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.padding(end = 24.dp),
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            label = "collapsible_chevron_rotation",
+        )
+        Icon(
+            imageVector = MiuixIcons.ExpandMore,
+            contentDescription = if (expanded) "收起" else "展开",
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier
+                .padding(end = 20.dp)
+                .size(20.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
         )
     }
 }

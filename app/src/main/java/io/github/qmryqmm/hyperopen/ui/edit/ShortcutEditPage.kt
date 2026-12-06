@@ -90,11 +90,14 @@ import io.github.qmryqmm.hyperopen.ui.components.toComposeImageBitmap
 import io.github.qmryqmm.hyperopen.util.AndroidUserHelper
 import io.github.qmryqmm.hyperopen.util.AndroidUserOption
 import io.github.qmryqmm.hyperopen.view.IconGlyphFactory
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -111,6 +114,7 @@ import top.yukonga.miuix.kmp.icon.extended.Photos
 import top.yukonga.miuix.kmp.icon.extended.Scan
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -809,6 +813,81 @@ fun ShortcutEditPage(
         }
     }
 
+    val actionOptions = remember(allowFolderAction) {
+        buildList {
+            add(
+                ShortcutItem.ACTION_XIAOAI to DropdownItem(
+                    text = "唤醒小爱 (XIAOAI)",
+                    summary = "直接唤醒 HyperOS 小爱语音助手",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_MUTE to DropdownItem(
+                    text = "静音模式 (MUTE)",
+                    summary = "快速切换系统全局静音与响铃模式",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_DND to DropdownItem(
+                    text = "勿扰模式 (DND)",
+                    summary = "快速开启或退出静音防打扰模式",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_FLASHLIGHT to DropdownItem(
+                    text = "开关手电筒 (FLASHLIGHT)",
+                    summary = "直接切换手机后置 LED 手电筒",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_CAMERA to DropdownItem(
+                    text = "街拍相机 (CAMERA)",
+                    summary = "极速启动原生系统相机抓拍",
+                )
+            )
+            if (allowFolderAction) {
+                add(
+                    ShortcutItem.ACTION_FOLDER to DropdownItem(
+                        text = "文件夹 / 聚合分组 (FOLDER)",
+                        summary = "手指滑到该气泡上悬停就地展开多项子快捷方式，兼顾面板简洁与大容量",
+                    )
+                )
+            }
+            add(
+                ShortcutItem.ACTION_APP to DropdownItem(
+                    text = "打开应用 (APP)",
+                    summary = "启动手机安装的目标应用程序",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_INTENT_URI to DropdownItem(
+                    text = "深度链接 / Intent (INTENT_URI)",
+                    summary = "调起扫一扫、付款码等特定 Intent URI",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_ACTIVITY to DropdownItem(
+                    text = "启动 Activity (ACTIVITY)",
+                    summary = "结构化启动任意 Activity",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_SHELL to DropdownItem(
+                    text = "Shell 指令 (SHELL)",
+                    summary = "执行终端 Shell 脚本命令",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_BROADCAST to DropdownItem(
+                    text = "发送广播 (BROADCAST)",
+                    summary = "向系统分发广播 Action",
+                )
+            )
+        }
+    }
+    val actionDropdownItems = remember(actionOptions) { actionOptions.map { it.second } }
+    val selectedActionIdx = actionOptions.indexOfFirst { it.first == actionType }.coerceAtLeast(0)
+
     LazyColumn(
         state = lazyListState,
         modifier = Modifier
@@ -942,85 +1021,29 @@ fun ShortcutEditPage(
 
         // 启动选项类型选择
         item(key = "action_type_title") {
-            CollapsibleSectionTitle("启动选项与执行动作", isOpen("action_type")) { toggle("action_type") }
+            CollapsibleSectionTitle(
+                title = "启动选项与执行动作",
+                expanded = isOpen("action_type"),
+                summary = actionOptions[selectedActionIdx].second.text,
+            ) { toggle("action_type") }
         }
         if (isOpen("action_type")) {
-        item(key = "action_type_card") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .fillMaxWidth(),
-            ) {
-                RadioButtonPreference(
-                    title = "唤醒小爱 (XIAOAI)",
-                    summary = "直接唤醒 HyperOS 小爱语音助手",
-                    selected = actionType == ShortcutItem.ACTION_XIAOAI,
-                    onClick = { actionType = ShortcutItem.ACTION_XIAOAI },
-                )
-                RadioButtonPreference(
-                    title = "静音模式 (MUTE)",
-                    summary = "快速切换系统全局静音与响铃模式",
-                    selected = actionType == ShortcutItem.ACTION_MUTE,
-                    onClick = { actionType = ShortcutItem.ACTION_MUTE },
-                )
-                RadioButtonPreference(
-                    title = "勿扰模式 (DND)",
-                    summary = "快速开启或退出静音防打扰模式",
-                    selected = actionType == ShortcutItem.ACTION_DND,
-                    onClick = { actionType = ShortcutItem.ACTION_DND },
-                )
-                RadioButtonPreference(
-                    title = "开关手电筒 (FLASHLIGHT)",
-                    summary = "直接切换手机后置 LED 手电筒",
-                    selected = actionType == ShortcutItem.ACTION_FLASHLIGHT,
-                    onClick = { actionType = ShortcutItem.ACTION_FLASHLIGHT },
-                )
-                RadioButtonPreference(
-                    title = "街拍相机 (CAMERA)",
-                    summary = "极速启动原生系统相机抓拍",
-                    selected = actionType == ShortcutItem.ACTION_CAMERA,
-                    onClick = { actionType = ShortcutItem.ACTION_CAMERA },
-                )
-                if (allowFolderAction) {
-                    RadioButtonPreference(
-                        title = "文件夹 / 聚合分组 (FOLDER)",
-                        summary = "手指滑到该气泡上悬停就地展开多项子快捷方式，兼顾面板简洁与大容量",
-                        selected = actionType == ShortcutItem.ACTION_FOLDER,
-                        onClick = { actionType = ShortcutItem.ACTION_FOLDER },
+            item(key = "action_type_card") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .fillMaxWidth(),
+                ) {
+                    OverlaySpinnerPreference(
+                        title = "执行动作类型",
+                        summary = actionOptions[selectedActionIdx].second.summary,
+                        items = actionDropdownItems,
+                        selectedIndex = selectedActionIdx,
+                        dialogButtonString = "取消",
+                        onSelectedIndexChange = { actionType = actionOptions[it].first },
                     )
                 }
-                RadioButtonPreference(
-                    title = "打开应用 (APP)",
-                    summary = "启动手机安装的目标应用程序",
-                    selected = actionType == ShortcutItem.ACTION_APP,
-                    onClick = { actionType = ShortcutItem.ACTION_APP },
-                )
-                RadioButtonPreference(
-                    title = "深度链接 / Intent (INTENT_URI)",
-                    summary = "调起扫一扫、付款码等特定 Intent URI",
-                    selected = actionType == ShortcutItem.ACTION_INTENT_URI,
-                    onClick = { actionType = ShortcutItem.ACTION_INTENT_URI },
-                )
-                RadioButtonPreference(
-                    title = "启动 Activity (ACTIVITY)",
-                    summary = "结构化启动任意 Activity",
-                    selected = actionType == ShortcutItem.ACTION_ACTIVITY,
-                    onClick = { actionType = ShortcutItem.ACTION_ACTIVITY },
-                )
-                RadioButtonPreference(
-                    title = "Shell 指令 (SHELL)",
-                    summary = "执行终端 Shell 脚本命令",
-                    selected = actionType == ShortcutItem.ACTION_SHELL,
-                    onClick = { actionType = ShortcutItem.ACTION_SHELL },
-                )
-                RadioButtonPreference(
-                    title = "发送广播 (BROADCAST)",
-                    summary = "向系统分发广播 Action",
-                    selected = actionType == ShortcutItem.ACTION_BROADCAST,
-                    onClick = { actionType = ShortcutItem.ACTION_BROADCAST },
-                )
             }
-        }
         }
 
         // 启动用户选择（0=主空间，>0 跨用户启动）
@@ -1573,7 +1596,7 @@ fun ShortcutEditPage(
                                 onClick = { showMiuixIconPicker = true },
                             )
                             if (iconPackage.isNotBlank() || iconGlyph.isNotBlank()) {
-                                ArrowPreference(
+                                BasicComponent(
                                     title = "清除自定义图标",
                                     summary = "恢复跟随启动应用或默认符号",
                                     onClick = {
@@ -1653,6 +1676,9 @@ fun ShortcutEditPage(
                                                 valueText = "${Math.round(clampedPadAlpha * 100)}%",
                                                 value = clampedPadAlpha,
                                                 valueRange = ShortcutItem.MIN_GLYPH_PAD_ALPHA..1f,
+                                                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                                showKeyPoints = true,
+                                                keyPoints = listOf(0.25f, 0.5f, ShortcutItem.DEFAULT_GLYPH_PAD_ALPHA, 1f),
                                                 onValueChange = {
                                                     glyphPadAlpha = (Math.round(it * 20f) / 20f)
                                                         .coerceIn(ShortcutItem.MIN_GLYPH_PAD_ALPHA, 1f)
@@ -1941,6 +1967,9 @@ fun ShortcutEditPage(
                                         valueText = "${Math.round(hintTextAlpha.coerceIn(0.05f, 1f) * 100)}%",
                                         value = hintTextAlpha.coerceIn(0.05f, 1f),
                                         valueRange = 0.05f..1f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0.25f, 0.5f, 0.75f, 1f),
                                         onValueChange = { hintTextAlpha = (Math.round(it * 20f) / 20f).coerceIn(0.05f, 1f) },
                                     )
                                     SwitchPreference(
@@ -2027,6 +2056,9 @@ fun ShortcutEditPage(
                                             valueText = "${Math.round(hintTextAlphaSub.coerceIn(0.05f, 1f) * 100)}%",
                                             value = hintTextAlphaSub.coerceIn(0.05f, 1f),
                                             valueRange = 0.05f..1f,
+                                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                            showKeyPoints = true,
+                                            keyPoints = listOf(0.25f, 0.5f, 0.75f, 1f),
                                             onValueChange = { hintTextAlphaSub = (Math.round(it * 20f) / 20f).coerceIn(0.05f, 1f) },
                                         )
                                     }
@@ -2047,8 +2079,11 @@ fun ShortcutEditPage(
                                         title = "文字描边",
                                         summary = "深色对比描边，任意壁纸下都清晰；1dp 步进",
                                         valueText = if (Math.round(hintTextStroke) == 0) "关闭" else "${Math.round(hintTextStroke)}dp",
-                                        value = Math.round(hintTextStroke).toFloat(),
+                                        value = Math.round(hintTextStroke).coerceIn(0, 4).toFloat(),
                                         valueRange = 0f..4f,
+                                        steps = 3,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
                                         onValueChange = { hintTextStroke = Math.round(it).coerceIn(0, 4).toFloat() },
                                     )
                                     SliderPreference(
@@ -2057,6 +2092,9 @@ fun ShortcutEditPage(
                                         valueText = if (hintTextShadow < 0.5f) "关闭" else "${hintTextShadow.toInt()}",
                                         value = hintTextShadow,
                                         valueRange = 0f..100f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
                                         onValueChange = { hintTextShadow = (Math.round(it / 5f) * 5f).coerceIn(0f, 100f) },
                                     )
                                     SliderPreference(
@@ -2073,16 +2111,22 @@ fun ShortcutEditPage(
                                             2 -> "Medium"
                                             else -> "Bold"
                                         },
-                                        value = hintTextWeight.toFloat(),
+                                        value = hintTextWeight.toFloat().coerceIn(0f, 3f),
                                         valueRange = 0f..3f,
-                                        onValueChange = { hintTextWeight = it.toInt() },
+                                        steps = 2,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        onValueChange = { hintTextWeight = kotlin.math.round(it).toInt().coerceIn(0, 3) },
                                     )
                                     SliderPreference(
                                         title = "字间距",
                                         summary = "提示文字字间距 -2~+6（×0.05em），字母文案调宽更精致",
-                                        valueText = String.format("%+.1f em", hintTextLetterSpacing),
+                                        valueText = java.lang.String.format(java.util.Locale.US, "%+.2f em", hintTextLetterSpacing * 0.05f),
                                         value = hintTextLetterSpacing,
                                         valueRange = -2f..6f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(-2f, 0f, 2f, 4f, 6f),
                                         onValueChange = { hintTextLetterSpacing = (Math.round(it * 2f) / 2f).coerceIn(-2f, 6f) },
                                     )
                                 }

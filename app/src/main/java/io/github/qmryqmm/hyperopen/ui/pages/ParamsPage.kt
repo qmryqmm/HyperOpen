@@ -1,5 +1,6 @@
 package io.github.qmryqmm.hyperopen.ui.pages
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,17 +34,121 @@ import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.layout.LayoutCapacity
 import io.github.qmryqmm.hyperopen.ui.components.CollapsibleSectionTitle
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+
+private val LAYOUT_STYLE_OPTIONS: List<Pair<Int, DropdownItem>> = listOf(
+    HyperOpenConfig.LAYOUT_HONEYCOMB to DropdownItem(
+        text = "蜂窝阵列布局",
+        summary = "图标紧凑排布在整个圆形显示区域内（默认）",
+    ),
+    HyperOpenConfig.LAYOUT_RING to DropdownItem(
+        text = "空心圆环布局",
+        summary = "中心留空，所有图标沿单圈圆环均匀排布",
+    ),
+    HyperOpenConfig.LAYOUT_ARC to DropdownItem(
+        text = "弧形扇面布局",
+        summary = "图标沿 150° 弧带排布，贴合拇指热区",
+    ),
+    HyperOpenConfig.LAYOUT_SYSTEM_STOCK to DropdownItem(
+        text = "系统经典扇形布局",
+        summary = "完全复用 MIUI/HyperOS 原生 45°/60° 扇形几何与直线展开动画",
+    ),
+)
+private val LAYOUT_STYLE_ITEMS: List<DropdownItem> = LAYOUT_STYLE_OPTIONS.map { it.second }
+
+private val FOLDER_DIRECTION_OPTIONS: List<Pair<Int, DropdownItem>> = listOf(
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_OUTWARD to DropdownItem(
+        text = "背离指纹",
+        summary = "沿指纹中心到文件夹的延长线展开",
+    ),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_INWARD to DropdownItem(text = "指向指纹"),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_UP to DropdownItem(text = "向上"),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_DOWN to DropdownItem(text = "向下"),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_LEFT to DropdownItem(text = "向左"),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_RIGHT to DropdownItem(text = "向右"),
+    HyperOpenConfig.FOLDER_CHILD_DIRECTION_CUSTOM to DropdownItem(
+        text = "自定义相对角度",
+        summary = "以背离指纹方向为 0°，自由偏转子项展开方向",
+    ),
+)
+private val FOLDER_DIRECTION_ITEMS: List<DropdownItem> = FOLDER_DIRECTION_OPTIONS.map { it.second }
+
+private val PANEL_EXPAND_ANIM_OPTIONS: List<Pair<Int, String>> = listOf(
+    HyperOpenConfig.PANEL_EXPAND_STOCK_LINE to "原生直线",
+    HyperOpenConfig.PANEL_EXPAND_BLOOM to "弹性绽放",
+    HyperOpenConfig.PANEL_EXPAND_FADE_SCALE to "淡入缩放",
+)
+private val PANEL_EXPAND_ANIM_LABELS: List<String> = PANEL_EXPAND_ANIM_OPTIONS.map { it.second }
+
+private val PANEL_COLLAPSE_ANIM_OPTIONS: List<Pair<Int, String>> = listOf(
+    HyperOpenConfig.PANEL_COLLAPSE_CENTER to "向心收拢",
+    HyperOpenConfig.PANEL_COLLAPSE_FADE_SCALE to "淡出缩小",
+    HyperOpenConfig.PANEL_COLLAPSE_SELECTED_POP to "选中回弹",
+    HyperOpenConfig.PANEL_COLLAPSE_STOCK_LINE to "原生直线回收",
+)
+private val PANEL_COLLAPSE_ANIM_LABELS: List<String> = PANEL_COLLAPSE_ANIM_OPTIONS.map { it.second }
+
+private val FOLDER_EXPAND_ANIM_OPTIONS: List<Pair<Int, String>> = listOf(
+    HyperOpenConfig.FOLDER_CHILD_EXPAND_FAN_SPRING to "弹性扇形弹出",
+    HyperOpenConfig.FOLDER_CHILD_EXPAND_STOCK_LINE to "原生直线飞出",
+    HyperOpenConfig.FOLDER_CHILD_EXPAND_FADE_SCALE to "原地淡入放大",
+    HyperOpenConfig.FOLDER_CHILD_EXPAND_WAVE to "波浪弹出",
+)
+private val FOLDER_EXPAND_ANIM_LABELS: List<String> = FOLDER_EXPAND_ANIM_OPTIONS.map { it.second }
+
+private val FOLDER_COLLAPSE_ANIM_OPTIONS: List<Pair<Int, String>> = listOf(
+    HyperOpenConfig.FOLDER_CHILD_COLLAPSE_CENTER to "向中心收拢",
+    HyperOpenConfig.FOLDER_CHILD_COLLAPSE_FADE_SCALE to "原地淡出缩小",
+    HyperOpenConfig.FOLDER_CHILD_COLLAPSE_REVERSE_WAVE to "反向波浪收拢",
+)
+private val FOLDER_COLLAPSE_ANIM_LABELS: List<String> = FOLDER_COLLAPSE_ANIM_OPTIONS.map { it.second }
+
+private val FOLDER_ORDER_LABELS: List<String> = listOf(
+    "几何顺序",
+    "从左到右",
+    "从右到左",
+    "由内向外",
+    "中心波浪",
+)
+
+private val HINT_COLOR_MODE_OPTIONS: List<Pair<Int, DropdownItem>> = listOf(
+    HyperOpenConfig.HINT_COLOR_MODE_AUTO to DropdownItem(
+        text = "智能跟随图标底色 / 主题色（推荐）",
+        summary = "每个快捷方式激活时，提示文字自动提取该图标底垫色或主题色，灵动且高辨识度",
+    ),
+    HyperOpenConfig.HINT_COLOR_MODE_WHITE to DropdownItem(
+        text = "统一纯白文字",
+        summary = "所有快捷方式标题均保持纯白高对比度展示",
+    ),
+)
+private val HINT_COLOR_MODE_ITEMS: List<DropdownItem> = HINT_COLOR_MODE_OPTIONS.map { it.second }
+
+@Composable
+private fun CardSectionCaption(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+    )
+}
 
 /** 布局样式的展示名，用于分区标题摘要 */
 private fun layoutNameOf(style: Int): String = when (style) {
@@ -555,30 +661,15 @@ fun ParamsPage(
                         .padding(horizontal = 12.dp)
                         .fillMaxWidth(),
                 ) {
-                    RadioButtonPreference(
-                        title = "蜂窝阵列布局",
-                        summary = "图标紧凑排布在整个圆形显示区域内（默认）",
-                        selected = layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB,
-                        onClick = { onLayoutStyle(HyperOpenConfig.LAYOUT_HONEYCOMB) },
+                    val selectedLayoutIdx = LAYOUT_STYLE_OPTIONS.indexOfFirst { it.first == layoutStyle }.coerceAtLeast(0)
+                    OverlaySpinnerPreference(
+                        title = "面板布局样式",
+                        summary = LAYOUT_STYLE_OPTIONS[selectedLayoutIdx].second.summary,
+                        items = LAYOUT_STYLE_ITEMS,
+                        selectedIndex = selectedLayoutIdx,
+                        onSelectedIndexChange = { onLayoutStyle(LAYOUT_STYLE_OPTIONS[it].first) },
                     )
-                    RadioButtonPreference(
-                        title = "空心圆环布局",
-                        summary = "中心留空，所有图标沿单圈圆环均匀排布",
-                        selected = layoutStyle == HyperOpenConfig.LAYOUT_RING,
-                        onClick = { onLayoutStyle(HyperOpenConfig.LAYOUT_RING) },
-                    )
-                    RadioButtonPreference(
-                        title = "弧形扇面布局",
-                        summary = "图标沿 150° 弧带排布，贴合拇指热区",
-                        selected = layoutStyle == HyperOpenConfig.LAYOUT_ARC,
-                        onClick = { onLayoutStyle(HyperOpenConfig.LAYOUT_ARC) },
-                    )
-                    RadioButtonPreference(
-                        title = "系统经典扇形布局",
-                        summary = "完全复用 MIUI/HyperOS 原生 45°/60° 扇形几何与直线展开动画",
-                        selected = layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK,
-                        onClick = { onLayoutStyle(HyperOpenConfig.LAYOUT_SYSTEM_STOCK) },
-                    )
+                    val maxIconCap = maxOf(iconCapacity, 1)
                     SliderPreference(
                         title = "图标数量",
                         summary = when {
@@ -588,9 +679,12 @@ fun ParamsPage(
                             else -> "当前参数下最多容纳 $iconCapacity 个；已启用 $enabledShortcutsCount 项，超出上限的启用项不显示"
                         },
                         valueText = if (maxIconCount.toInt() <= 0) "全部显示" else "${maxIconCount.toInt()} 个",
-                        value = maxIconCount.coerceIn(0f, maxOf(iconCapacity, 1).toFloat()),
-                        valueRange = 0f..maxOf(iconCapacity, 1).toFloat(),
-                        onValueChange = onMaxIconCount,
+                        value = maxIconCount.coerceIn(0f, maxIconCap.toFloat()),
+                        valueRange = 0f..maxIconCap.toFloat(),
+                        steps = if (maxIconCap >= 2) maxIconCap - 1 else 0,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = maxIconCap in 2..10,
+                        onValueChange = { onMaxIconCount(kotlin.math.round(it).coerceIn(0f, maxIconCap.toFloat())) },
                     )
                     if (layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
                         SwitchPreference(
@@ -625,6 +719,9 @@ fun ParamsPage(
                             valueText = "${offsetY.toInt()} dp",
                             value = offsetY,
                             valueRange = 0f..450f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 100f, 200f, 300f, 450f),
                             onValueChange = onOffsetY,
                         )
                     }
@@ -638,6 +735,9 @@ fun ParamsPage(
                         valueText = "${regionDiameter.toInt()} dp",
                         value = regionDiameter,
                         valueRange = 150f..420f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(150f, 220f, 300f, 360f, 420f),
                         onValueChange = onRegionDiameter,
                     )
                     if (layoutStyle != HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
@@ -651,6 +751,9 @@ fun ParamsPage(
                             },
                             value = iconSpacingOffset.coerceIn(-10f, 20f),
                             valueRange = -10f..20f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(-10f, 0f, 5f, 10f, 20f),
                             onValueChange = onIconSpacingOffset,
                         )
                     }
@@ -678,6 +781,9 @@ fun ParamsPage(
                         valueText = "${(folderChildDisplayRangeScale * 100).toInt()}%",
                         value = folderChildDisplayRangeScale * 100f,
                         valueRange = 60f..180f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(60f, 100f, 140f, 180f),
                         onValueChange = { onFolderChildDisplayRangeScale(it / 100f) },
                     )
                     SliderPreference(
@@ -690,6 +796,9 @@ fun ParamsPage(
                         },
                         value = folderChildMinGapDp.coerceIn(-10f, 20f),
                         valueRange = -10f..20f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(-10f, 0f, 8f, 20f),
                         onValueChange = onFolderChildMinGapDp,
                     )
                     SliderPreference(
@@ -698,45 +807,20 @@ fun ParamsPage(
                         valueText = "${(folderChildSizeScale * 100).toInt()}%",
                         value = folderChildSizeScale * 100f,
                         valueRange = 70f..120f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(70f, 85f, 100f, 120f),
                         onValueChange = { onFolderChildSizeScale(it / 100f) },
                     )
-                    SmallTitle(text = "展开方向")
-                    RadioButtonPreference(
-                        title = "背离指纹",
-                        summary = "沿指纹中心到文件夹的延长线展开",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_OUTWARD,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_OUTWARD) },
-                    )
-                    RadioButtonPreference(
-                        title = "指向指纹",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_INWARD,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_INWARD) },
-                    )
-                    RadioButtonPreference(
-                        title = "向上",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_UP,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_UP) },
-                    )
-                    RadioButtonPreference(
-                        title = "向下",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_DOWN,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_DOWN) },
-                    )
-                    RadioButtonPreference(
-                        title = "向左",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_LEFT,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_LEFT) },
-                    )
-                    RadioButtonPreference(
-                        title = "向右",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_RIGHT,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_RIGHT) },
-                    )
-                    RadioButtonPreference(
-                        title = "自定义相对角度",
-                        summary = "以背离指纹方向为 0°，自由偏转子项展开方向",
-                        selected = folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_CUSTOM,
-                        onClick = { onFolderChildDirectionMode(HyperOpenConfig.FOLDER_CHILD_DIRECTION_CUSTOM) },
+                    val selectedDirIdx = FOLDER_DIRECTION_OPTIONS
+                        .indexOfFirst { it.first == folderChildDirectionMode }
+                        .coerceAtLeast(0)
+                    OverlaySpinnerPreference(
+                        title = "子项展开方向",
+                        summary = FOLDER_DIRECTION_OPTIONS[selectedDirIdx].second.summary ?: "控制文件夹二级子项相对文件夹的展开方位",
+                        items = FOLDER_DIRECTION_ITEMS,
+                        selectedIndex = selectedDirIdx,
+                        onSelectedIndexChange = { onFolderChildDirectionMode(FOLDER_DIRECTION_OPTIONS[it].first) },
                     )
                     if (folderChildDirectionMode == HyperOpenConfig.FOLDER_CHILD_DIRECTION_CUSTOM) {
                         SliderPreference(
@@ -748,6 +832,9 @@ fun ParamsPage(
                             },
                             value = folderChildDirectionOffsetDeg,
                             valueRange = -180f..180f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(-180f, -90f, 0f, 90f, 180f),
                             onValueChange = onFolderChildDirectionOffsetDeg,
                         )
                     }
@@ -882,10 +969,17 @@ fun ParamsPage(
                                 color = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = if (showRgbSliders) "收起 ▲" else "展开 ▼",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.primary,
+                            val rgbChevronRotation by animateFloatAsState(
+                                targetValue = if (showRgbSliders) 180f else 0f,
+                                label = "rgb_chevron_rotation",
+                            )
+                            Icon(
+                                imageVector = MiuixIcons.ExpandMore,
+                                contentDescription = if (showRgbSliders) "收起" else "展开",
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = rgbChevronRotation },
                             )
                         }
                         if (showRgbSliders) {
@@ -936,6 +1030,9 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(sectorLineAlpha * 100f).toInt()} %",
                             value = sectorLineAlpha * 100f,
                             valueRange = 0f..100f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 40f, 70f, 100f),
                             onValueChange = { onSectorLineAlpha(it / 100f) },
                         )
                         SliderPreference(
@@ -944,6 +1041,9 @@ fun ParamsPage(
                             valueText = "${sectorDashLength.toInt()} dp",
                             value = sectorDashLength,
                             valueRange = 2f..20f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(2f, 6f, 12f, 20f),
                             onValueChange = onSectorDashLength,
                         )
                         SliderPreference(
@@ -952,6 +1052,9 @@ fun ParamsPage(
                             valueText = "${sectorDashGap.toInt()} dp",
                             value = sectorDashGap,
                             valueRange = 2f..20f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(2f, 5f, 12f, 20f),
                             onValueChange = onSectorDashGap,
                         )
                         SliderPreference(
@@ -960,6 +1063,9 @@ fun ParamsPage(
                             valueText = String.format("%.1f dp", sectorLineWidth),
                             value = sectorLineWidth,
                             valueRange = 0.5f..4f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0.5f, 1.2f, 2f, 3f, 4f),
                             onValueChange = onSectorLineWidth,
                         )
                         SwitchPreference(
@@ -1005,6 +1111,9 @@ fun ParamsPage(
                         },
                         value = showDelayMs,
                         valueRange = 0f..2000f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 500f, 1000f, 1500f, 2000f),
                         onValueChange = onShowDelayMs,
                     )
                     SwitchPreference(
@@ -1051,21 +1160,15 @@ fun ParamsPage(
                             onCheckedChange = onBleUnlockAppLock,
                         )
                     }
-                    SmallTitle(text = "面板展开")
-                    RadioButtonPreference(
-                        title = "原生直线",
-                        selected = panelExpandAnimType == HyperOpenConfig.PANEL_EXPAND_STOCK_LINE,
-                        onClick = { onPanelExpandAnimType(HyperOpenConfig.PANEL_EXPAND_STOCK_LINE) },
-                    )
-                    RadioButtonPreference(
-                        title = "弹性绽放",
-                        selected = panelExpandAnimType == HyperOpenConfig.PANEL_EXPAND_BLOOM,
-                        onClick = { onPanelExpandAnimType(HyperOpenConfig.PANEL_EXPAND_BLOOM) },
-                    )
-                    RadioButtonPreference(
-                        title = "淡入缩放",
-                        selected = panelExpandAnimType == HyperOpenConfig.PANEL_EXPAND_FADE_SCALE,
-                        onClick = { onPanelExpandAnimType(HyperOpenConfig.PANEL_EXPAND_FADE_SCALE) },
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    val selectedPanelExpandIdx = PANEL_EXPAND_ANIM_OPTIONS
+                        .indexOfFirst { it.first == panelExpandAnimType }
+                        .coerceAtLeast(0)
+                    OverlayDropdownPreference(
+                        title = "面板展开动画",
+                        items = PANEL_EXPAND_ANIM_LABELS,
+                        selectedIndex = selectedPanelExpandIdx,
+                        onSelectedIndexChange = { onPanelExpandAnimType(PANEL_EXPAND_ANIM_OPTIONS[it].first) },
                     )
                     SliderPreference(
                         title = "面板展开动画时长",
@@ -1073,6 +1176,9 @@ fun ParamsPage(
                         valueText = if (animDurationMs.toInt() <= 0) "瞬显 (0 ms)" else "${animDurationMs.toInt()} ms",
                         value = animDurationMs,
                         valueRange = 0f..500f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 150f, 320f, 500f),
                         onValueChange = onAnimDurationMs,
                     )
                     SliderPreference(
@@ -1081,40 +1187,35 @@ fun ParamsPage(
                         valueText = "${panelExpandStaggerMs.toInt()} ms",
                         value = panelExpandStaggerMs,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 12f, 50f, 100f),
                         onValueChange = onPanelExpandStaggerMs,
                     )
-                    SmallTitle(text = "面板收起")
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     SwitchPreference(
                         title = "启用面板收起动画",
                         checked = dismissAnimEnabled,
                         onCheckedChange = onDismissAnimEnabled,
                     )
                     if (dismissAnimEnabled) {
-                        RadioButtonPreference(
-                            title = "向心收拢",
-                            selected = panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_CENTER,
-                            onClick = { onPanelCollapseAnimType(HyperOpenConfig.PANEL_COLLAPSE_CENTER) },
-                        )
-                        RadioButtonPreference(
-                            title = "淡出缩小",
-                            selected = panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_FADE_SCALE,
-                            onClick = { onPanelCollapseAnimType(HyperOpenConfig.PANEL_COLLAPSE_FADE_SCALE) },
-                        )
-                        RadioButtonPreference(
-                            title = "选中回弹",
-                            selected = panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_SELECTED_POP,
-                            onClick = { onPanelCollapseAnimType(HyperOpenConfig.PANEL_COLLAPSE_SELECTED_POP) },
-                        )
-                        RadioButtonPreference(
-                            title = "原生直线回收",
-                            selected = panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_STOCK_LINE,
-                            onClick = { onPanelCollapseAnimType(HyperOpenConfig.PANEL_COLLAPSE_STOCK_LINE) },
+                        val selectedPanelCollapseIdx = PANEL_COLLAPSE_ANIM_OPTIONS
+                            .indexOfFirst { it.first == panelCollapseAnimType }
+                            .coerceAtLeast(0)
+                        OverlayDropdownPreference(
+                            title = "面板收起动画",
+                            items = PANEL_COLLAPSE_ANIM_LABELS,
+                            selectedIndex = selectedPanelCollapseIdx,
+                            onSelectedIndexChange = { onPanelCollapseAnimType(PANEL_COLLAPSE_ANIM_OPTIONS[it].first) },
                         )
                         SliderPreference(
                             title = "面板收起动画时长",
                             valueText = "${panelCollapseDurationMs.toInt()} ms",
                             value = panelCollapseDurationMs,
                             valueRange = 0f..400f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 120f, 250f, 400f),
                             onValueChange = onPanelCollapseDurationMs,
                         )
                         SliderPreference(
@@ -1122,6 +1223,9 @@ fun ParamsPage(
                             valueText = "${panelCollapseStaggerMs.toInt()} ms",
                             value = panelCollapseStaggerMs,
                             valueRange = 0f..100f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 25f, 50f, 100f),
                             onValueChange = onPanelCollapseStaggerMs,
                         )
                         if (panelCollapseAnimType == HyperOpenConfig.PANEL_COLLAPSE_SELECTED_POP) {
@@ -1130,6 +1234,9 @@ fun ParamsPage(
                                 valueText = "${"%.2f".format(panelSelectedPopScale)}x",
                                 value = panelSelectedPopScale,
                                 valueRange = 1.05f..1.60f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                showKeyPoints = true,
+                                keyPoints = listOf(1.05f, 1.30f, 1.60f),
                                 onValueChange = onPanelSelectedPopScale,
                             )
                         }
@@ -1158,34 +1265,29 @@ fun ParamsPage(
                         valueText = "${folderHoverDelayMs.toInt()} ms",
                         value = folderHoverDelayMs,
                         valueRange = 100f..600f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(100f, 250f, 400f, 600f),
                         onValueChange = onFolderHoverDelayMs,
                     )
-                    SmallTitle(text = "子项展开")
-                    RadioButtonPreference(
-                        title = "弹性扇形弹出",
-                        selected = folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_FAN_SPRING,
-                        onClick = { onFolderChildExpandAnimType(HyperOpenConfig.FOLDER_CHILD_EXPAND_FAN_SPRING) },
-                    )
-                    RadioButtonPreference(
-                        title = "原生直线飞出",
-                        selected = folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_STOCK_LINE,
-                        onClick = { onFolderChildExpandAnimType(HyperOpenConfig.FOLDER_CHILD_EXPAND_STOCK_LINE) },
-                    )
-                    RadioButtonPreference(
-                        title = "原地淡入放大",
-                        selected = folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_FADE_SCALE,
-                        onClick = { onFolderChildExpandAnimType(HyperOpenConfig.FOLDER_CHILD_EXPAND_FADE_SCALE) },
-                    )
-                    RadioButtonPreference(
-                        title = "波浪弹出",
-                        selected = folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_WAVE,
-                        onClick = { onFolderChildExpandAnimType(HyperOpenConfig.FOLDER_CHILD_EXPAND_WAVE) },
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    val selectedFolderExpandIdx = FOLDER_EXPAND_ANIM_OPTIONS
+                        .indexOfFirst { it.first == folderChildExpandAnimType }
+                        .coerceAtLeast(0)
+                    OverlayDropdownPreference(
+                        title = "子项展开动画",
+                        items = FOLDER_EXPAND_ANIM_LABELS,
+                        selectedIndex = selectedFolderExpandIdx,
+                        onSelectedIndexChange = { onFolderChildExpandAnimType(FOLDER_EXPAND_ANIM_OPTIONS[it].first) },
                     )
                     SliderPreference(
                         title = "子项展开动画时长",
                         valueText = "${folderChildExpandDurationMs.toInt()} ms",
                         value = folderChildExpandDurationMs,
                         valueRange = 0f..500f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 180f, 320f, 500f),
                         onValueChange = onFolderChildExpandDurationMs,
                     )
                     SliderPreference(
@@ -1193,29 +1295,29 @@ fun ParamsPage(
                         valueText = "${folderChildExpandStaggerMs.toInt()} ms",
                         value = folderChildExpandStaggerMs,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 15f, 50f, 100f),
                         onValueChange = onFolderChildExpandStaggerMs,
                     )
-                    SmallTitle(text = "子项收起")
-                    RadioButtonPreference(
-                        title = "向中心收拢",
-                        selected = folderChildCollapseAnimType == HyperOpenConfig.FOLDER_CHILD_COLLAPSE_CENTER,
-                        onClick = { onFolderChildCollapseAnimType(HyperOpenConfig.FOLDER_CHILD_COLLAPSE_CENTER) },
-                    )
-                    RadioButtonPreference(
-                        title = "原地淡出缩小",
-                        selected = folderChildCollapseAnimType == HyperOpenConfig.FOLDER_CHILD_COLLAPSE_FADE_SCALE,
-                        onClick = { onFolderChildCollapseAnimType(HyperOpenConfig.FOLDER_CHILD_COLLAPSE_FADE_SCALE) },
-                    )
-                    RadioButtonPreference(
-                        title = "反向波浪收拢",
-                        selected = folderChildCollapseAnimType == HyperOpenConfig.FOLDER_CHILD_COLLAPSE_REVERSE_WAVE,
-                        onClick = { onFolderChildCollapseAnimType(HyperOpenConfig.FOLDER_CHILD_COLLAPSE_REVERSE_WAVE) },
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    val selectedFolderCollapseIdx = FOLDER_COLLAPSE_ANIM_OPTIONS
+                        .indexOfFirst { it.first == folderChildCollapseAnimType }
+                        .coerceAtLeast(0)
+                    OverlayDropdownPreference(
+                        title = "子项收起动画",
+                        items = FOLDER_COLLAPSE_ANIM_LABELS,
+                        selectedIndex = selectedFolderCollapseIdx,
+                        onSelectedIndexChange = { onFolderChildCollapseAnimType(FOLDER_COLLAPSE_ANIM_OPTIONS[it].first) },
                     )
                     SliderPreference(
                         title = "子项收起动画时长",
                         valueText = "${folderChildCollapseDurationMs.toInt()} ms",
                         value = folderChildCollapseDurationMs,
                         valueRange = 0f..400f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 140f, 260f, 400f),
                         onValueChange = onFolderChildCollapseDurationMs,
                     )
                     SliderPreference(
@@ -1223,43 +1325,29 @@ fun ParamsPage(
                         valueText = "${folderChildCollapseStaggerMs.toInt()} ms",
                         value = folderChildCollapseStaggerMs,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 25f, 50f, 100f),
                         onValueChange = onFolderChildCollapseStaggerMs,
                     )
-                    SmallTitle(text = "展开顺序")
-                    RadioButtonPreference(
-                        title = "几何顺序",
-                        selected = folderChildOrderMode == 0,
-                        onClick = { onFolderChildOrderMode(0) },
-                    )
-                    RadioButtonPreference(
-                        title = "从左到右",
-                        selected = folderChildOrderMode == 1,
-                        onClick = { onFolderChildOrderMode(1) },
-                    )
-                    RadioButtonPreference(
-                        title = "从右到左",
-                        selected = folderChildOrderMode == 2,
-                        onClick = { onFolderChildOrderMode(2) },
-                    )
-                    RadioButtonPreference(
-                        title = "由内向外",
-                        selected = folderChildOrderMode == 3,
-                        onClick = { onFolderChildOrderMode(3) },
-                    )
-                    RadioButtonPreference(
-                        title = "中心波浪",
-                        selected = folderChildOrderMode == 4,
-                        onClick = { onFolderChildOrderMode(4) },
+                    OverlayDropdownPreference(
+                        title = "子项展开顺序",
+                        items = FOLDER_ORDER_LABELS,
+                        selectedIndex = folderChildOrderMode.coerceIn(0, FOLDER_ORDER_LABELS.lastIndex),
+                        onSelectedIndexChange = onFolderChildOrderMode,
                     )
                     if (folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_FAN_SPRING ||
                         folderChildExpandAnimType == HyperOpenConfig.FOLDER_CHILD_EXPAND_WAVE
                     ) {
-                        SmallTitle(text = "高级参数")
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                         SliderPreference(
                             title = "子项起始缩放",
                             valueText = "${(folderChildStartScale * 100).toInt()}%",
                             value = folderChildStartScale * 100f,
                             valueRange = 5f..80f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(5f, 10f, 40f, 80f),
                             onValueChange = { onFolderChildStartScale(it / 100f) },
                         )
                         SliderPreference(
@@ -1267,6 +1355,9 @@ fun ParamsPage(
                             valueText = "${"%.2f".format(folderChildOvershoot)}",
                             value = folderChildOvershoot,
                             valueRange = 0f..2f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 1.2f, 2f),
                             onValueChange = onFolderChildOvershoot,
                         )
                     }
@@ -1296,7 +1387,7 @@ fun ParamsPage(
                         .padding(horizontal = 12.dp)
                         .fillMaxWidth(),
                 ) {
-                    ArrowPreference(
+                    RadioButtonPreference(
                         title = "柔光玻璃",
                         summary = if (softGlassSupported) {
                             "Soft Light Glass · 系统级桌面与系统界面光学"
@@ -1304,27 +1395,20 @@ fun ParamsPage(
                             "当前设备系统不支持原生柔光玻璃，已自动回退高斯模糊"
                         },
                         enabled = softGlassSupported,
-                        endActions = {
-                            if (softGlassSupported && materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS) {
-                                Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                            }
-                        },
+                        selected = softGlassSupported && materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS,
                         onClick = {
                             if (softGlassSupported) {
                                 onMaterialStyle(HyperOpenConfig.MATERIAL_SOFT_GLASS)
                             }
                         },
                     )
-                    ArrowPreference(
+                    RadioButtonPreference(
                         title = "高斯模糊",
                         summary = "Gaussian Blur",
-                        endActions = {
-                            if (materialStyle == HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR) {
-                                Text("✓", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                            }
-                        },
+                        selected = materialStyle == HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR,
                         onClick = { onMaterialStyle(HyperOpenConfig.MATERIAL_GAUSSIAN_BLUR) },
                     )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
                     if (materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS) {
                         ArrowPreference(
                             title = "柔光玻璃参数微调",
@@ -1345,6 +1429,9 @@ fun ParamsPage(
                         valueText = "${(fullscreenBlurMaskAlpha * 100).toInt()} %",
                         value = fullscreenBlurMaskAlpha * 100f,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFullscreenBlurMaskAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1353,6 +1440,9 @@ fun ParamsPage(
                         valueText = if (kotlin.math.round(fullscreenDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(fullscreenDimAlpha * 100f).toInt()} %",
                         value = fullscreenDimAlpha * 100f,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 45f, 100f),
                         onValueChange = { onFullscreenDimAlpha(it / 100f) },
                     )
                     if (layoutStyle != HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
@@ -1380,6 +1470,9 @@ fun ParamsPage(
                                         valueText = if (regionBlurRadius.toInt() == 0) "已关闭模糊" else "${regionBlurRadius.toInt()} dp",
                                         value = regionBlurRadius,
                                         valueRange = 0f..50f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0f, 25f, 50f),
                                         onValueChange = onRegionBlurRadius,
                                     )
                                     SliderPreference(
@@ -1388,6 +1481,9 @@ fun ParamsPage(
                                         valueText = if (kotlin.math.round(regionDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(regionDimAlpha * 100f).toInt()} %",
                                         value = regionDimAlpha * 100f,
                                         valueRange = 0f..100f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0f, 50f, 100f),
                                         onValueChange = { onRegionDimAlpha(it / 100f) },
                                     )
                                 } else {
@@ -1397,6 +1493,9 @@ fun ParamsPage(
                                         valueText = "${(regionGlassMatteAlpha * 100).toInt()}%",
                                         value = regionGlassMatteAlpha * 100f,
                                         valueRange = 5f..40f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(5f, 12f, 25f, 40f),
                                         onValueChange = { onRegionGlassMatteAlpha(it / 100f) },
                                     )
                                 }
@@ -1442,6 +1541,9 @@ fun ParamsPage(
                             valueText = "${headerTopMargin.toInt()} dp",
                             value = headerTopMargin,
                             valueRange = 24f..360f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(24f, 100f, 200f, 360f),
                             onValueChange = onHeaderTopMargin,
                         )
                         SliderPreference(
@@ -1449,6 +1551,9 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(headerTitleSize).toInt().coerceIn(12, 26)} sp",
                             value = kotlin.math.round(headerTitleSize).coerceIn(12f, 26f),
                             valueRange = 12f..26f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(12f, 17f, 22f, 26f),
                             onValueChange = { onHeaderTitleSize(kotlin.math.round(it).coerceIn(12f, 26f)) },
                         )
                         SliderPreference(
@@ -1456,10 +1561,13 @@ fun ParamsPage(
                             valueText = "${kotlin.math.round(headerSubtitleSize).toInt().coerceIn(9, 18)} sp",
                             value = kotlin.math.round(headerSubtitleSize).coerceIn(9f, 18f),
                             valueRange = 9f..18f,
+                            steps = 8,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
                             onValueChange = { onHeaderSubtitleSize(kotlin.math.round(it).coerceIn(9f, 18f)) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                        SmallTitle("全局文字版式与智能色彩（未单独指定的项均生效）")
+                        CardSectionCaption("全局文字版式与智能色彩（未单独指定的项均生效）")
                         SwitchPreference(
                             title = "默认显示提示标题",
                             summary = "未单独设置的快捷方式，选中时默认在胶囊内展示主标题",
@@ -1472,25 +1580,27 @@ fun ParamsPage(
                             checked = defaultShowHintSubtitle,
                             onCheckedChange = onDefaultShowHintSubtitle,
                         )
-                        RadioButtonPreference(
-                            title = "智能跟随图标底色 / 主题色（推荐）",
-                            summary = "每个快捷方式激活时，提示文字自动提取该图标底垫色或主题色，灵动且高辨识度",
-                            selected = globalHintColorMode == HyperOpenConfig.HINT_COLOR_MODE_AUTO,
-                            onClick = { onGlobalHintColorMode(HyperOpenConfig.HINT_COLOR_MODE_AUTO) },
+                        val selectedHintColorIdx = HINT_COLOR_MODE_OPTIONS
+                            .indexOfFirst { it.first == globalHintColorMode }
+                            .coerceAtLeast(0)
+                        OverlaySpinnerPreference(
+                            title = "全局提示文字颜色",
+                            summary = HINT_COLOR_MODE_OPTIONS[selectedHintColorIdx].second.summary,
+                            items = HINT_COLOR_MODE_ITEMS,
+                            selectedIndex = selectedHintColorIdx,
+                            onSelectedIndexChange = { onGlobalHintColorMode(HINT_COLOR_MODE_OPTIONS[it].first) },
                         )
-                        RadioButtonPreference(
-                            title = "统一纯白文字",
-                            summary = "所有快捷方式标题均保持纯白高对比度展示",
-                            selected = globalHintColorMode == HyperOpenConfig.HINT_COLOR_MODE_WHITE,
-                            onClick = { onGlobalHintColorMode(HyperOpenConfig.HINT_COLOR_MODE_WHITE) },
-                        )
+                        val roundedStroke = kotlin.math.round(defaultHintTextStroke).toInt().coerceIn(0, 4)
                         SliderPreference(
                             title = "全局文字描边宽度",
                             summary = "为提示文字添加深色描边，提升在浅色或复杂壁纸上的清晰度",
-                            valueText = if (defaultHintTextStroke.toInt() <= 0) "无描边" else "${defaultHintTextStroke.toInt()} dp",
-                            value = defaultHintTextStroke,
+                            valueText = if (roundedStroke <= 0) "无描边" else "$roundedStroke dp",
+                            value = roundedStroke.toFloat(),
                             valueRange = 0f..4f,
-                            onValueChange = onDefaultHintTextStroke,
+                            steps = 3,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            onValueChange = { onDefaultHintTextStroke(kotlin.math.round(it).toInt().coerceIn(0, 4).toFloat()) },
                         )
                         SliderPreference(
                             title = "全局文字投影柔光",
@@ -1498,6 +1608,9 @@ fun ParamsPage(
                             valueText = if (defaultHintTextShadow.toInt() <= 0) "无投影" else "${defaultHintTextShadow.toInt()} %",
                             value = defaultHintTextShadow,
                             valueRange = 0f..100f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
                             onValueChange = onDefaultHintTextShadow,
                         )
                         SliderPreference(
@@ -1514,15 +1627,21 @@ fun ParamsPage(
                                 2 -> "Medium"
                                 else -> "Bold"
                             },
-                            value = defaultHintTextWeight.toFloat(),
+                            value = defaultHintTextWeight.toFloat().coerceIn(0f, 3f),
                             valueRange = 0f..3f,
-                            onValueChange = { onDefaultHintTextWeight(it.toInt()) },
+                            steps = 2,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            onValueChange = { onDefaultHintTextWeight(kotlin.math.round(it).toInt().coerceIn(0, 3)) },
                         )
                         SliderPreference(
                             title = "全局文字字间距",
                             valueText = java.lang.String.format(java.util.Locale.US, "%.2f em", defaultHintTextLetterSpacing * 0.05f),
                             value = defaultHintTextLetterSpacing,
                             valueRange = -2f..6f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(-2f, 0f, 2f, 4f, 6f),
                             onValueChange = onDefaultHintTextLetterSpacing,
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1546,6 +1665,9 @@ fun ParamsPage(
                                         valueText = if (headerBlurRadius.toInt() == 0) "已关闭模糊" else "${headerBlurRadius.toInt()} dp",
                                         value = headerBlurRadius,
                                         valueRange = 0f..50f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0f, 25f, 50f),
                                         onValueChange = onHeaderBlurRadius,
                                     )
                                     SliderPreference(
@@ -1554,6 +1676,9 @@ fun ParamsPage(
                                         valueText = if (kotlin.math.round(headerDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(headerDimAlpha * 100f).toInt()} %",
                                         value = headerDimAlpha * 100f,
                                         valueRange = 0f..100f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(0f, 50f, 100f),
                                         onValueChange = { onHeaderDimAlpha(it / 100f) },
                                     )
                                 } else {
@@ -1563,6 +1688,9 @@ fun ParamsPage(
                                         valueText = "${(headerGlassMatteAlpha * 100).toInt()}%",
                                         value = headerGlassMatteAlpha * 100f,
                                         valueRange = 5f..40f,
+                                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                        showKeyPoints = true,
+                                        keyPoints = listOf(5f, 12f, 25f, 40f),
                                         onValueChange = { onHeaderGlassMatteAlpha(it / 100f) },
                                     )
                                 }
@@ -1595,6 +1723,9 @@ fun ParamsPage(
                         valueText = "${iconSize.toInt()} dp",
                         value = iconSize,
                         valueRange = 40f..80f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(40f, 60f, 80f),
                         onValueChange = onIconSize,
                     )
                     SliderPreference(
@@ -1607,6 +1738,9 @@ fun ParamsPage(
                         },
                         value = iconCornerRadius,
                         valueRange = 0f..50f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 22f, 35f, 50f),
                         onValueChange = onIconCornerRadius,
                     )
                     SliderPreference(
@@ -1614,6 +1748,9 @@ fun ParamsPage(
                         valueText = "${(iconAlpha * 100).toInt()} %",
                         value = iconAlpha * 100f,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onIconAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1622,6 +1759,9 @@ fun ParamsPage(
                         valueText = "${(fisheyeZoomAlpha * 100).toInt()} %",
                         value = fisheyeZoomAlpha * 100f,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFisheyeZoomAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1630,6 +1770,9 @@ fun ParamsPage(
                         valueText = "${(fisheyeOtherAlpha * 100).toInt()} %",
                         value = fisheyeOtherAlpha * 100f,
                         valueRange = 0f..100f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(0f, 50f, 100f),
                         onValueChange = { onFisheyeOtherAlpha(it / 100f) },
                     )
                     SliderPreference(
@@ -1638,6 +1781,9 @@ fun ParamsPage(
                         valueText = "%.2f x".format(maxScale),
                         value = maxScale,
                         valueRange = 1.10f..2.00f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(1.10f, 1.35f, 1.60f, 2.00f),
                         onValueChange = onMaxScale,
                     )
                     SliderPreference(
@@ -1646,6 +1792,9 @@ fun ParamsPage(
                         valueText = "${influenceRadius.toInt()} dp",
                         value = influenceRadius,
                         valueRange = 60f..200f,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        showKeyPoints = true,
+                        keyPoints = listOf(60f, 70f, 120f, 200f),
                         onValueChange = onInfluenceRadius,
                     )
                 }
@@ -1692,6 +1841,9 @@ fun ParamsPage(
                             valueText = "${bubblePaddingPercent.toInt()} %",
                             value = bubblePaddingPercent,
                             valueRange = 0f..40f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                            showKeyPoints = true,
+                            keyPoints = listOf(0f, 10f, 20f, 40f),
                             onValueChange = onBubblePaddingPercent,
                         )
                         SwitchPreference(
@@ -1708,6 +1860,9 @@ fun ParamsPage(
                                     valueText = if (bubbleBlurRadius.toInt() == 0) "已关闭模糊" else "${bubbleBlurRadius.toInt()} dp",
                                     value = bubbleBlurRadius,
                                     valueRange = 0f..50f,
+                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                    showKeyPoints = true,
+                                    keyPoints = listOf(0f, 25f, 50f),
                                     onValueChange = onBubbleBlurRadius,
                                 )
                                 SliderPreference(
@@ -1716,6 +1871,9 @@ fun ParamsPage(
                                     valueText = if (kotlin.math.round(bubbleDimAlpha * 100f) <= 0.5f) "不压暗" else "${kotlin.math.round(bubbleDimAlpha * 100f).toInt()} %",
                                     value = bubbleDimAlpha * 100f,
                                     valueRange = 0f..100f,
+                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                    showKeyPoints = true,
+                                    keyPoints = listOf(0f, 50f, 100f),
                                     onValueChange = { onBubbleDimAlpha(it / 100f) },
                                 )
                             } else {
@@ -1725,6 +1883,9 @@ fun ParamsPage(
                                     valueText = "${(bubbleGlassMatteAlpha * 100).toInt()}%",
                                     value = bubbleGlassMatteAlpha * 100f,
                                     valueRange = 5f..40f,
+                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                                    showKeyPoints = true,
+                                    keyPoints = listOf(5f, 12f, 25f, 40f),
                                     onValueChange = { onBubbleGlassMatteAlpha(it / 100f) },
                                 )
                             }
@@ -1809,7 +1970,7 @@ fun ParamsPage(
                         )
                         RadioButtonPreference(
                             title = "自定义时长脉冲",
-                            summary = "自由设定单次震动脉冲持续毫秒数與振幅",
+                            summary = "自由设定单次震动脉冲持续毫秒数与振幅",
                             selected = hapticMode == HyperOpenConfig.HAPTIC_MODE_CUSTOM,
                             onClick = {
                                 onHapticMode(HyperOpenConfig.HAPTIC_MODE_CUSTOM)
@@ -1822,6 +1983,9 @@ fun ParamsPage(
                                 valueText = "${hapticDurationMs.toInt()} ms",
                                 value = hapticDurationMs,
                                 valueRange = 4f..80f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(4f, 24f, 50f, 80f),
                                 onValueChange = {
                                     onHapticDurationMs(it)
                                     triggerSampleHaptic(durationMs = it.toInt())
@@ -1837,6 +2001,9 @@ fun ParamsPage(
                                 } % (${hapticStrength.toInt()})",
                                 value = hapticStrength,
                                 valueRange = 1f..255f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(1f, 140f, 255f),
                                 onValueChange = {
                                     onHapticStrength(it)
                                     triggerSampleHaptic(strength = it.toInt())
@@ -1851,6 +2018,9 @@ fun ParamsPage(
                                 valueText = "${hapticDoubleGapMs.toInt()} ms",
                                 value = hapticDoubleGapMs,
                                 valueRange = 10f..60f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(10f, 28f, 60f),
                                 onValueChange = {
                                     onHapticDoubleGapMs(it)
                                     triggerSampleHaptic(doubleGap = it.toInt())
@@ -1873,7 +2043,8 @@ fun ParamsPage(
                         }
 
                         if (hapticMode == HyperOpenConfig.HAPTIC_MODE_STOCK) {
-                            SmallTitle(text = "系统线性马达波形库选择")
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            CardSectionCaption("系统线性马达波形库选择")
                             RadioButtonPreference(
                                 title = "长按回弹波形 (long_press)",
                                 summary = "系统默认波形，带有充沛饱满的阻尼吸附感",
@@ -2006,6 +2177,9 @@ fun ParamsPage(
                                 valueText = "${((hapticSlideStrength / 255f) * 100).toInt().coerceIn(1, 100)} % (${hapticSlideStrength.toInt()})",
                                 value = hapticSlideStrength,
                                 valueRange = 1f..255f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(1f, 100f, 255f),
                                 onValueChange = {
                                     onHapticSlideStrength(it)
                                     triggerSampleHaptic(isSlide = true, strength = it.toInt())
@@ -2015,10 +2189,13 @@ fun ParamsPage(
 
                         if (hapticSlideMode == HyperOpenConfig.HAPTIC_MODE_CUSTOM) {
                             SliderPreference(
-                                title = "自定义震动附持续时长",
+                                title = "自定义震动持续时长",
                                 valueText = "${hapticSlideDurationMs.toInt()} ms",
                                 value = hapticSlideDurationMs,
                                 valueRange = 4f..80f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(4f, 12f, 40f, 80f),
                                 onValueChange = {
                                     onHapticSlideDurationMs(it)
                                     triggerSampleHaptic(isSlide = true, slideDur = it.toInt())
@@ -2033,6 +2210,9 @@ fun ParamsPage(
                                 valueText = "${hapticSlideDoubleGapMs.toInt()} ms",
                                 value = hapticSlideDoubleGapMs,
                                 valueRange = 10f..60f,
+                                hapticEffect = SliderDefaults.SliderHapticEffect.None,
+                                showKeyPoints = true,
+                                keyPoints = listOf(10f, 28f, 60f),
                                 onValueChange = {
                                     onHapticSlideDoubleGapMs(it)
                                     triggerSampleHaptic(isSlide = true, slideDoubleGap = it.toInt())
@@ -2055,7 +2235,8 @@ fun ParamsPage(
                         }
 
                         if (hapticSlideMode == HyperOpenConfig.HAPTIC_MODE_STOCK) {
-                            SmallTitle(text = "系统线性马达波形库选择")
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            CardSectionCaption("系统线性马达波形库选择")
                             RadioButtonPreference(
                                 title = "长按回弹波形 (long_press)",
                                 summary = "系统默认波形，带有充沛饱满的阻尼吸附感",

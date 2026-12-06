@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -57,6 +58,9 @@ fun BlurMaterialSettingsPage(
                     valueText = if (globalBlurRadius.toInt() == 0) "已关闭模糊" else "${globalBlurRadius.toInt()} dp",
                     value = globalBlurRadius,
                     valueRange = 0f..50f,
+                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                    showKeyPoints = true,
+                    keyPoints = listOf(0f, 25f, 50f),
                     onValueChange = onGlobalBlurRadius,
                 )
                 SliderPreference(
@@ -65,6 +69,9 @@ fun BlurMaterialSettingsPage(
                     valueText = "${(globalDimAlpha * 100).toInt()}%",
                     value = globalDimAlpha * 100f,
                     valueRange = 0f..100f,
+                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                    showKeyPoints = true,
+                    keyPoints = listOf(0f, 50f, 100f),
                     onValueChange = { onGlobalDimAlpha(it / 100f) },
                 )
             }
