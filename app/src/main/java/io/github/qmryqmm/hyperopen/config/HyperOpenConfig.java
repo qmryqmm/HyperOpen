@@ -261,6 +261,12 @@ public class HyperOpenConfig {
     public boolean bleUnlockQuickOpen = true;
     /** 蓝牙设备解锁成功时，关闭系统界面弹出的「已通过蓝牙设备解锁」Toast 提示 (默认关闭，保持系统原生弹出) */
     public boolean disableBleUnlockToast = false;
+    /** 指纹解锁后从快捷面板启动受应用锁保护的应用时，联动解除应用锁 (默认开启，仅真实指纹识别放行) */
+    public boolean fingerprintUnlockAppLock = true;
+    /** 人脸解锁停留锁屏长按唤出快捷方式时，联动解除应用锁（仅在主开关开启时生效，默认开启） */
+    public boolean faceUnlockAppLock = true;
+    /** 蓝牙/可信设备解锁停留锁屏长按唤出快捷方式时，联动解除应用锁（仅在主开关开启时生效，默认开启） */
+    public boolean bleUnlockAppLock = true;
 
     // 震动反馈配置（展开与滑动独立控制）
     /** 进入快捷方式展开面板时的震动总开关 */
@@ -835,6 +841,9 @@ public class HyperOpenConfig {
         config.faceUnlockQuickOpen = src.getBoolean("face_unlock_quick_open", true);
         config.bleUnlockQuickOpen = src.getBoolean("ble_unlock_quick_open", true);
         config.disableBleUnlockToast = src.getBoolean("disable_ble_unlock_toast", false);
+        config.fingerprintUnlockAppLock = src.getBoolean("fingerprint_unlock_applock", true);
+        config.faceUnlockAppLock = src.getBoolean("face_unlock_applock", true);
+        config.bleUnlockAppLock = src.getBoolean("ble_unlock_applock", true);
         config.hapticEnabled = src.getBoolean("haptic_enabled", true);
         config.hapticStrength = src.getInt("haptic_strength", 140);
         config.hapticDurationMs = src.getInt("haptic_duration_ms", 24);
@@ -994,6 +1003,9 @@ public class HyperOpenConfig {
         bundle.putBoolean("face_unlock_quick_open", src.getBoolean("face_unlock_quick_open", true));
         bundle.putBoolean("ble_unlock_quick_open", src.getBoolean("ble_unlock_quick_open", true));
         bundle.putBoolean("disable_ble_unlock_toast", src.getBoolean("disable_ble_unlock_toast", false));
+        bundle.putBoolean("fingerprint_unlock_applock", src.getBoolean("fingerprint_unlock_applock", true));
+        bundle.putBoolean("face_unlock_applock", src.getBoolean("face_unlock_applock", true));
+        bundle.putBoolean("ble_unlock_applock", src.getBoolean("ble_unlock_applock", true));
         bundle.putBoolean("haptic_enabled", src.getBoolean("haptic_enabled", true));
         bundle.putInt("haptic_strength", src.getInt("haptic_strength", 140));
         bundle.putInt("haptic_duration_ms", src.getInt("haptic_duration_ms", 24));
@@ -1262,6 +1274,9 @@ public class HyperOpenConfig {
                 && faceUnlockQuickOpen == other.faceUnlockQuickOpen
                 && bleUnlockQuickOpen == other.bleUnlockQuickOpen
                 && disableBleUnlockToast == other.disableBleUnlockToast
+                && fingerprintUnlockAppLock == other.fingerprintUnlockAppLock
+                && faceUnlockAppLock == other.faceUnlockAppLock
+                && bleUnlockAppLock == other.bleUnlockAppLock
                 && hapticEnabled == other.hapticEnabled
                 && hapticStrength == other.hapticStrength
                 && hapticDurationMs == other.hapticDurationMs
@@ -1464,6 +1479,9 @@ public class HyperOpenConfig {
             .putBoolean("face_unlock_quick_open", faceUnlockQuickOpen)
             .putBoolean("ble_unlock_quick_open", bleUnlockQuickOpen)
             .putBoolean("disable_ble_unlock_toast", disableBleUnlockToast)
+            .putBoolean("fingerprint_unlock_applock", fingerprintUnlockAppLock)
+            .putBoolean("face_unlock_applock", faceUnlockAppLock)
+            .putBoolean("ble_unlock_applock", bleUnlockAppLock)
             .putBoolean("haptic_enabled", hapticEnabled)
             .putInt("haptic_strength", hapticStrength)
             .putInt("haptic_duration_ms", hapticDurationMs)

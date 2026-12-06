@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore;
+import io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper;
 import io.github.qmryqmm.hyperopen.util.IpcExecutor;
 
 /** 单个指纹快捷方式的数据模型与动作分发器（应用、Intent URI、Activity、广播、系统开关与 Shell）。 */
@@ -412,6 +413,27 @@ public class ShortcutItem {
      * 在后台 IPC 线程池中异步执行该快捷方式动作，并记录触发来源。
      */
     public void executeAsync(final Context context, final String source) {
+        executeAsync(context, source, 0);
+    }
+
+    /**
+     * 在后台 IPC 线程池中异步执行该快捷方式动作，携带指纹认证 ID 用于锁屏应用锁联动（0 表示不联动）。
+     */
+    public void executeAsync(final Context context, final String source, final int authFingerId) {
+        int defaultAuthSource = authFingerId != 0
+                ? AppLockLinkageHelper.AUTH_SOURCE_FINGERPRINT
+                : AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        executeAsync(context, source, authFingerId, defaultAuthSource);
+    }
+
+    /**
+     * 在后台 IPC 线程池中异步执行该快捷方式动作，携带指纹 ID 与解锁来源位掩码用于锁屏应用锁联动。
+     */
+    public void executeAsync(
+            final Context context,
+            final String source,
+            final int authFingerId,
+            final int authSource) {
         if (context == null) return;
         final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         final String resolvedSource = (source == null || source.isEmpty())
@@ -420,7 +442,7 @@ public class ShortcutItem {
         IpcExecutor.runShortcutAsync(new Runnable() {
             @Override
             public void run() {
-                execute(appCtx, resolvedSource);
+                execute(appCtx, resolvedSource, authFingerId, authSource);
             }
         });
     }
@@ -432,13 +454,30 @@ public class ShortcutItem {
         String defaultSource = isOwnAppProcess(context)
                 ? ShortcutLaunchLogStore.SOURCE_UNKNOWN
                 : ShortcutLaunchLogStore.SOURCE_LOCKSCREEN;
-        execute(context, defaultSource);
+        execute(context, defaultSource, 0, AppLockLinkageHelper.AUTH_SOURCE_NONE);
     }
 
     /**
      * 分发执行该快捷方式动作并记录唯一一条启动日志
      */
     public void execute(Context context, String source) {
+        execute(context, source, 0, AppLockLinkageHelper.AUTH_SOURCE_NONE);
+    }
+
+    /**
+     * 分发执行该快捷方式动作并记录唯一一条启动日志；authFingerId 非 0 时联动解除目标应用锁。
+     */
+    public void execute(Context context, String source, int authFingerId) {
+        int defaultAuthSource = authFingerId != 0
+                ? AppLockLinkageHelper.AUTH_SOURCE_FINGERPRINT
+                : AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        execute(context, source, authFingerId, defaultAuthSource);
+    }
+
+    /**
+     * 分发执行该快捷方式动作并记录唯一一条启动日志；结合 authFingerId 与 authSource 联动解除目标应用锁。
+     */
+    public void execute(Context context, String source, int authFingerId, int authSource) {
         if (context == null) return;
         final long startMs = System.currentTimeMillis();
         final String resolvedSource = (source == null || source.isEmpty())
@@ -459,14 +498,23 @@ public class ShortcutItem {
                     }
                     if (userId > 0) {
                         // 跨用户启动（如 999 应用双开 / 工作资料 / 手机分身）：优先零 Root 直启目标空间
-                        launchAppForUser(context, pkg, userId, entry, startMs);
+                        launchAppForUser(context, pkg, userId, entry, startMs, authFingerId, authSource);
                         delegatedOrLogged = true;
                         break;
                     }
                     Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
                     if (intent != null) {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                        context.startActivity(intent);
+                        boolean armedNative = AppLockLinkageHelper.armNativeAppLock(
+                                context, pkg, 0, authFingerId, intent);
+                        try {
+                            context.startActivity(intent);
+                        } catch (Throwable startErr) {
+                            if (armedNative) {
+                                AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+                            }
+                            throw startErr;
+                        }
                         recordExecutionLog(context, entry, startMs, true, "", "");
                         delegatedOrLogged = true;
                     } else {
@@ -487,31 +535,45 @@ public class ShortcutItem {
                     }
                     // 最终目标用户提到 try 外：失败兜底时要据此禁止回落主空间应用
                     int targetUser = userId > 0 ? userId : -1;
+                    Intent parsedIntent = null;
+                    String resolvedTargetPkg = null;
+                    boolean armedNative = false;
                     try {
-                        Intent intent = Intent.parseUri(actionPayload, Intent.URI_INTENT_SCHEME);
+                        parsedIntent = Intent.parseUri(actionPayload, Intent.URI_INTENT_SCHEME);
                         // 剥离 URI 内嵌用户标记（i.hyperopen_user=N）并解析最终目标用户：
                         // 编辑界面「启动用户」字段（userId>0）优先，其次 URI 内嵌标记
-                        int uriUser = extractTargetUser(intent);
+                        int uriUser = extractTargetUser(parsedIntent);
                         if (targetUser <= 0) targetUser = uriUser;
                         entry.userId = targetUser > 0 ? targetUser : userId;
                         if (targetUser > 0) {
                             // 指定了目标用户（如 999 应用双开/分身），走跨用户启动
-                            launchAsUser(context, intent, targetUser, entry, startMs);
+                            launchAsUser(context, parsedIntent, targetUser, entry, startMs, authFingerId, authSource);
                             delegatedOrLogged = true;
                             break;
                         }
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        context.startActivity(intent);
+                        parsedIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        resolvedTargetPkg = AppLockLinkageHelper.resolveTargetPackage(context, parsedIntent, 0);
+                        armedNative = AppLockLinkageHelper.armNativeAppLock(
+                                context, resolvedTargetPkg, 0, authFingerId, parsedIntent);
+                        context.startActivity(parsedIntent);
                         recordExecutionLog(context, entry, startMs, true, "", "");
                         delegatedOrLogged = true;
                     } catch (SecurityException se) {
                         Log.w(TAG, "直接拉起 Intent 被安全权限拦截，尝试通过 Root/Shell 兜底执行: " + actionPayload, se);
+                        if (armedNative) {
+                            AppLockLinkageHelper.cancelNativeAppLock(context, parsedIntent);
+                        }
+                        AppLockLinkageHelper.unlockAppLockDirectForRoot(
+                                context, resolvedTargetPkg, 0, authFingerId, authSource);
                         // 当从 MainActivity 运行且遇到非导出组件权限问题时，通过 su 执行 am start
                         entry.useRoot = true;
                         runRootAmStart(context, actionPayload, entry);
                         delegatedOrLogged = true;
                     } catch (Throwable t) {
                         Log.e(TAG, "启动 Intent 异常: " + actionPayload, t);
+                        if (armedNative) {
+                            AppLockLinkageHelper.cancelNativeAppLock(context, parsedIntent);
+                        }
                         // 指定了目标用户却失败时绝不回落主空间应用（否则表现为"开的是主微信"），只提示失败
                         if (targetUser > 0) {
                             String errMsg = "跨用户启动失败(用户 " + targetUser + "): " + describe(t);
@@ -522,7 +584,16 @@ public class ShortcutItem {
                             Intent launch = context.getPackageManager().getLaunchIntentForPackage("com.tencent.mm");
                             if (launch != null) {
                                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                context.startActivity(launch);
+                                boolean fallbackArmed = AppLockLinkageHelper.armNativeAppLock(
+                                        context, "com.tencent.mm", 0, authFingerId, launch);
+                                try {
+                                    context.startActivity(launch);
+                                } catch (Throwable fallbackErr) {
+                                    if (fallbackArmed) {
+                                        AppLockLinkageHelper.cancelNativeAppLock(context, launch);
+                                    }
+                                    throw fallbackErr;
+                                }
                                 recordExecutionLog(context, entry, startMs, true, "", "回落启动微信主应用");
                             } else {
                                 String errMsg = "启动失败: " + describe(t);
@@ -534,7 +605,16 @@ public class ShortcutItem {
                             Intent launch = context.getPackageManager().getLaunchIntentForPackage("com.eg.android.AlipayGphone");
                             if (launch != null) {
                                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                context.startActivity(launch);
+                                boolean fallbackArmed = AppLockLinkageHelper.armNativeAppLock(
+                                        context, "com.eg.android.AlipayGphone", 0, authFingerId, launch);
+                                try {
+                                    context.startActivity(launch);
+                                } catch (Throwable fallbackErr) {
+                                    if (fallbackArmed) {
+                                        AppLockLinkageHelper.cancelNativeAppLock(context, launch);
+                                    }
+                                    throw fallbackErr;
+                                }
                                 recordExecutionLog(context, entry, startMs, true, "", "回落启动支付宝主应用");
                             } else {
                                 String errMsg = "启动失败: " + describe(t);
@@ -586,6 +666,8 @@ public class ShortcutItem {
                                     }
                                     if (cn == null) {
                                         // 目标空间未暴露给 LauncherApps（如独立用户或主空间未安装），直接走 Root 在目标空间解析并启动
+                                        AppLockLinkageHelper.unlockAppLockDirectForRoot(
+                                                context, pkg, userId, authFingerId, authSource);
                                         resolveAndLaunchAppViaRoot(context, pkg, userId, entry);
                                         delegatedOrLogged = true;
                                         break;
@@ -603,6 +685,8 @@ public class ShortcutItem {
                             delegatedOrLogged = true;
                             break;
                         }
+                        AppLockLinkageHelper.unlockAppLockDirectForRoot(
+                                context, cn.getPackageName(), userId, authFingerId, authSource);
                         String cmd = "am start " + (userId > 0 ? "--user " + userId + " " : "")
                                 + "-n " + quoteForSh(cn.flattenToString());
                         entry.params = cmd;
@@ -614,10 +698,19 @@ public class ShortcutItem {
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         }
                         if (userId > 0) {
-                            launchAsUser(context, intent, userId, entry, startMs);
+                            launchAsUser(context, intent, userId, entry, startMs, authFingerId, authSource);
                             delegatedOrLogged = true;
                         } else {
-                            context.startActivity(intent);
+                            boolean armedNative = AppLockLinkageHelper.armNativeAppLockForIntent(
+                                    context, intent, 0, authFingerId);
+                            try {
+                                context.startActivity(intent);
+                            } catch (Throwable startErr) {
+                                if (armedNative) {
+                                    AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+                                }
+                                throw startErr;
+                            }
                             recordExecutionLog(context, entry, startMs, true, "", "");
                             delegatedOrLogged = true;
                         }
@@ -658,7 +751,7 @@ public class ShortcutItem {
                 }
                 case ACTION_CAMERA: {
                     entry.params = "系统相机";
-                    openCamera(context, entry, startMs);
+                    openCamera(context, entry, startMs, authFingerId);
                     delegatedOrLogged = true;
                     break;
                 }
@@ -671,6 +764,10 @@ public class ShortcutItem {
                         recordExecutionLog(context, entry, startMs, false, "Shell 命令为空", "");
                         delegatedOrLogged = true;
                         break;
+                    }
+                    if (authFingerId != 0 && authSource != AppLockLinkageHelper.AUTH_SOURCE_NONE) {
+                        AppLockLinkageHelper.unlockAppLockDirectForShell(
+                                context, normalizedShell, authFingerId, authSource);
                     }
                     runShellCommand(context, normalizedShell, shellUseRoot, entry, isAmCommand(normalizedShell));
                     delegatedOrLogged = true;
@@ -1011,19 +1108,27 @@ public class ShortcutItem {
         }
     }
 
-    private static void openCamera(Context context, ShortcutLaunchLogStore.Entry entry, long startMs) {
+    private static void openCamera(Context context, ShortcutLaunchLogStore.Entry entry, long startMs, int authFingerId) {
+        Intent intent = new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        boolean armedPrimary = AppLockLinkageHelper.armNativeAppLockForIntent(context, intent, 0, authFingerId);
         try {
-            Intent intent = new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             context.startActivity(intent);
             recordExecutionLog(context, entry, startMs, true, "", "");
         } catch (Throwable t) {
+            if (armedPrimary) {
+                AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+            }
+            Intent fallback = new Intent("android.media.action.STILL_IMAGE_CAMERA");
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            boolean armedFallback = AppLockLinkageHelper.armNativeAppLockForIntent(context, fallback, 0, authFingerId);
             try {
-                Intent fallback = new Intent("android.media.action.STILL_IMAGE_CAMERA");
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 context.startActivity(fallback);
                 recordExecutionLog(context, entry, startMs, true, "", "fallback: STILL_IMAGE_CAMERA");
             } catch (Throwable t2) {
+                if (armedFallback) {
+                    AppLockLinkageHelper.cancelNativeAppLock(context, fallback);
+                }
                 Log.e(TAG, "打开相机失败", t2);
                 String errMsg = "打开相机失败: " + describe(t2);
                 showToast(context, errMsg);
@@ -1153,7 +1258,7 @@ public class ShortcutItem {
 
     /** 跨用户启动应用：优先通过 LauncherApps 或显式 Intent 直启，失败时回退 Root 解析启动。 */
     private static void launchAppForUser(Context context, String pkg, int userId,
-            ShortcutLaunchLogStore.Entry entry, long startMs) {
+            ShortcutLaunchLogStore.Entry entry, long startMs, int authFingerId, int authSource) {
         UserHandle targetHandle = resolveUserHandle(userId);
         if (targetHandle == null) {
             String errMsg = "用户 ID 无效: " + userId;
@@ -1168,6 +1273,14 @@ public class ShortcutItem {
                     List<LauncherActivityInfo> activities = la.getActivityList(pkg, targetHandle);
                     if (activities != null && !activities.isEmpty()) {
                         ComponentName comp = activities.get(0).getComponentName();
+                        if (!isOwnAppProcess(context) && authFingerId != 0) {
+                            Intent mainIntent = new Intent(Intent.ACTION_MAIN);
+                            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                            mainIntent.setComponent(comp);
+                            mainIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                            launchAsUser(context, mainIntent, userId, entry, startMs, authFingerId, authSource);
+                            return;
+                        }
                         try {
                             la.startMainActivity(comp, targetHandle, null, null);
                             recordExecutionLog(context, entry, startMs, true, "", "LauncherApps: " + comp.flattenToShortString());
@@ -1179,7 +1292,7 @@ public class ShortcutItem {
                         fallbackIntent.addCategory(Intent.CATEGORY_LAUNCHER);
                         fallbackIntent.setComponent(comp);
                         fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                        launchAsUser(context, fallbackIntent, userId, entry, startMs);
+                        launchAsUser(context, fallbackIntent, userId, entry, startMs, authFingerId, authSource);
                         return;
                     }
                 }
@@ -1191,13 +1304,14 @@ public class ShortcutItem {
             try {
                 Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
                 if (intent != null) {
-                    launchAsUser(context, intent, userId, entry, startMs);
+                    launchAsUser(context, intent, userId, entry, startMs, authFingerId, authSource);
                     return;
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "SystemUI getLaunchIntentForPackage 跨用户启动失败: pkg=" + pkg + ", user=" + userId, t);
             }
         }
+        AppLockLinkageHelper.unlockAppLockDirectForRoot(context, pkg, userId, authFingerId, authSource);
         resolveAndLaunchAppViaRoot(context, pkg, userId, entry);
     }
 
@@ -1219,7 +1333,7 @@ public class ShortcutItem {
 
     /** 以指定用户身份启动 Activity（如 999 双开分身），优先系统跨用户接口，失败时回退 Root am start。 */
     private static void launchAsUser(Context context, Intent intent, int userId,
-            ShortcutLaunchLogStore.Entry entry, long startMs) {
+            ShortcutLaunchLogStore.Entry entry, long startMs, int authFingerId, int authSource) {
         UserHandle target = resolveUserHandle(userId);
         if (target == null) {
             String errMsg = "用户 ID 无效: " + userId;
@@ -1228,7 +1342,11 @@ public class ShortcutItem {
             return;
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String targetPkg = AppLockLinkageHelper.resolveTargetPackage(context, intent, userId);
+        boolean armedNative = false;
         if (android.os.Build.VERSION.SDK_INT >= 30) {
+            armedNative = AppLockLinkageHelper.armNativeAppLock(
+                    context, targetPkg, userId, authFingerId, intent);
             // 0) Context#startActivityAsUser（SDK 桩非公开）：SystemUI 等系统上下文
             //    持有 INTERACT_ACROSS_USERS[_FULL] 时可直连，最快路径
             try {
@@ -1240,6 +1358,9 @@ public class ShortcutItem {
             } catch (Throwable t) {
                 Throwable cause = unwrapCause(t);
                 if (cause instanceof android.content.ActivityNotFoundException) {
+                    if (armedNative) {
+                        AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+                    }
                     String errMsg = "用户 " + userId + " 中未找到目标应用或组件";
                     Log.w(TAG, errMsg, cause);
                     showToast(context, errMsg);
@@ -1265,6 +1386,9 @@ public class ShortcutItem {
             } catch (Throwable t) {
                 Throwable cause = unwrapCause(t);
                 if (cause instanceof android.content.ActivityNotFoundException) {
+                    if (armedNative) {
+                        AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+                    }
                     String errMsg = "用户 " + userId + " 中未找到目标应用或组件";
                     Log.w(TAG, errMsg, cause);
                     showToast(context, errMsg);
@@ -1274,6 +1398,10 @@ public class ShortcutItem {
                 Log.w(TAG, "createContextAsUser 启动 user " + userId + " 失败，改用 am start --user 兜底", cause);
             }
         }
+        if (armedNative) {
+            AppLockLinkageHelper.cancelNativeAppLock(context, intent);
+        }
+        AppLockLinkageHelper.unlockAppLockDirectForRoot(context, targetPkg, userId, authFingerId, authSource);
         try {
             String uri = intent.toUri(Intent.URI_INTENT_SCHEME);
             if (entry != null) entry.useRoot = true;

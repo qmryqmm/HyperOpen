@@ -6,6 +6,8 @@ import org.junit.Test;
 
 import java.lang.reflect.Method;
 
+import io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -75,6 +77,20 @@ public class SystemUiCompatTest {
 
         public void dismiss() {
             calledIntVariant = false;
+        }
+    }
+
+    public static class QuickOpenViewWithFingerId {
+        private int mFingerID = 0;
+
+        QuickOpenViewWithFingerId(int fingerId) {
+            this.mFingerID = fingerId;
+        }
+    }
+
+    public static class QuickOpenViewSubWithFingerId extends QuickOpenViewWithFingerId {
+        QuickOpenViewSubWithFingerId(int fingerId) {
+            super(fingerId);
         }
     }
 
@@ -167,5 +183,34 @@ public class SystemUiCompatTest {
 
         SystemUiCompat.restoreBleOrTrustUnlockingInDone(outerPrev);
         assertNull(SystemUiCompat.getBleOrTrustUnlockingInDone());
+    }
+
+    @Test
+    public void readAuthFingerIdSnapshotsDirectInheritedMissingAndNullSafely() {
+        assertEquals(0, SystemUiCompat.readAuthFingerId(null));
+        assertEquals(0, SystemUiCompat.readAuthFingerId(new Object()));
+        assertEquals(0, SystemUiCompat.readAuthFingerId(new QuickOpenViewWithFingerId(0)));
+        assertEquals(1234567, SystemUiCompat.readAuthFingerId(new QuickOpenViewWithFingerId(1234567)));
+        assertEquals(7654321, SystemUiCompat.readAuthFingerId(new QuickOpenViewSubWithFingerId(7654321)));
+    }
+
+    @Test
+    public void stayScreenUnlockSourceIsOneShotAndClearedOnReset() {
+        Object qov = new Object();
+        assertEquals(AppLockLinkageHelper.AUTH_SOURCE_NONE, SystemUiCompat.consumeStayScreenUnlockSource(null));
+        assertEquals(AppLockLinkageHelper.AUTH_SOURCE_NONE, SystemUiCompat.consumeStayScreenUnlockSource(qov));
+
+        int combined = AppLockLinkageHelper.AUTH_SOURCE_FACE | AppLockLinkageHelper.AUTH_SOURCE_BLE;
+        SystemUiCompat.setStayScreenUnlockSource(qov, combined);
+        assertEquals(combined, SystemUiCompat.consumeStayScreenUnlockSource(qov));
+        assertEquals(AppLockLinkageHelper.AUTH_SOURCE_NONE, SystemUiCompat.consumeStayScreenUnlockSource(qov));
+
+        SystemUiCompat.setStayScreenUnlockSource(qov, AppLockLinkageHelper.AUTH_SOURCE_FACE);
+        SystemUiCompat.clearStayScreenUnlockSource(qov);
+        assertEquals(AppLockLinkageHelper.AUTH_SOURCE_NONE, SystemUiCompat.consumeStayScreenUnlockSource(qov));
+
+        SystemUiCompat.setStayScreenUnlockSource(qov, AppLockLinkageHelper.AUTH_SOURCE_BLE);
+        SystemUiCompat.resetTransientState();
+        assertEquals(AppLockLinkageHelper.AUTH_SOURCE_NONE, SystemUiCompat.consumeStayScreenUnlockSource(qov));
     }
 }

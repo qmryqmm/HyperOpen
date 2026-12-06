@@ -32,7 +32,7 @@ export const APP_UI_SKIP_KEYS = new Set([
 ]);
 
 /**
- * 与 ConfigBackup.ALLOWED_KEY_TYPES 完全一致的 120 键白名单与类型标记
+ * 与 ConfigBackup.ALLOWED_KEY_TYPES 完全一致的 123 键白名单与类型标记
  */
 export const ALLOWED_KEY_TYPES = Object.freeze({
   material_style: "i",
@@ -104,6 +104,9 @@ export const ALLOWED_KEY_TYPES = Object.freeze({
   face_unlock_quick_open: "b",
   ble_unlock_quick_open: "b",
   disable_ble_unlock_toast: "b",
+  fingerprint_unlock_applock: "b",
+  face_unlock_applock: "b",
+  ble_unlock_applock: "b",
   haptic_enabled: "b",
   haptic_strength: "i",
   haptic_duration_ms: "i",

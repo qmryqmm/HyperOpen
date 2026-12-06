@@ -293,6 +293,9 @@ fun ParamsPage(
     faceUnlockQuickOpen: Boolean, onFaceUnlockQuickOpen: (Boolean) -> Unit,
     bleUnlockQuickOpen: Boolean, onBleUnlockQuickOpen: (Boolean) -> Unit,
     disableBleUnlockToast: Boolean, onDisableBleUnlockToast: (Boolean) -> Unit,
+    fingerprintUnlockAppLock: Boolean, onFingerprintUnlockAppLock: (Boolean) -> Unit,
+    faceUnlockAppLock: Boolean, onFaceUnlockAppLock: (Boolean) -> Unit,
+    bleUnlockAppLock: Boolean, onBleUnlockAppLock: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -1028,6 +1031,26 @@ fun ParamsPage(
                         checked = disableBleUnlockToast,
                         onCheckedChange = onDisableBleUnlockToast,
                     )
+                    SwitchPreference(
+                        title = "指纹联动解锁应用锁",
+                        summary = "指纹解锁后启动受应用锁保护的应用时联动解除应用锁（兼容免 Root 与 Root/Shell 快捷方式）",
+                        checked = fingerprintUnlockAppLock,
+                        onCheckedChange = onFingerprintUnlockAppLock,
+                    )
+                    if (fingerprintUnlockAppLock) {
+                        SwitchPreference(
+                            title = "人脸解锁联动应用锁",
+                            summary = "人脸识别停留锁屏并长按唤出快捷方式时，一并联动解除应用锁（模块内开启即生效）",
+                            checked = faceUnlockAppLock,
+                            onCheckedChange = onFaceUnlockAppLock,
+                        )
+                        SwitchPreference(
+                            title = "蓝牙解锁联动应用锁",
+                            summary = "蓝牙或可信设备停留锁屏并长按唤出快捷方式时，一并联动解除应用锁（安全等级低于生物识别，请按需开启）",
+                            checked = bleUnlockAppLock,
+                            onCheckedChange = onBleUnlockAppLock,
+                        )
+                    }
                     SmallTitle(text = "面板展开")
                     RadioButtonPreference(
                         title = "原生直线",

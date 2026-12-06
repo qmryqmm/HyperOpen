@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
+import io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper;
 import io.github.qmryqmm.hyperopen.view.CustomHyperOpenContainer;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -428,12 +429,21 @@ public class HyperOpenHook {
                 if (!active || container.getVisibility() != View.VISIBLE || container.isDismissing()) {
                     return;
                 }
+                // dismissCompat 会清零宿主 mFingerID，因此必须在退场/清零前预先快照指纹与停留解锁来源
+                final int authFingerId = isUp ? SystemUiCompat.readAuthFingerId(quickOpenView) : 0;
+                final int stayUnlockSource = isUp
+                        ? SystemUiCompat.consumeStayScreenUnlockSource(quickOpenView)
+                        : AppLockLinkageHelper.AUTH_SOURCE_NONE;
+                if (!isUp) {
+                    SystemUiCompat.clearStayScreenUnlockSource(quickOpenView);
+                }
+
                 // 对齐原生 Lambda4：通知 MiuiGxzwIconView 手指已抬起，确保传感器/动画状态完整收尾
                 try {
                     XposedHelpers.callMethod(iconView, "onTouchUp", true);
                 } catch (Throwable ignored) {}
 
-                container.startDismiss(isUp, new Runnable() {
+                container.startDismiss(isUp, authFingerId, stayUnlockSource, new Runnable() {
                     @Override
                     public void run() {
                         try {
@@ -521,6 +531,7 @@ public class HyperOpenHook {
     /** 将宿主视图恢复为未展开状态（隐藏容器、清零模糊并还原窗口 flag，需在主线程调用）。 */
     private static void resetHostState(FrameLayout view, String why) {
         if (view == null) return;
+        SystemUiCompat.clearStayScreenUnlockSource(view);
         sFinishPosted = false;
         activePointerId = MotionEvent.INVALID_POINTER_ID;
 
@@ -614,8 +625,12 @@ public class HyperOpenHook {
     /** 息屏时：若面板仍处于展示态，先走原生 dismiss 收尾，再无条件复位本模块状态 */
     private static void onScreenOff() {
         if (!active) return;
+        Context clearCtx = receiverContext;
         for (FrameLayout host : snapshotHosts()) {
             try {
+                if (clearCtx == null && host != null) {
+                    clearCtx = host.getContext();
+                }
                 CustomHyperOpenContainer c = getContainer(host);
                 if (c != null && c.getVisibility() == View.VISIBLE) {
                     try {
@@ -629,6 +644,7 @@ public class HyperOpenHook {
                 Log.w(TAG, "息屏复位失败", t);
             }
         }
+        AppLockLinkageHelper.clearPendingAuthAsync(clearCtx);
     }
 
     /** 注册进程级配置变更与息屏广播（仅触发后台刷新或宿主复位）。 */
@@ -771,6 +787,7 @@ public class HyperOpenHook {
 
         HyperOpenConfig.setOnConfigUpdatedListener(null);
         final Context ctx = receiverContext;
+        AppLockLinkageHelper.clearPendingAuthAsync(ctx);
         releaseProcessReceivers();
 
         // 2. 拆除视图树上已注入的自定义容器

@@ -1636,6 +1636,12 @@ fun HyperOpenApp(
                                 onBleUnlockQuickOpen = { state.bleUnlockQuickOpen = it; persistParamsImmediate() },
                                 disableBleUnlockToast = state.disableBleUnlockToast,
                                 onDisableBleUnlockToast = { state.disableBleUnlockToast = it; persistParamsImmediate() },
+                                fingerprintUnlockAppLock = state.fingerprintUnlockAppLock,
+                                onFingerprintUnlockAppLock = { state.fingerprintUnlockAppLock = it; persistParamsImmediate() },
+                                faceUnlockAppLock = state.faceUnlockAppLock,
+                                onFaceUnlockAppLock = { state.faceUnlockAppLock = it; persistParamsImmediate() },
+                                bleUnlockAppLock = state.bleUnlockAppLock,
+                                onBleUnlockAppLock = { state.bleUnlockAppLock = it; persistParamsImmediate() },
                             )
                         }
                         val pagesContent: @Composable () -> Unit = {

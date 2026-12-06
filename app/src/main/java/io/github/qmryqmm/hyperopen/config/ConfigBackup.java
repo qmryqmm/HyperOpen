@@ -146,6 +146,9 @@ public final class ConfigBackup {
         m.put("face_unlock_quick_open", "b");
         m.put("ble_unlock_quick_open", "b");
         m.put("disable_ble_unlock_toast", "b");
+        m.put("fingerprint_unlock_applock", "b");
+        m.put("face_unlock_applock", "b");
+        m.put("ble_unlock_applock", "b");
         m.put("haptic_enabled", "b");
         m.put("haptic_strength", "i");
         m.put("haptic_duration_ms", "i");

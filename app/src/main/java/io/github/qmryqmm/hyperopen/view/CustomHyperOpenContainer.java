@@ -931,8 +931,18 @@ public class CustomHyperOpenContainer extends FrameLayout {
         dismissFolderSubBubbles(false);
     }
 
-    /** 两阶段退场：快照选中动作后清理子气泡并播放退场动画，通过 generation 与 AtomicBoolean 确保最多执行一次 */
+    /** 两阶段退场（无解锁认证快照时传入 0，不触发应用锁联动） */
     public void startDismiss(boolean isUp, final Runnable onHostDismissComplete) {
+        startDismiss(isUp, 0, io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper.AUTH_SOURCE_NONE, onHostDismissComplete);
+    }
+
+    /** 两阶段退场（仅传入指纹 ID 的兼容重载） */
+    public void startDismiss(boolean isUp, int authFingerId, final Runnable onHostDismissComplete) {
+        startDismiss(isUp, authFingerId, io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper.AUTH_SOURCE_NONE, onHostDismissComplete);
+    }
+
+    /** 两阶段退场：快照选中动作与解锁来源（指纹 / 人脸 / 蓝牙）后清理子气泡并播放退场动画，通过 generation 与 AtomicBoolean 确保最多执行一次 */
+    public void startDismiss(boolean isUp, int authFingerId, int stayScreenUnlockSource, final Runnable onHostDismissComplete) {
         if (isDismissing) {
             return;
         }
@@ -946,12 +956,26 @@ public class CustomHyperOpenContainer extends FrameLayout {
 
         isDismissing = true;
         final int gen = ++dismissGeneration;
+        final boolean masterEnabled = (config == null || config.fingerprintUnlockAppLock);
+        final boolean faceEnabled = (config == null || config.faceUnlockAppLock);
+        final boolean bleEnabled = (config == null || config.bleUnlockAppLock);
+        final int effectiveAuthSource = isUp
+                ? io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper.resolveEffectiveAuthSource(
+                        authFingerId, stayScreenUnlockSource, masterEnabled, faceEnabled, bleEnabled)
+                : io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        final int effectiveFingerId = io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper.resolveEffectiveFingerId(
+                authFingerId, effectiveAuthSource);
         final AtomicBoolean executed = new AtomicBoolean(false);
         final Context ctx = getContext();
         final Context appCtx = ctx != null && ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         final Runnable executeOnce = () -> {
             if (selectedItem != null && executed.compareAndSet(false, true) && appCtx != null) {
-                selectedItem.executeAsync(appCtx, io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore.SOURCE_LOCKSCREEN);
+                selectedItem.executeAsync(
+                        appCtx,
+                        io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore.SOURCE_LOCKSCREEN,
+                        effectiveFingerId,
+                        effectiveAuthSource
+                );
             }
         };
         this.pendingDismissAction = executeOnce;

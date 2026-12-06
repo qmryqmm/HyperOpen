@@ -13,8 +13,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
+import io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper;
 
 import de.robv.android.xposed.XposedHelpers;
 
@@ -49,11 +51,17 @@ final class SystemUiCompat {
     /** KeyguardViewMediator#handleKeyguardDone() Hook 是否已安装成功 */
     private static volatile boolean handleKeyguardDoneHooked = false;
 
+    /** 按 QuickOpenView 实例记录本次人脸/蓝牙/可信设备停留锁屏解锁来源，松手时一次性消费并清零 */
+    private static final WeakHashMap<Object, Integer> STAY_SCREEN_UNLOCK_SOURCES = new WeakHashMap<>();
+
     private SystemUiCompat() {}
 
     static void resetTransientState() {
         handleKeyguardDoneHooked = false;
         BLE_OR_TRUST_UNLOCKING_IN_DONE.remove();
+        synchronized (STAY_SCREEN_UNLOCK_SOURCES) {
+            STAY_SCREEN_UNLOCK_SOURCES.clear();
+        }
     }
 
     static void resetMethodCachesForTest() {
@@ -155,6 +163,62 @@ final class SystemUiCompat {
             Log.w(TAG, "检查人脸/蓝牙解锁按下状态异常", t);
         }
         return false;
+    }
+
+    /**
+     * 探测当前是否处于人脸/蓝牙/可信设备解锁停留在锁屏并正按住指纹图标的状态，
+     * 返回对应的解锁来源位掩码（AUTH_SOURCE_FACE / AUTH_SOURCE_BLE），都不满足返回 AUTH_SOURCE_NONE。
+     */
+    static int detectStayScreenUnlockSource(Object gxzwManager, HyperOpenConfig cfg) {
+        if (gxzwManager == null || cfg == null || (!cfg.faceUnlockQuickOpen && !cfg.bleUnlockQuickOpen)) {
+            return AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        }
+        try {
+            Object iconView = XposedHelpers.getObjectField(gxzwManager, "mMiuiGxzwIconView");
+            if (iconView == null) return AppLockLinkageHelper.AUTH_SOURCE_NONE;
+            boolean touchDown = XposedHelpers.getBooleanField(iconView, "mTouchDown");
+            boolean catchDown = XposedHelpers.getBooleanField(iconView, "isCatchDownEvent");
+            if (!touchDown || !catchDown) return AppLockLinkageHelper.AUTH_SOURCE_NONE;
+
+            ClassLoader cl = gxzwManager.getClass().getClassLoader();
+            int source = AppLockLinkageHelper.AUTH_SOURCE_NONE;
+            if (cfg.faceUnlockQuickOpen && isFaceStayScreenActive(cl)) {
+                source |= AppLockLinkageHelper.AUTH_SOURCE_FACE;
+            }
+            if (cfg.bleUnlockQuickOpen && isBleOrTrustStayScreenActive(gxzwManager, cl)) {
+                source |= AppLockLinkageHelper.AUTH_SOURCE_BLE;
+            }
+            return source;
+        } catch (Throwable t) {
+            Log.w(TAG, "探测人脸/蓝牙解锁来源异常", t);
+            return AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        }
+    }
+
+    static void setStayScreenUnlockSource(Object quickOpenView, int source) {
+        if (quickOpenView == null) return;
+        synchronized (STAY_SCREEN_UNLOCK_SOURCES) {
+            if (source == AppLockLinkageHelper.AUTH_SOURCE_NONE) {
+                STAY_SCREEN_UNLOCK_SOURCES.remove(quickOpenView);
+            } else {
+                STAY_SCREEN_UNLOCK_SOURCES.put(quickOpenView, source);
+            }
+        }
+    }
+
+    static int consumeStayScreenUnlockSource(Object quickOpenView) {
+        if (quickOpenView == null) return AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        synchronized (STAY_SCREEN_UNLOCK_SOURCES) {
+            Integer prev = STAY_SCREEN_UNLOCK_SOURCES.remove(quickOpenView);
+            return prev != null ? prev : AppLockLinkageHelper.AUTH_SOURCE_NONE;
+        }
+    }
+
+    static void clearStayScreenUnlockSource(Object quickOpenView) {
+        if (quickOpenView == null) return;
+        synchronized (STAY_SCREEN_UNLOCK_SOURCES) {
+            STAY_SCREEN_UNLOCK_SOURCES.remove(quickOpenView);
+        }
     }
 
     static boolean isStayScreenUnlockPressingGlobal(ClassLoader cl, HyperOpenConfig cfg) {
@@ -642,5 +706,57 @@ final class SystemUiCompat {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /**
+     * 读取本次指纹识别命中的生物特征 ID：优先读取宿主 MiuiGxzwQuickOpenView.mFingerID（纯反射以兼容 JVM 单测），
+     * 缺失时按 MiuiFingerPrintFactory -> KeyguardUpdateMonitorInjector.mAuthFingerprintId 兜底；
+     * 人脸/蓝牙/可信设备停留锁屏或失败时恒返回 0，绝不放行应用锁联动。
+     */
+    static int readAuthFingerId(Object quickOpenView) {
+        if (quickOpenView == null) {
+            return 0;
+        }
+        Integer direct = readIntFieldCompat(quickOpenView, "mFingerID");
+        if (direct != null) {
+            return direct;
+        }
+        try {
+            ClassLoader cl = quickOpenView.getClass().getClassLoader();
+            if (cl != null) {
+                Class<?> factoryClass = Class.forName(
+                    "com.miui.keyguard.biometrics.fod.MiuiFingerPrintFactory", false, cl
+                );
+                Object mgr = factoryClass.getMethod("getFingerPrintManager").invoke(null);
+                Object injector = resolveInjectorFromGxzw(mgr, cl);
+                if (injector != null) {
+                    Integer fallback = readIntFieldCompat(injector, "mAuthFingerprintId");
+                    if (fallback != null) {
+                        return fallback;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    /** 沿继承链用标准 Java 反射读取整型字段（不依赖 XposedHelpers，便于 JVM 单测直接覆盖）。 */
+    static Integer readIntFieldCompat(Object target, String fieldName) {
+        if (target == null || fieldName == null || fieldName.isEmpty()) {
+            return null;
+        }
+        Class<?> cls = target.getClass();
+        while (cls != null && cls != Object.class) {
+            try {
+                Field f = cls.getDeclaredField(fieldName);
+                f.setAccessible(true);
+                return f.getInt(target);
+            } catch (NoSuchFieldException ignored) {
+                cls = cls.getSuperclass();
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return null;
     }
 }

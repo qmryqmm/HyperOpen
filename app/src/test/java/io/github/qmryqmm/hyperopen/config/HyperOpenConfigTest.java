@@ -139,6 +139,9 @@ public class HyperOpenConfigTest {
                 {"face_unlock_quick_open", "b", false},
                 {"ble_unlock_quick_open", "b", false},
                 {"disable_ble_unlock_toast", "b", true},
+                {"fingerprint_unlock_applock", "b", false},
+                {"face_unlock_applock", "b", false},
+                {"ble_unlock_applock", "b", false},
                 {"haptic_enabled", "b", false},
                 {"haptic_strength", "i", 190},
                 {"haptic_duration_ms", "i", 30},
@@ -203,6 +206,13 @@ public class HyperOpenConfigTest {
 
         assertTrue(fromSrc.panelParamsEquals(fromBackup));
         assertTrue(fromSrc.disableBleUnlockToast);
+        assertFalse(fromSrc.fingerprintUnlockAppLock);
+        assertFalse(fromSrc.faceUnlockAppLock);
+        assertFalse(fromSrc.bleUnlockAppLock);
+        HyperOpenConfig defaults = new HyperOpenConfig();
+        assertTrue(defaults.fingerprintUnlockAppLock);
+        assertTrue(defaults.faceUnlockAppLock);
+        assertTrue(defaults.bleUnlockAppLock);
         assertEquals(540.5f, fromSrc.lastRealFodX, 1e-4f);
         assertEquals(2150.25f, fromSrc.lastRealFodY, 1e-4f);
         assertEquals(0f, fromBackup.lastRealFodX, 1e-4f);

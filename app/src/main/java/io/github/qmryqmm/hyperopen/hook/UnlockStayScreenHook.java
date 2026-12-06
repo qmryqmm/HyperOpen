@@ -7,6 +7,7 @@ import android.util.Log;
 import android.view.View;
 
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
+import io.github.qmryqmm.hyperopen.util.AppLockLinkageHelper;
 import io.github.qmryqmm.hyperopen.view.CustomHyperOpenContainer;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -51,6 +52,11 @@ final class UnlockStayScreenHook {
                             boolean wasShowed = XposedHelpers.getBooleanField(quickOpenView, "mShowed");
                             param.setObjectExtra("hyperopen_qov", quickOpenView);
                             param.setObjectExtra("hyperopen_was_showed", wasShowed);
+                            if (!wasShowed) {
+                                int staySource = SystemUiCompat.detectStayScreenUnlockSource(
+                                        param.thisObject, HyperOpenConfig.getCached());
+                                param.setObjectExtra("hyperopen_stay_source", staySource);
+                            }
                         } catch (Throwable ignored) {}
                     }
 
@@ -66,6 +72,17 @@ final class UnlockStayScreenHook {
                             boolean nowShowed = XposedHelpers.getBooleanField(quickOpenView, "mShowed");
                             if (!nowShowed) {
                                 return;
+                            }
+                            int fingerId = SystemUiCompat.readAuthFingerId(quickOpenView);
+                            if (fingerId != 0) {
+                                SystemUiCompat.setStayScreenUnlockSource(
+                                        quickOpenView, AppLockLinkageHelper.AUTH_SOURCE_NONE);
+                            } else {
+                                Object stayObj = param.getObjectExtra("hyperopen_stay_source");
+                                int staySource = stayObj instanceof Integer
+                                        ? (Integer) stayObj
+                                        : AppLockLinkageHelper.AUTH_SOURCE_NONE;
+                                SystemUiCompat.setStayScreenUnlockSource(quickOpenView, staySource);
                             }
                             HyperOpenConfig cfg = HyperOpenConfig.getCached();
                             int userDelay = cfg != null ? Math.max(0, cfg.showDelayMs) : 500;

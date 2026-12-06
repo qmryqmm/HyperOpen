@@ -65,6 +65,9 @@ internal class HyperOpenConfigState(
     var faceUnlockQuickOpen by mutableStateOf(initialConfig.faceUnlockQuickOpen)
     var bleUnlockQuickOpen by mutableStateOf(initialConfig.bleUnlockQuickOpen)
     var disableBleUnlockToast by mutableStateOf(initialConfig.disableBleUnlockToast)
+    var fingerprintUnlockAppLock by mutableStateOf(initialConfig.fingerprintUnlockAppLock)
+    var faceUnlockAppLock by mutableStateOf(initialConfig.faceUnlockAppLock)
+    var bleUnlockAppLock by mutableStateOf(initialConfig.bleUnlockAppLock)
     var hapticEnabled by mutableStateOf(initialConfig.hapticEnabled)
     var hapticStrength by mutableFloatStateOf(initialConfig.hapticStrength.toFloat())
     var hapticDurationMs by mutableFloatStateOf(initialConfig.hapticDurationMs.toFloat())
@@ -237,6 +240,9 @@ internal class HyperOpenConfigState(
         target.faceUnlockQuickOpen = faceUnlockQuickOpen
         target.bleUnlockQuickOpen = bleUnlockQuickOpen
         target.disableBleUnlockToast = disableBleUnlockToast
+        target.fingerprintUnlockAppLock = fingerprintUnlockAppLock
+        target.faceUnlockAppLock = faceUnlockAppLock
+        target.bleUnlockAppLock = bleUnlockAppLock
         target.hapticEnabled = hapticEnabled
         target.hapticStrength = hapticStrength.toInt()
         target.hapticDurationMs = hapticDurationMs.toInt()
@@ -375,6 +381,9 @@ internal class HyperOpenConfigState(
             faceUnlockQuickOpen = config.faceUnlockQuickOpen
             bleUnlockQuickOpen = config.bleUnlockQuickOpen
             disableBleUnlockToast = config.disableBleUnlockToast
+            fingerprintUnlockAppLock = config.fingerprintUnlockAppLock
+            faceUnlockAppLock = config.faceUnlockAppLock
+            bleUnlockAppLock = config.bleUnlockAppLock
             hapticEnabled = config.hapticEnabled
             hapticStrength = config.hapticStrength.toFloat()
             hapticDurationMs = config.hapticDurationMs.toFloat()
