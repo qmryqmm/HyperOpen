@@ -78,6 +78,7 @@ import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.MiuixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.RemixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.components.CollapsibleSectionTitle
+import io.github.qmryqmm.hyperopen.ui.components.MiuixRgbColorPicker
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutBubbleIcon
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutCard
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutListInteractionState
@@ -285,41 +286,9 @@ private fun VectorColorEditorSection(
             )
         }
 
-        val r = (color shr 16) and 0xFF
-        val g = (color shr 8) and 0xFF
-        val b = color and 0xFF
-        SliderPreference(
-            title = "${channelPrefix}红色分量",
-            summary = "自定义${colorSummaryTarget}的红色通道 (R)",
-            valueText = "$r",
-            value = r.toFloat(),
-            valueRange = 0f..255f,
-            onValueChange = { nextR ->
-                val updated = composePadColor(nextR.toInt(), g, b)
-                onColorChange(updated)
-                onHexInputChange(formatRgbHex(updated))
-            },
-        )
-        SliderPreference(
-            title = "${channelPrefix}绿色分量",
-            summary = "自定义${colorSummaryTarget}的绿色通道 (G)",
-            valueText = "$g",
-            value = g.toFloat(),
-            valueRange = 0f..255f,
-            onValueChange = { nextG ->
-                val updated = composePadColor(r, nextG.toInt(), b)
-                onColorChange(updated)
-                onHexInputChange(formatRgbHex(updated))
-            },
-        )
-        SliderPreference(
-            title = "${channelPrefix}蓝色分量",
-            summary = "自定义${colorSummaryTarget}的蓝色通道 (B)",
-            valueText = "$b",
-            value = b.toFloat(),
-            valueRange = 0f..255f,
-            onValueChange = { nextB ->
-                val updated = composePadColor(r, g, nextB.toInt())
+        MiuixRgbColorPicker(
+            color = color,
+            onColorChange = { updated ->
                 onColorChange(updated)
                 onHexInputChange(formatRgbHex(updated))
             },
@@ -343,6 +312,8 @@ fun ShortcutEditPage(
     initialItem: ShortcutItem,
     isNew: Boolean,
     backTrigger: Int = 0,
+    saveTrigger: Int = 0,
+    testTrigger: Int = 0,
     onSave: (ShortcutItem, Boolean) -> Unit,
     onDelete: (ShortcutItem) -> Unit,
     onExitWithoutSave: () -> Unit,
@@ -757,6 +728,54 @@ fun ShortcutEditPage(
                 HyperOpenConfig.serializeShortcutsJson(savedBaseline.parseFolderChildren()))
     }
 
+    fun performSave() {
+        val err = validateActionInput()
+        if (err != null) {
+            Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val newItem = buildSavedItem()
+        if (isNew) {
+            // 新建：保存后退出编辑器，回到快捷方式列表
+            onSave(newItem, true)
+        } else {
+            // 编辑：保存后留在编辑界面继续调整（不自动退出）
+            savedBaseline = newItem
+            onSave(newItem, false)
+        }
+    }
+
+    fun performTest() {
+        if (actionType == ShortcutItem.ACTION_FOLDER) {
+            Toast.makeText(ctx, "聚合文件夹在锁屏悬停展开子项，不支持直接启动测试", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val err = validateActionInput()
+        if (err != null) {
+            Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val testItem = initialItem.copy().apply {
+            this.title = title.trim().ifBlank { "测试快捷方式" }
+            this.actionType = actionType
+            this.actionPayload = when {
+                actionType == ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
+                actionType == ShortcutItem.ACTION_FOLDER -> HyperOpenConfig.serializeShortcutsJson(folderChildren.toList())
+                else -> actionPayload.trim()
+            }
+        }
+        testItem.userId = pickedUser
+        testItem.shellUseRoot = shellAsRoot
+        if (testItem.actionType == ShortcutItem.ACTION_INTENT_URI) {
+            // 与保存一致：URI 同步写回用户标记，测试的就是最终生效的 payload
+            testItem.actionPayload = ShortcutItem.syncUserMarker(testItem.actionPayload, pickedUser)
+        }
+        testItem.executeAsync(
+            ctx,
+            io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore.SOURCE_EDIT_TEST,
+        )
+    }
+
     // 响应顶部返回键或系统返回手势（记录初始 trigger，只有在当前页面内新发生点击时才响应）
     var lastHandledTrigger by remember { mutableIntStateOf(backTrigger) }
     LaunchedEffect(backTrigger) {
@@ -767,6 +786,22 @@ fun ShortcutEditPage(
             } else {
                 onExitWithoutSave()
             }
+        }
+    }
+
+    var lastHandledSaveTrigger by remember { mutableIntStateOf(saveTrigger) }
+    LaunchedEffect(saveTrigger) {
+        if (saveTrigger > lastHandledSaveTrigger) {
+            lastHandledSaveTrigger = saveTrigger
+            performSave()
+        }
+    }
+
+    var lastHandledTestTrigger by remember { mutableIntStateOf(testTrigger) }
+    LaunchedEffect(testTrigger) {
+        if (testTrigger > lastHandledTestTrigger) {
+            lastHandledTestTrigger = testTrigger
+            performTest()
         }
     }
 
@@ -954,56 +989,12 @@ fun ShortcutEditPage(
                         ) {
                             TextButton(
                                 text = if (isNew) "确认添加" else "保存修改",
-                                onClick = {
-                                    val err = validateActionInput()
-                                    if (err != null) {
-                                        Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                                        return@TextButton
-                                    }
-                                    val newItem = buildSavedItem()
-                                    if (isNew) {
-                                        // 新建：保存后退出编辑器，回到快捷方式列表
-                                        onSave(newItem, true)
-                                    } else {
-                                        // 编辑：保存后留在编辑界面继续调整（不自动退出）
-                                        savedBaseline = newItem
-                                        onSave(newItem, false)
-                                    }
-                                },
+                                onClick = { performSave() },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                             TextButton(
                                 text = "启动测试",
-                                onClick = {
-                                    if (actionType == ShortcutItem.ACTION_FOLDER) {
-                                        Toast.makeText(ctx, "聚合文件夹在锁屏悬停展开子项，不支持直接启动测试", Toast.LENGTH_SHORT).show()
-                                        return@TextButton
-                                    }
-                                    val err = validateActionInput()
-                                    if (err != null) {
-                                        Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                                        return@TextButton
-                                    }
-                                    val testItem = initialItem.copy().apply {
-                                        this.title = title.trim().ifBlank { "测试快捷方式" }
-                                        this.actionType = actionType
-                                        this.actionPayload = when {
-                                            actionType == ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
-                                            actionType == ShortcutItem.ACTION_FOLDER -> HyperOpenConfig.serializeShortcutsJson(folderChildren.toList())
-                                            else -> actionPayload.trim()
-                                        }
-                                    }
-                                    testItem.userId = pickedUser
-                                    testItem.shellUseRoot = shellAsRoot
-                                    if (testItem.actionType == ShortcutItem.ACTION_INTENT_URI) {
-                                        // 与保存一致：URI 同步写回用户标记，测试的就是最终生效的 payload
-                                        testItem.actionPayload = ShortcutItem.syncUserMarker(testItem.actionPayload, pickedUser)
-                                    }
-                                    testItem.executeAsync(
-                                        ctx,
-                                        io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore.SOURCE_EDIT_TEST,
-                                    )
-                                },
+                                onClick = { performTest() },
                             )
                             if (!isNew) {
                                 TextButton(
@@ -1924,37 +1915,11 @@ fun ShortcutEditPage(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
-                                        SliderPreference(
-                                            title = "标题红色分量",
-                                            summary = "提示标题颜色的红色通道 (R)",
-                                            valueText = "${(hintTextColor shr 16) and 0xFF}",
-                                            value = ((hintTextColor shr 16) and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { r ->
-                                                hintTextColor = composePadColor(r.toInt(), (hintTextColor shr 8) and 0xFF, hintTextColor and 0xFF)
-                                                hintHexInput = String.format("#%06X", hintTextColor and 0xFFFFFF)
-                                            },
-                                        )
-                                        SliderPreference(
-                                            title = "绿色分量",
-                                            summary = "提示标题颜色的绿色通道 (G)",
-                                            valueText = "${(hintTextColor shr 8) and 0xFF}",
-                                            value = ((hintTextColor shr 8) and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { g ->
-                                                hintTextColor = composePadColor((hintTextColor shr 16) and 0xFF, g.toInt(), hintTextColor and 0xFF)
-                                                hintHexInput = String.format("#%06X", hintTextColor and 0xFFFFFF)
-                                            },
-                                        )
-                                        SliderPreference(
-                                            title = "蓝色分量",
-                                            summary = "提示标题颜色的蓝色通道 (B)",
-                                            valueText = "${hintTextColor and 0xFF}",
-                                            value = (hintTextColor and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { b ->
-                                                hintTextColor = composePadColor((hintTextColor shr 16) and 0xFF, (hintTextColor shr 8) and 0xFF, b.toInt())
-                                                hintHexInput = String.format("#%06X", hintTextColor and 0xFFFFFF)
+                                        MiuixRgbColorPicker(
+                                            color = hintTextColor,
+                                            onColorChange = { updated ->
+                                                hintTextColor = updated
+                                                hintHexInput = String.format("#%06X", updated and 0xFFFFFF)
                                             },
                                         )
                                     }
@@ -2001,37 +1966,11 @@ fun ShortcutEditPage(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
-                                        SliderPreference(
-                                            title = "副标题红色分量",
-                                            summary = "提示副标题颜色的红色通道 (R)",
-                                            valueText = "${(hintTextColorSub shr 16) and 0xFF}",
-                                            value = ((hintTextColorSub shr 16) and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { r ->
-                                                hintTextColorSub = composePadColor(r.toInt(), (hintTextColorSub shr 8) and 0xFF, hintTextColorSub and 0xFF)
-                                                hintHexSubInput = String.format("#%06X", hintTextColorSub and 0xFFFFFF)
-                                            },
-                                        )
-                                        SliderPreference(
-                                            title = "副标题绿色分量",
-                                            summary = "提示副标题颜色的绿色通道 (G)",
-                                            valueText = "${(hintTextColorSub shr 8) and 0xFF}",
-                                            value = ((hintTextColorSub shr 8) and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { g ->
-                                                hintTextColorSub = composePadColor((hintTextColorSub shr 16) and 0xFF, g.toInt(), hintTextColorSub and 0xFF)
-                                                hintHexSubInput = String.format("#%06X", hintTextColorSub and 0xFFFFFF)
-                                            },
-                                        )
-                                        SliderPreference(
-                                            title = "副标题蓝色分量",
-                                            summary = "提示副标题颜色的蓝色通道 (B)",
-                                            valueText = "${hintTextColorSub and 0xFF}",
-                                            value = (hintTextColorSub and 0xFF).toFloat(),
-                                            valueRange = 0f..255f,
-                                            onValueChange = { b ->
-                                                hintTextColorSub = composePadColor((hintTextColorSub shr 16) and 0xFF, (hintTextColorSub shr 8) and 0xFF, b.toInt())
-                                                hintHexSubInput = String.format("#%06X", hintTextColorSub and 0xFFFFFF)
+                                        MiuixRgbColorPicker(
+                                            color = hintTextColorSub,
+                                            onColorChange = { updated ->
+                                                hintTextColorSub = updated
+                                                hintHexSubInput = String.format("#%06X", updated and 0xFFFFFF)
                                             },
                                         )
                                     }

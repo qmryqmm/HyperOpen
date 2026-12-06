@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.layout.LayoutCapacity
 import io.github.qmryqmm.hyperopen.ui.components.CollapsibleSectionTitle
+import io.github.qmryqmm.hyperopen.ui.components.MiuixRgbColorPicker
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -957,7 +958,7 @@ fun ParamsPage(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "自定义 RGB 分量（当前 ${(sectorLineColor shr 16) and 0xFF}, ${(sectorLineColor shr 8) and 0xFF}, ${sectorLineColor and 0xFF}）",
+                                text = "自定义调色板（当前 ${(sectorLineColor shr 16) and 0xFF}, ${(sectorLineColor shr 8) and 0xFF}, ${sectorLineColor and 0xFF}）",
                                 fontSize = 13.sp,
                                 color = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
@@ -976,41 +977,9 @@ fun ParamsPage(
                             )
                         }
                         if (showRgbSliders) {
-                            SliderPreference(
-                                title = "红色分量",
-                                summary = "分隔线颜色的红色通道 (R)",
-                                valueText = "${(sectorLineColor shr 16) and 0xFF}",
-                                value = ((sectorLineColor shr 16) and 0xFF).toFloat(),
-                                valueRange = 0f..255f,
-                                onValueChange = { r ->
-                                    val nc = (0xFF shl 24) or ((r.toInt() and 0xFF) shl 16) or
-                                        (sectorLineColor and 0xFF00) or (sectorLineColor and 0xFF)
-                                    onSectorLineColor(nc)
-                                    syncSectorHex(nc)
-                                },
-                            )
-                            SliderPreference(
-                                title = "绿色分量",
-                                summary = "分隔线颜色的绿色通道 (G)",
-                                valueText = "${(sectorLineColor shr 8) and 0xFF}",
-                                value = ((sectorLineColor shr 8) and 0xFF).toFloat(),
-                                valueRange = 0f..255f,
-                                onValueChange = { g ->
-                                    val nc = (0xFF shl 24) or (sectorLineColor and 0xFF0000) or
-                                        ((g.toInt() and 0xFF) shl 8) or (sectorLineColor and 0xFF)
-                                    onSectorLineColor(nc)
-                                    syncSectorHex(nc)
-                                },
-                            )
-                            SliderPreference(
-                                title = "蓝色分量",
-                                summary = "分隔线颜色的蓝色通道 (B)",
-                                valueText = "${sectorLineColor and 0xFF}",
-                                value = (sectorLineColor and 0xFF).toFloat(),
-                                valueRange = 0f..255f,
-                                onValueChange = { b ->
-                                    val nc = (0xFF shl 24) or (sectorLineColor and 0xFF0000) or
-                                        (sectorLineColor and 0xFF00) or (b.toInt() and 0xFF)
+                            MiuixRgbColorPicker(
+                                color = sectorLineColor,
+                                onColorChange = { nc ->
                                     onSectorLineColor(nc)
                                     syncSectorHex(nc)
                                 },

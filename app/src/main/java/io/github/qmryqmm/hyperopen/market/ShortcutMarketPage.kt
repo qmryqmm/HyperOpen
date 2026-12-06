@@ -45,12 +45,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qmryqmm.hyperopen.BuildConfig
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
+import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutBubbleIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -60,6 +64,7 @@ import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -116,6 +121,7 @@ fun ShortcutMarketPage(
     refreshTrigger: Int,
     currentShortcutCount: Int,
     needsBackupSuggestion: Boolean,
+    topAppBarScrollBehavior: ScrollBehavior? = null,
     onOpenUpload: () -> Unit,
     onAuthorUpdated: () -> Unit,
     onShortcutPackDeleted: () -> Unit,
@@ -263,15 +269,33 @@ fun ShortcutMarketPage(
         }
     }
 
-    LazyColumn(
-        state = lazyListState,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical()
-            .scrollEndHaptic(),
+    var pullRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(marketState.isLoading) {
+        if (!marketState.isLoading) pullRefreshing = false
+    }
+
+    PullToRefresh(
+        isRefreshing = pullRefreshing,
+        onRefresh = {
+            if (!marketState.isLoading) {
+                pullRefreshing = true
+                loadFirstPage()
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        topAppBarScrollBehavior = topAppBarScrollBehavior,
+        refreshTexts = APP_PULL_TO_REFRESH_TEXTS,
     ) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .overScrollVertical()
+                .scrollEndHaptic(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         item(key = "shortcut_market_notice") {
             MarketTopNoticeCard(
                 onOpenServerSettings = { showServerSettings = true },
@@ -330,11 +354,11 @@ fun ShortcutMarketPage(
                         .padding(horizontal = 12.dp)
                         .fillMaxWidth(),
                 ) {
-                    Text(
+                    MiuixLoadingRow(
                         text = "正在加载快捷方式市场...",
-                        fontSize = 14.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
                     )
                 }
             }
@@ -466,8 +490,10 @@ fun ShortcutMarketPage(
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
-                            .fillMaxWidth()
-                            .clickable(enabled = !marketState.isLoadingMore) { loadNextPage() },
+                            .fillMaxWidth(),
+                        pressFeedbackType = if (!marketState.isLoadingMore) PressFeedbackType.Sink else PressFeedbackType.None,
+                        showIndication = !marketState.isLoadingMore,
+                        onClick = if (!marketState.isLoadingMore) ({ loadNextPage() }) else null,
                     ) {
                         Box(
                             modifier = Modifier
@@ -475,20 +501,24 @@ fun ShortcutMarketPage(
                                 .padding(vertical = 14.dp, horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val text = when {
-                                marketState.isLoadingMore -> "正在加载更多..."
-                                marketState.loadMoreError != null -> "${marketState.loadMoreError}，点击重试"
-                                else -> "点击加载更多（已显示 ${marketState.items.size} / ${marketState.pagination?.total ?: marketState.items.size}）"
-                            }
-                            Text(
-                                text = text,
-                                fontSize = 13.sp,
-                                color = if (marketState.loadMoreError != null) {
-                                    MARKET_COLOR_RED
+                            if (marketState.isLoadingMore) {
+                                MiuixLoadingRow("正在加载更多...")
+                            } else {
+                                val text = if (marketState.loadMoreError != null) {
+                                    "${marketState.loadMoreError}，点击重试"
                                 } else {
-                                    MiuixTheme.colorScheme.primary
-                                },
-                            )
+                                    "点击加载更多（已显示 ${marketState.items.size} / ${marketState.pagination?.total ?: marketState.items.size}）"
+                                }
+                                Text(
+                                    text = text,
+                                    fontSize = 13.sp,
+                                    color = if (marketState.loadMoreError != null) {
+                                        MARKET_COLOR_RED
+                                    } else {
+                                        MiuixTheme.colorScheme.primary
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -497,6 +527,7 @@ fun ShortcutMarketPage(
 
         item(key = "shortcut_market_bottom_spacer") {
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 
@@ -743,8 +774,9 @@ private fun ShortcutMarketSingleCard(
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .fillMaxWidth(),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -961,8 +993,9 @@ private fun ShortcutMarketPackCard(
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .fillMaxWidth(),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

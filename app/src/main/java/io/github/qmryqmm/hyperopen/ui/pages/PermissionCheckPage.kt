@@ -12,7 +12,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,16 +49,21 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Scan
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -71,10 +75,12 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun PermissionCheckPage(
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
+    topAppBarScrollBehavior: ScrollBehavior? = null,
 ) {
     val ctx = LocalContext.current
     var detectTick by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(true) }
+    var pullRefreshing by remember { mutableStateOf(false) }
     val status = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<Boolean?, String>>() }
     val items = remember {
         listOf(
@@ -146,119 +152,147 @@ fun PermissionCheckPage(
         status["dnd"] = withContext(Dispatchers.IO) { detectDndAccess(ctx) }
         status["storage"] = withContext(Dispatchers.IO) { detectStorageAccess() }
         running = false
+        pullRefreshing = false
     }
 
-    LazyColumn(
-        state = lazyListState,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical()
-            .scrollEndHaptic(),
+    PullToRefresh(
+        isRefreshing = pullRefreshing,
+        onRefresh = {
+            if (!running) {
+                pullRefreshing = true
+                detectTick++
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        topAppBarScrollBehavior = topAppBarScrollBehavior,
+        refreshTexts = APP_PULL_TO_REFRESH_TEXTS,
     ) {
-        item(key = "perm_header") { SmallTitle("权限检测") }
-        item(key = "perm_overview") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(
-                        text = if (running) {
-                            "正在检测…（共 ${items.size} 项）"
-                        } else {
-                            val ok = items.count { status[it.first]?.first == true }
-                            val no = items.count { status[it.first]?.first == false }
-                            "共 ${items.size} 项：已满足 $ok 项 · 未满足 $no 项"
-                        },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "绿色 ✓ 已满足 · 红色 ✗ 未满足（点击可尝试申请） · 黄色 … 检测中",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-        item(key = "perm_refresh") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .fillMaxWidth(),
-            ) {
-                BasicComponent(
-                    title = "重新检测",
-                    summary = "重新扫描全部权限状态",
-                    startAction = {
-                        Icon(
-                            imageVector = MiuixIcons.Scan,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    },
-                    onClick = { detectTick++ },
-                )
-            }
-        }
-        items.forEach { (key, itemTitle, purpose) ->
-            item(key = "perm_$key") {
-                val st = status[key]
-                val color = when (st?.first) {
-                    true -> Color(0xFF07C160)
-                    false -> Color(0xFFE94634)
-                    null -> Color(0xFFFF9933)
-                }
-                val label = when (st?.first) {
-                    true -> "✓ 已满足"
-                    false -> "✗ 未满足 · 点击申请"
-                    null -> "… 检测中"
-                }
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .overScrollVertical()
+                .scrollEndHaptic(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "perm_header") { SmallTitle("权限检测") }
+            item(key = "perm_overview") {
                 Card(
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
-                        .fillMaxWidth()
-                        .clickable(enabled = st?.first == false) { tryRequestPermission(key) },
+                        .fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (running) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                InfiniteProgressIndicator(size = 16.dp)
+                                Text(
+                                    text = "正在检测…（共 ${items.size} 项）",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        } else {
+                            val ok = items.count { status[it.first]?.first == true }
+                            val no = items.count { status[it.first]?.first == false }
                             Text(
-                                text = itemTitle,
-                                fontSize = 15.sp,
+                                text = "共 ${items.size} 项：已满足 $ok 项 · 未满足 $no 项",
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = color,
-                            )
                         }
                         Text(
-                            text = purpose,
+                            text = "绿色 ✓ 已满足 · 红色 ✗ 未满足（点击可尝试申请） · 黄色 … 检测中",
                             fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        Text(
-                            text = st?.second ?: "检测中…",
-                            fontSize = 12.sp,
-                            color = color.copy(alpha = 0.9f),
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                 }
             }
+            item(key = "perm_refresh") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .fillMaxWidth(),
+                ) {
+                    BasicComponent(
+                        title = "重新检测",
+                        summary = "重新扫描全部权限状态",
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Scan,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        },
+                        onClick = { detectTick++ },
+                    )
+                }
+            }
+            items.forEach { (key, itemTitle, purpose) ->
+                item(key = "perm_$key") {
+                    val st = status[key]
+                    val color = when (st?.first) {
+                        true -> Color(0xFF07C160)
+                        false -> Color(0xFFE94634)
+                        null -> Color(0xFFFF9933)
+                    }
+                    val label = when (st?.first) {
+                        true -> "✓ 已满足"
+                        false -> "✗ 未满足 · 点击申请"
+                        null -> "… 检测中"
+                    }
+                    Card(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .fillMaxWidth(),
+                        pressFeedbackType = if (st?.first == false) PressFeedbackType.Sink else PressFeedbackType.None,
+                        showIndication = st?.first == false,
+                        onClick = if (st?.first == false) ({ tryRequestPermission(key) }) else null,
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = itemTitle,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = color,
+                                )
+                            }
+                            Text(
+                                text = purpose,
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            Text(
+                                text = st?.second ?: "检测中…",
+                                fontSize = 12.sp,
+                                color = color.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 

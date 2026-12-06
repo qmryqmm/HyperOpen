@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.MiuixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.RemixIconRegistry
+import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
 import io.github.qmryqmm.hyperopen.ui.components.toComposeImageBitmap
 import io.github.qmryqmm.hyperopen.ui.icons.glass.MiuixGlassIconRegistry
 import io.github.qmryqmm.hyperopen.util.AndroidUserHelper
@@ -956,7 +957,7 @@ fun AppListPickerDialog(
                             .height(200.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("正在加载已安装应用...", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        MiuixLoadingRow("正在加载已安装应用...")
                     }
                 } else {
                     LazyColumn(
@@ -1226,7 +1227,7 @@ fun ActivityPickerDialog(
                                 .height(200.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("正在加载已安装应用...", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            MiuixLoadingRow("正在加载已安装应用...")
                         }
                     } else {
                         LazyColumn(
@@ -1364,7 +1365,7 @@ fun ActivityPickerDialog(
                                 .height(200.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("正在加载活动列表...", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            MiuixLoadingRow("正在加载活动列表...")
                         }
                     } else if (activities.isEmpty()) {
                         Box(
@@ -1503,37 +1504,16 @@ fun MiuixIconPickerDialog(
                     color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    sources.forEach { source ->
-                        val isSelected = source == selectedSource
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSelected) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.surfaceVariant
-                                )
-                                .clickable {
-                                    selectedSource = source
-                                    searchQuery = ""
-                                }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = source,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
+                TabRow(
+                    tabs = sources,
+                    selectedTabIndex = sources.indexOf(selectedSource).coerceAtLeast(0),
+                    onTabSelected = { idx ->
+                        selectedSource = sources[idx]
+                        searchQuery = ""
+                    },
+                    colors = TabRowDefaults.tabRowColors(backgroundColor = Color.Transparent),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
 
                 // 粗细字重切换器
                 Text(
@@ -1543,35 +1523,13 @@ fun MiuixIconPickerDialog(
                     color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MiuixIconRegistry.WEIGHTS.forEach { weight ->
-                        val isSelected = weight == selectedWeight
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSelected) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.surfaceVariant
-                                )
-                                .clickable { selectedWeight = weight }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = weight,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
+                TabRow(
+                    tabs = MiuixIconRegistry.WEIGHTS,
+                    selectedTabIndex = MiuixIconRegistry.WEIGHTS.indexOf(selectedWeight).coerceAtLeast(0),
+                    onTabSelected = { idx -> selectedWeight = MiuixIconRegistry.WEIGHTS[idx] },
+                    colors = TabRowDefaults.tabRowColors(backgroundColor = Color.Transparent),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
 
                 TextField(
                     value = searchQuery,
@@ -1715,36 +1673,14 @@ fun RemixIconPickerDialog(
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
 
-                // 分类切换标签（横向滑动支持完整名称展示，杜绝挤压省略）
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categories.forEach { cat ->
-                        val isSelected = cat == selectedCategory
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSelected) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.surfaceVariant
-                                )
-                                .clickable { selectedCategory = cat }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = cat,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
+                // 分类切换标签
+                TabRow(
+                    tabs = categories,
+                    selectedTabIndex = categories.indexOf(selectedCategory).coerceAtLeast(0),
+                    onTabSelected = { idx -> selectedCategory = categories[idx] },
+                    colors = TabRowDefaults.tabRowColors(backgroundColor = Color.Transparent),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
 
                 TextField(
                     value = searchQuery,

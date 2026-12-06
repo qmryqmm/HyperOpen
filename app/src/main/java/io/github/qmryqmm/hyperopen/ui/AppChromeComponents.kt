@@ -34,6 +34,8 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -123,7 +125,7 @@ internal fun AppBottomBarOrMultiSelect(
 
 /**
  * 顶栏分段切换控件，供参数页与配置/快捷管理页共用。
- * 采用自绘圆角轨道与页面底色铺底，避免 Miuix TabRow 容器底色与折叠标题栏产生色差。
+ * 采用 Miuix 原生 [TabRowWithContour]，外层以页面底色铺底保持与折叠标题栏衔接一致。
  */
 @Composable
 internal fun SegmentedTopTabBar(
@@ -131,41 +133,22 @@ internal fun SegmentedTopTabBar(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
 ) {
-    Row(
+    TabRowWithContour(
+        tabs = labels,
+        selectedTabIndex = selectedIndex,
+        onTabSelected = onSelected,
         modifier = Modifier
             .fillMaxWidth()
             .background(MiuixTheme.colorScheme.surface)
             // 左右留 12dp 与下方卡片水平内边距对齐
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        else Color.Transparent
-                    )
-                    .clickable { onSelected(index) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 14.sp,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = if (active) MiuixTheme.colorScheme.primary
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-    }
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        colors = TabRowDefaults.tabRowColors(
+            backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+            contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            selectedBackgroundColor = MiuixTheme.colorScheme.surface,
+            selectedContentColor = MiuixTheme.colorScheme.onSurface,
+        ),
+    )
 }
 
 /** 参数配置页 5 分页切换栏。 */

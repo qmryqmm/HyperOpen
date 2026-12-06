@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore
+import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
+import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,12 +56,15 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
@@ -107,6 +112,7 @@ private enum class LaunchTypeFilter(val label: String) {
 fun ShortcutLaunchLogPage(
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
+    topAppBarScrollBehavior: ScrollBehavior? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -114,6 +120,7 @@ fun ShortcutLaunchLogPage(
     var reloadTick by remember { mutableIntStateOf(0) }
     var entries by remember { mutableStateOf<List<ShortcutLaunchLogStore.Entry>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     var statusFilter by remember { mutableStateOf(LaunchStatusFilter.ALL) }
     var typeFilter by remember { mutableStateOf(LaunchTypeFilter.ALL) }
@@ -126,6 +133,7 @@ fun ShortcutLaunchLogPage(
         }
         entries = result
         loaded = true
+        isRefreshing = false
     }
 
     val failureCount = remember(entries) {
@@ -143,15 +151,26 @@ fun ShortcutLaunchLogPage(
         }
     }
 
-    LazyColumn(
-        state = lazyListState,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical()
-            .scrollEndHaptic(),
+    PullToRefresh(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            reloadTick++
+        },
+        modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        topAppBarScrollBehavior = topAppBarScrollBehavior,
+        refreshTexts = APP_PULL_TO_REFRESH_TEXTS,
     ) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .overScrollVertical()
+                .scrollEndHaptic(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         // 顶部筛选与操作卡片
         item(key = "filter_header_card") {
             Card(
@@ -244,8 +263,23 @@ fun ShortcutLaunchLogPage(
             }
         }
 
-        // 空状态卡片
-        if (loaded && entries.isEmpty()) {
+        // 空状态卡片 / 初次加载态
+        if (!loaded && entries.isEmpty()) {
+            item(key = "loading_logs") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .fillMaxWidth(),
+                ) {
+                    MiuixLoadingRow(
+                        text = "正在加载启动日志...",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
+                    )
+                }
+            }
+        } else if (loaded && entries.isEmpty()) {
             item(key = "empty_all") {
                 Card(
                     modifier = Modifier
@@ -326,6 +360,7 @@ fun ShortcutLaunchLogPage(
 
         item(key = "bottom_spacer") {
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 
@@ -459,8 +494,9 @@ private fun LaunchLogEntryCard(
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .fillMaxWidth(),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier

@@ -189,6 +189,8 @@ internal fun ShortcutEditSession(
     currentEdit: ShortcutItem,
     isNew: Boolean,
     backTrigger: Int,
+    saveTrigger: Int,
+    testTrigger: Int,
     childFolder: ShortcutItem?,
     returnToEditor: Boolean,
     childFolderIsNew: Boolean,
@@ -209,6 +211,8 @@ internal fun ShortcutEditSession(
             initialItem = currentEdit,
             isNew = isNew,
             backTrigger = backTrigger,
+            saveTrigger = saveTrigger,
+            testTrigger = testTrigger,
             existingShortcuts = shortcuts,
             allowFolderAction = childFolder == null,
             onEditChild = { folderDraft, child ->

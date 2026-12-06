@@ -82,6 +82,8 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Tune
@@ -317,6 +319,8 @@ fun HyperOpenApp(
     var editingItem by remember { mutableStateOf<ShortcutItem?>(null) }
     var isNewShortcut by remember { mutableStateOf(false) }
     var requestEditBackTrigger by remember { mutableIntStateOf(0) }
+    var requestEditSaveTrigger by remember { mutableIntStateOf(0) }
+    var requestEditTestTrigger by remember { mutableIntStateOf(0) }
     var showNewShortcutPresetDialog by remember { mutableStateOf(false) }
     // 聚合文件夹子项编辑会话状态（editingChildFolder 非空时表示正在编辑其子项）
     var editingChildFolder by remember { mutableStateOf<ShortcutItem?>(null) }
@@ -1331,6 +1335,25 @@ fun HyperOpenApp(
                                             tint = MiuixTheme.colorScheme.onBackground,
                                         )
                                     }
+                                } else if (subPage == 2 && editingItem != null) {
+                                    IconButton(
+                                        onClick = { requestEditTestTrigger++ },
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Play,
+                                            contentDescription = "启动测试",
+                                            tint = MiuixTheme.colorScheme.onBackground,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { requestEditSaveTrigger++ },
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Ok,
+                                            contentDescription = if (isNewShortcut) "确认添加" else "保存修改",
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             },
                         )
@@ -1421,6 +1444,8 @@ fun HyperOpenApp(
                                 currentEdit = currentEdit,
                                 isNew = isNewShortcut,
                                 backTrigger = requestEditBackTrigger,
+                                saveTrigger = requestEditSaveTrigger,
+                                testTrigger = requestEditTestTrigger,
                                 childFolder = editingChildFolder,
                                 returnToEditor = editingChildReturnToEditor,
                                 childFolderIsNew = editingChildFolderIsNew,
@@ -1430,7 +1455,11 @@ fun HyperOpenApp(
                                 setEditingChildFolderIsNew = { editingChildFolderIsNew = it },
                                 setReturnToEditor = { editingChildReturnToEditor = it },
                                 setNew = { isNewShortcut = it },
-                                resetBackTrigger = { requestEditBackTrigger = 0 },
+                                resetBackTrigger = {
+                                    requestEditBackTrigger = 0
+                                    requestEditSaveTrigger = 0
+                                    requestEditTestTrigger = 0
+                                },
                                 exitToList = {
                                     subPage = 0
                                     editingItem = null
@@ -1511,6 +1540,7 @@ fun HyperOpenApp(
                         PermissionCheckPage(
                             contentPadding = pagePadding,
                             lazyListState = permissionListState,
+                            topAppBarScrollBehavior = topAppBarScrollBehavior,
                         )
                     }
                     5 -> {
@@ -1571,6 +1601,7 @@ fun HyperOpenApp(
                         ShortcutLaunchLogPage(
                             contentPadding = pagePadding,
                             lazyListState = launchLogListState,
+                            topAppBarScrollBehavior = topAppBarScrollBehavior,
                         )
                     }
                     else -> {
@@ -1692,6 +1723,8 @@ fun HyperOpenApp(
                                         },
                                         onShortcutClick = { item ->
                                             requestEditBackTrigger = 0
+                                            requestEditSaveTrigger = 0
+                                            requestEditTestTrigger = 0
                                             editingItem = item.copy()
                                             isNewShortcut = false
                                             editingChildFolder = null
@@ -1702,6 +1735,8 @@ fun HyperOpenApp(
                                         onChildClick = { parent, child ->
                                             // 从列表树形直接进入文件夹子项编辑（结束后返回列表）
                                             requestEditBackTrigger = 0
+                                            requestEditSaveTrigger = 0
+                                            requestEditTestTrigger = 0
                                             editingChildFolderIsNew = false
                                             editingChildReturnToEditor = false
                                             editingChildFolder = parent.copy()
@@ -1729,6 +1764,8 @@ fun HyperOpenApp(
                                                 ShortcutItem.DEFAULT_GLYPH_PAD_ALPHA,
                                             )
                                             requestEditBackTrigger = 0
+                                            requestEditSaveTrigger = 0
+                                            requestEditTestTrigger = 0
                                             isNewShortcut = true
                                             editingChildFolder = null
                                             editingChildReturnToEditor = false
@@ -1756,6 +1793,7 @@ fun HyperOpenApp(
                                         refreshTrigger = shortcutMarketRefreshTrigger,
                                         currentShortcutCount = shortcuts.size,
                                         needsBackupSuggestion = needsBackupSuggestion,
+                                        topAppBarScrollBehavior = topAppBarScrollBehavior,
                                         onOpenUpload = {
                                             openShortcutMarketUpload(
                                                 shortcuts.map { it.copy() },
@@ -1829,6 +1867,7 @@ fun HyperOpenApp(
                                         marketState = configMarketState,
                                         refreshTrigger = marketRefreshTrigger,
                                         softGlassSupported = softGlassSupported,
+                                        topAppBarScrollBehavior = topAppBarScrollBehavior,
                                         currentShortcuts = shortcuts.toList(),
                                         existingProfileNames = configProfiles.map { it.name }.toSet(),
                                         localOffsetY = state.offsetY.toInt(),
@@ -1911,6 +1950,8 @@ fun HyperOpenApp(
                 onSelect = { preset ->
                     showNewShortcutPresetDialog = false
                     requestEditBackTrigger = 0
+                    requestEditSaveTrigger = 0
+                    requestEditTestTrigger = 0
                     editingItem = ShortcutItem(
                         UUID.randomUUID().toString(),
                         preset.title,
