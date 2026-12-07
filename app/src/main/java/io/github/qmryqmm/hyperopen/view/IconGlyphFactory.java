@@ -37,12 +37,12 @@ public final class IconGlyphFactory {
     private static final String TAG = "HyperOpen_IconGlyph";
     public static final String CUSTOM_IMAGE_PREFIX = "base64:";
 
-    private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(64);
+    private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(192);
 
     /** 已裁切图标的 ConstantState 缓存（key = 标识 + 裁切模式 + 圆角），共享像素且实例独立 */
-    private static final LruCache<String, Drawable.ConstantState> PROCESSED_CACHE = new LruCache<>(64);
+    private static final LruCache<String, Drawable.ConstantState> PROCESSED_CACHE = new LruCache<>(192);
     /** Intent URI → 目标包名（避免每次重新 parseUri + resolveActivity 这类 PackageManager 跨进程调用） */
-    private static final LruCache<String, String> INTENT_PKG_CACHE = new LruCache<>(96);
+    private static final LruCache<String, String> INTENT_PKG_CACHE = new LruCache<>(256);
 
     /** 主题、深浅色模式或 DPI 变更时清空图标与 Intent 解析缓存 */
     public static void clearCache() {

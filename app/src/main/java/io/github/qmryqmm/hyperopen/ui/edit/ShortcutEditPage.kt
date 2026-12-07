@@ -956,6 +956,7 @@ fun ShortcutEditPage(
                             ShortcutBubbleIcon(
                                 item = previewItem,
                                 size = 64.dp,
+                                enableSystemBlur = true,
                             )
                             EditBadge()
                         }
@@ -1453,6 +1454,7 @@ fun ShortcutEditPage(
                 ShortcutBubbleIcon(
                     item = previewItem,
                     size = 64.dp,
+                    enableSystemBlur = true,
                 )
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))

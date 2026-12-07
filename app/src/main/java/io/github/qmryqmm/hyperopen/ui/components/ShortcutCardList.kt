@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,12 +96,12 @@ class ShortcutListInteractionState {
     /** 拖拽开始时被拖拽项的窗口 Y 坐标（随内容收缩与滚动钳制同步变化）。 */
     var dragOriginWindowY: Float by mutableFloatStateOf(0f)
 
-    val rowHeights = mutableStateMapOf<String, Float>()
+    val rowHeights = HashMap<String, Float>()
     /** 各行收缩前的完整实测高度（px），用于叠起期间零滞后折算当前行高。 */
-    val fullRowHeights = mutableStateMapOf<String, Float>()
-    val rowBounds = mutableStateMapOf<String, Pair<Float, Float>>() // key -> (topY, height)
+    val fullRowHeights = HashMap<String, Float>()
+    val rowBounds = HashMap<String, Pair<Float, Float>>() // key -> (topY, height)
     /** 各行在窗口坐标系下的顶部 Y 值，用于消除内容收缩与滚动钳制引起的锚点漂移。 */
-    val rowWindowY = mutableStateMapOf<String, Float>()
+    val rowWindowY = HashMap<String, Float>()
 
     /** 内容原点窗口 Y 提供器（优先由宿主通过 layoutInfo 计算，未设置时回退为 rowWindowY 最小值）。 */
     var anchorOriginWindowYProvider: (() -> Float?)? = null
@@ -600,64 +601,60 @@ fun Modifier.dragRowVisuals(
     val carried = state.groupDragActive && !inDragBlock && node.key in state.carriedKeys
     val stackIdx = if (carried) (state.stackIndices[node.key] ?: 0) else 0
 
-    // 计算当前行锚定在手指视觉坐标所需的平移偏移（统一使用窗口坐标以防漂移）
-    val anchorKey = if (draggedFolderId != null && node.parentFolderId == draggedFolderId) dragKey else node.key
-    val visualTranslationY = if (anchorKey != null) {
-        val anchorSlotY = state.windowTopOf(anchorKey, nodes)
-        val targetAnchorTopY = state.mainVisualTopY()
-        targetAnchorTopY - anchorSlotY
-    } else 0f
+    // 仅拖拽中的关联行在绘制阶段读取窗口坐标偏移，避免正常滑动触发可见行全量重组
+    val anchorKey = if (inDragBlock) {
+        if (draggedFolderId != null && node.parentFolderId == draggedFolderId) dragKey else node.key
+    } else null
+    val latestNodes = rememberUpdatedState(nodes)
 
-    // 携带卡叠放偏移：拖拽中实时贴合主卡阶梯位置，散开时从冻结偏移平滑弹回新槽位
-    val stackGapCompression = state.stackGapComp()
-    val carryOffset = if (carried) {
-        val base = if (state.groupScattering) {
-            state.stackScatterOffsets[node.key] ?: 0f
-        } else {
-            // 实时修正自身槽位到主卡下方阶梯的窗口坐标差值
-            val mainVisualTopY = state.mainVisualTopY()
-            val ownSlotY = state.windowTopOf(node.key, nodes)
-            (mainVisualTopY - ownSlotY) + stackIdx * state.stackGapPx * stackGapCompression
-        }
-        base * state.stackProgress.value
-    } else 0f
+    // 槽位补位动画：仅非 Lazy 列表启用，组合期同步写入增量偏移并从该偏移弹簧归零
+    val swapOffset = if (enableSwapAnimation) {
+        val slotIndex = nodes.indexOfFirst { it.key == node.key }
+        val offsetState = remember(node.key) { mutableFloatStateOf(0f) }
+        val slotMemo = remember(node.key) { intArrayOf(-1) }
+        val animVersion = remember(node.key) { mutableIntStateOf(0) }
 
-    // 槽位补位动画：组合期同步写入增量偏移并从该偏移弹簧归零，避免晚一帧闪烁
-    val slotIndex = if (enableSwapAnimation) nodes.indexOfFirst { it.key == node.key } else -1
-    val swapOffset = remember(node.key) { mutableFloatStateOf(0f) }
-    val slotMemo = remember(node.key) { intArrayOf(-1) }
-    val animVersion = remember(node.key) { mutableIntStateOf(0) }
-
-    val prevSlot = slotMemo[0]
-    if (slotIndex >= 0 && prevSlot != slotIndex) {
-        slotMemo[0] = slotIndex
-        if (prevSlot >= 0 && state.draggingKey != node.key) {
-            // 非拖拽主行的槽位变化：立即叠加补位偏移（动画进行中再次交换则从剩余偏移继续）
-            val delta = state.topYOfSlot(prevSlot, nodes) - state.topYOfSlot(slotIndex, nodes)
-            if (abs(delta) > 0.5f) {
-                swapOffset.floatValue += delta
-                animVersion.intValue++
+        val prevSlot = slotMemo[0]
+        if (slotIndex >= 0 && prevSlot != slotIndex) {
+            slotMemo[0] = slotIndex
+            if (prevSlot >= 0 && state.draggingKey != node.key) {
+                // 非拖拽主行的槽位变化：立即叠加补位偏移（动画进行中再次交换则从剩余偏移继续）
+                val delta = state.topYOfSlot(prevSlot, nodes) - state.topYOfSlot(slotIndex, nodes)
+                if (abs(delta) > 0.5f) {
+                    offsetState.floatValue += delta
+                    animVersion.intValue++
+                }
             }
         }
-    }
 
-    LaunchedEffect(animVersion.intValue) {
-        if (animVersion.intValue == 0) return@LaunchedEffect
-        val start = swapOffset.floatValue
-        if (abs(start) < 0.5f) return@LaunchedEffect
-        animate(
-            initialValue = start,
-            targetValue = 0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-        ) { v, _ -> swapOffset.floatValue = v }
-    }
+        LaunchedEffect(animVersion.intValue) {
+            if (animVersion.intValue == 0) return@LaunchedEffect
+            val start = offsetState.floatValue
+            if (abs(start) < 0.5f) return@LaunchedEffect
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+            ) { v, _ -> offsetState.floatValue = v }
+        }
+        offsetState
+    } else null
 
     return this
         .graphicsLayer {
             if (carried) {
                 // 按叠放序号下沉、右错、微缩并递增阴影，形成扇形卡叠层次
-                translationY = carryOffset
+                val currentNodes = latestNodes.value
                 val p = state.stackProgress.value
+                val base = if (state.groupScattering) {
+                    state.stackScatterOffsets[node.key] ?: 0f
+                } else {
+                    // 实时修正自身槽位到主卡下方阶梯的窗口坐标差值
+                    val mainVisualTopY = state.mainVisualTopY()
+                    val ownSlotY = state.windowTopOf(node.key, currentNodes)
+                    (mainVisualTopY - ownSlotY) + stackIdx * state.stackGapPx * state.stackGapComp()
+                }
+                translationY = base * p
                 translationX = state.stackFanPx * stackIdx * p
                 val scale = 1f - 0.005f * stackIdx * p
                 scaleX = scale
@@ -666,9 +663,10 @@ fun Modifier.dragRowVisuals(
                 shape = RoundedCornerShape(16.dp)
                 clip = false
                 alpha = 1f
-            } else if (inDragBlock) {
-                translationY = visualTranslationY
-            } else if (swapOffset.floatValue != 0f) {
+            } else if (inDragBlock && anchorKey != null) {
+                val anchorSlotY = state.windowTopOf(anchorKey, latestNodes.value)
+                translationY = state.mainVisualTopY() - anchorSlotY
+            } else if (swapOffset != null && swapOffset.floatValue != 0f) {
                 translationY = swapOffset.floatValue
             }
             if (isMain) {
@@ -791,6 +789,7 @@ fun ShortcutBubbleIcon(
     modifier: Modifier = Modifier,
     config: HyperOpenConfig? = null,
     isSelected: Boolean = false,
+    enableSystemBlur: Boolean = false,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val liveConfig = LocalHyperOpenConfig.current
@@ -814,12 +813,11 @@ fun ShortcutBubbleIcon(
     key(viewKey) {
         AndroidView(
             factory = { viewCtx ->
-                CircularBubbleView(viewCtx, item, resolvedStyle, sizePx, viewCtx.classLoader, cfg).apply {
-                    setSystemBlurEnabled(true)
-                }
+                CircularBubbleView(viewCtx, item, resolvedStyle, sizePx, viewCtx.classLoader, cfg, enableSystemBlur)
             },
             modifier = modifier.size(size),
             update = { v ->
+                v.setSystemBlurEnabled(enableSystemBlur)
                 v.updateConfig(cfg)
                 v.setSelectedState(isSelected)
             },

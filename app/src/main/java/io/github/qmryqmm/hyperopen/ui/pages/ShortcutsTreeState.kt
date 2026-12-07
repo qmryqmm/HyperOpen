@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,10 +63,18 @@ class ShortcutsTreeState(
             return nodes.isNotEmpty() && nodes.all { it.key in interactionState.selection }
         }
 
-    fun buildNodes(): List<ShortcutRowNode> {
+    private data class TreeSnapshot(
+        val nodes: List<ShortcutRowNode>,
+        val folderChildCounts: Map<String, Int>,
+    )
+
+    private val treeSnapshot: TreeSnapshot by derivedStateOf { computeTreeSnapshot() }
+
+    private fun computeTreeSnapshot(): TreeSnapshot {
         @Suppress("UNUSED_VARIABLE")
         val v = version // 订阅 version 触发重组，确保子项变动时立即刷新
         val nodes = ArrayList<ShortcutRowNode>(shortcuts.size + 8)
+        val counts = HashMap<String, Int>()
         val seenKeys = HashSet<String>()
 
         fun uniqueKey(baseKey: String): String {
@@ -81,15 +90,24 @@ class ShortcutsTreeState(
         for (item in shortcuts) {
             val topKey = uniqueKey("top:${item.id}")
             nodes.add(ShortcutRowNode(topKey, "root", item, 0, null))
-            if (item.actionType == ShortcutItem.ACTION_FOLDER && item.id !in collapsedFolders) {
-                for (child in item.parseFolderChildren()) {
-                    val childKey = uniqueKey("child:${item.id}:${child.id}")
-                    nodes.add(ShortcutRowNode(childKey, "folder:${item.id}", child, 1, item.id))
+            if (item.actionType == ShortcutItem.ACTION_FOLDER) {
+                val children = item.parseFolderChildren()
+                counts[item.id] = children.size
+                if (item.id !in collapsedFolders) {
+                    for (child in children) {
+                        val childKey = uniqueKey("child:${item.id}:${child.id}")
+                        nodes.add(ShortcutRowNode(childKey, "folder:${item.id}", child, 1, item.id))
+                    }
                 }
             }
         }
-        return nodes
+        return TreeSnapshot(nodes, counts)
     }
+
+    fun buildNodes(): List<ShortcutRowNode> = treeSnapshot.nodes
+
+    /** 返回聚合文件夹的当前子项数量（复用树快照缓存，避免列表中重复解析 JSON）。 */
+    fun folderChildCount(folderId: String): Int = treeSnapshot.folderChildCounts[folderId] ?: 0
 
     fun toggleFolderCollapsed(folderId: String) {
         collapsedFolders = if (folderId in collapsedFolders) {

@@ -95,9 +95,16 @@ public class CircularBubbleView extends FrameLayout {
     /** 上次同步到 blur region 的缩放；平移动画不重复重绘模糊载体 */
     private float lastBlurGeometryScale = -1f;
     private boolean systemBlurEnabled = true;
+    /** 记录 opticView 当前是否实际挂载了系统原生玻璃，避免未挂载时反复反射 clearGlass */
+    private boolean opticGlassApplied = false;
 
     public CircularBubbleView(@NonNull Context context, ShortcutItem item, int style, int sizePx, ClassLoader classLoader, HyperOpenConfig config) {
+        this(context, item, style, sizePx, classLoader, config, true);
+    }
+
+    public CircularBubbleView(@NonNull Context context, ShortcutItem item, int style, int sizePx, ClassLoader classLoader, HyperOpenConfig config, boolean systemBlurEnabled) {
         super(context);
+        this.systemBlurEnabled = systemBlurEnabled;
         this.item = item;
         this.activeStyle = style;
         this.sizePx = sizePx;
@@ -317,6 +324,13 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
+    private void clearOpticGlassIfApplied() {
+        if (opticGlassApplied && opticView != null) {
+            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
+            opticGlassApplied = false;
+        }
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         cancelFolderDimAnimator();
@@ -325,12 +339,7 @@ public class CircularBubbleView extends FrameLayout {
             ghostView.clearBlurEffect();
             ghostView.hasDrawnGhost = false;
         }
-        if (opticView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
-        }
-        if (blurCarrierView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(blurCarrierView);
-        }
+        clearOpticGlassIfApplied();
         blurSession.release();
         if (blurCarrierView != null) {
             blurCarrierView.setVisibility(GONE);
@@ -390,11 +399,10 @@ public class CircularBubbleView extends FrameLayout {
             // 气泡材质已关闭：不绘制气泡底衬，模糊与压暗一并停用，仅保留图标
             blurSession.release();
             if (blurCarrierView != null) {
-                HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(blurCarrierView);
                 blurCarrierView.setVisibility(GONE);
             }
+            clearOpticGlassIfApplied();
             if (opticView != null) {
-                HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
                 opticDrawable.setNativeGlassActive(false);
                 opticView.setVisibility(GONE);
             }
@@ -419,8 +427,14 @@ public class CircularBubbleView extends FrameLayout {
                 applied = HyperOSMaterialFactory.SystemNativeGlassAdapter.applyGlass(
                     opticView, glassParams, Math.max(15, blurPx), w, h
                 );
+                if (applied) {
+                    opticGlassApplied = true;
+                } else {
+                    clearOpticGlassIfApplied();
+                }
+            } else {
+                clearOpticGlassIfApplied();
             }
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(blurCarrierView);
             opticDrawable.setNativeGlassActive(applied);
             blurCarrierView.setVisibility(GONE);
             if (applied) {
@@ -438,12 +452,9 @@ public class CircularBubbleView extends FrameLayout {
         }
 
         // 模式 B：高斯模糊回退（BlurCarrierView 逆缩放至 1.0 物理坐标系）
+        clearOpticGlassIfApplied();
         if (opticView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
             restoreOpticDrawableLayer();
-        }
-        if (blurCarrierView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(blurCarrierView);
         }
         opticDrawable.setNativeGlassActive(false);
 
@@ -570,11 +581,10 @@ public class CircularBubbleView extends FrameLayout {
         opticDrawable.setSelected(false);
         blurSession.release();
         if (blurCarrierView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(blurCarrierView);
             blurCarrierView.setVisibility(GONE);
         }
+        clearOpticGlassIfApplied();
         if (opticView != null) {
-            HyperOSMaterialFactory.SystemNativeGlassAdapter.clearGlass(opticView);
             opticDrawable.setNativeGlassActive(false);
         }
         releaseGhostNode();

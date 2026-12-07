@@ -20,10 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,8 +79,8 @@ fun ShortcutsManagementPage(
 ) {
     val state = treeState.interactionState
 
-    // LazyColumn 视口顶部的窗口 Y 坐标
-    var lazyViewportTopWindowY by remember { mutableFloatStateOf(0f) }
+    // LazyColumn 视口顶部的窗口 Y 坐标（非 Snapshot 数组避免滚动定位触发组合）
+    val lazyViewportTopWindowY = remember { floatArrayOf(0f) }
 
     // 用 layoutInfo 槽位偏移计算内容原点窗口 Y（避开 animateItem 动画期间 rowWindowY 滞后导致的回拉）；
     // 列表前 2 项为操作卡与标题栏，快捷节点从 index 2 开始。
@@ -96,7 +93,7 @@ fun ShortcutsManagementPage(
             if (firstNodeInfo == null || firstNodeKey == null) {
                 null
             } else {
-                lazyViewportTopWindowY + firstNodeInfo.offset -
+                lazyViewportTopWindowY[0] + firstNodeInfo.offset -
                     state.getNodeTopY(firstNodeKey, nodes)
             }
         }
@@ -106,7 +103,7 @@ fun ShortcutsManagementPage(
         LazyColumn(
             modifier = Modifier.fillMaxSize()
                 .onGloballyPositioned { coords ->
-                    lazyViewportTopWindowY = coords.positionInWindow().y
+                    lazyViewportTopWindowY[0] = coords.positionInWindow().y
                 }
                 .overScrollVertical().scrollEndHaptic(),
             state = lazyListState,
@@ -186,9 +183,14 @@ fun ShortcutsManagementPage(
                 // 拖拽主行与散开中的携带行禁用 animateItem，避免与 dragRowVisuals 位移冲突
                 val skipAnimateItem = node.key == state.draggingKey ||
                         ((state.groupDragActive || state.groupScattering) && node.key in state.carriedKeys)
+                val childCount = if (node.depth == 0 && node.item.actionType == ShortcutItem.ACTION_FOLDER) {
+                    treeState.folderChildCount(node.item.id)
+                } else 0
                 ShortcutRowEntry(
                     modifier = if (!skipAnimateItem) Modifier.animateItem() else Modifier,
                     node = node,
+                    nodes = nodes,
+                    folderChildCount = childCount,
                     isLastChild = isLastChild,
                     state = state,
                     getNodes = { treeState.buildNodes() },
@@ -325,6 +327,8 @@ fun ShortcutsManagementPage(
 private fun ShortcutRowEntry(
     modifier: Modifier = Modifier,
     node: ShortcutRowNode,
+    nodes: List<ShortcutRowNode>,
+    folderChildCount: Int = 0,
     isLastChild: Boolean,
     state: ShortcutListInteractionState,
     getNodes: () -> List<ShortcutRowNode>,
@@ -347,7 +351,6 @@ private fun ShortcutRowEntry(
     val selected = node.key in state.selection
     val isDropTarget = (node.key == state.targetFolderKey)
     val isDraggingOut = (node.key == state.draggingKey && state.isDraggingOutOfFolder)
-    val nodes = getNodes()
 
     // 子项行：缩进 + 树形引导线（颜色在组合期取，drawBehind 内不可调用 MiuixTheme）
     val guideColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.25f)
@@ -434,7 +437,7 @@ private fun ShortcutRowEntry(
                 isDraggingOut -> "松手移出到快捷列表"
                 node.depth == 1 -> node.item.subtitle.ifBlank { "点击编辑子快捷方式参数" }
                 node.item.actionType == ShortcutItem.ACTION_FOLDER -> {
-                    val count = node.item.parseFolderChildren().size
+                    val count = folderChildCount
                     val base = node.item.subtitle.ifBlank { "聚合文件夹，点击编辑子快捷方式" }
                     if (folderCollapsed && count > 0) "$base · $count 个子项" else base
                 }
