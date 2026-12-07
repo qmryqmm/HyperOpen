@@ -43,6 +43,8 @@ public class SettingsProvider extends ContentProvider {
      * extras: cmd(必填), useRoot(默认 true), useRootStr(调试兼容)
      */
     public static final String METHOD_RUN_SHELL = "run_shell";
+    /** 跨进程系统快捷方式 Root ABX 兜底拉起：SystemUI 调用 startShortcut 受限时由模块 App 解析并执行 am start */
+    public static final String METHOD_RUN_SHORTCUT_ROOT_FALLBACK = "run_shortcut_root_fallback";
     /** 跨进程启动日志上报：SystemUI 等外部进程将快捷方式执行结果写入模块独立 DE 日志文件 */
     public static final String METHOD_RECORD_LAUNCH_LOG = "record_launch_log";
 
@@ -227,6 +229,59 @@ public class SettingsProvider extends ContentProvider {
                 Log.d(TAG, "成功响应 SystemUI 配置查询: offsetY=" + bundle.getInt("offset_y"));
                 return bundle;
             }
+        }
+
+        if (io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.METHOD_CONSUME_SHORTCUT_CMD.equals(method)) {
+            Bundle out = new Bundle();
+            Bundle cmd = io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.consumePendingCommand(arg);
+            if (cmd != null) {
+                out.putAll(cmd);
+                out.putBoolean("found", true);
+            } else {
+                out.putBoolean("found", false);
+            }
+            return out;
+        }
+
+        if (io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.METHOD_REPORT_SHORTCUT_RESULT.equals(method)) {
+            Bundle out = new Bundle();
+            boolean delivered = io.github.qmryqmm.hyperopen.util.SystemShortcutBridge
+                    .completePendingRequest(arg, extras);
+            out.putBoolean("ok", delivered);
+            return out;
+        }
+
+        if (METHOD_RUN_SHORTCUT_ROOT_FALLBACK.equals(method)) {
+            Bundle out = new Bundle();
+            out.putBoolean("accepted", false);
+            try {
+                Context ctx = getContext();
+                if (ctx != null && extras != null) {
+                    String pkg = extras.getString("pkg", "").trim();
+                    String shortcutId = extras.getString("shortcut_id", "").trim();
+                    int userId = Math.max(0, extras.getInt("user_id", 0));
+                    String uri = io.github.qmryqmm.hyperopen.util.SystemShortcutAbxReader
+                            .resolveLaunchIntentUriViaRoot(ctx, pkg, shortcutId, userId);
+                    if (uri != null && !uri.trim().isEmpty()) {
+                        boolean hasLogMeta = extras.getBoolean("has_log_meta", false);
+                        ShortcutLaunchLogStore.Entry logTemplate = hasLogMeta
+                                ? ShortcutLaunchLogStore.Entry.fromBundle(extras)
+                                : null;
+                        if (logTemplate != null) {
+                            logTemplate.useRoot = true;
+                        }
+                        String cmd = (userId > 0 ? "am start --user " + userId + " " : "am start ")
+                                + io.github.qmryqmm.hyperopen.model.ShortcutItem.quoteForShell(uri);
+                        io.github.qmryqmm.hyperopen.model.ShortcutItem.runShellCommandWithLog(
+                                ctx, cmd, true, logTemplate, true, 4000L);
+                        Log.i(TAG, "系统快捷方式 Root ABX 兜底受理: " + pkg + "/" + shortcutId + " user=" + userId);
+                        out.putBoolean("accepted", true);
+                    }
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "run_shortcut_root_fallback 异常", t);
+            }
+            return out;
         }
         return null;
     }

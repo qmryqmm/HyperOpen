@@ -9,6 +9,7 @@ import io.github.qmryqmm.hyperopen.BuildConfig
 import io.github.qmryqmm.hyperopen.config.ConfigBackup
 import io.github.qmryqmm.hyperopen.model.ActivityLaunchSpec
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.model.SystemShortcutSpec
 import io.github.qmryqmm.hyperopen.view.IconGlyphFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,6 +42,7 @@ object MarketSanitizer {
         "DND",
         "CAMERA",
         "FOLDER",
+        "SHORTCUT",
     )
 
     private val REGEX_WHITESPACE = Regex("\\s+")
@@ -480,6 +482,7 @@ object MarketSanitizer {
 
             var payload = copy.actionPayload.orEmpty()
             var activityUseRoot = false
+            var shortcutIsPinned = false
             if (actionType == ShortcutItem.ACTION_FOLDER) {
                 if (depth == 0) folderCount += 1
                 val children = copy.parseFolderChildren()
@@ -495,6 +498,16 @@ object MarketSanitizer {
                 if (payload.trim().isNotEmpty()) {
                     val spec = ActivityLaunchSpec.fromJson(payload)
                     activityUseRoot = spec.useRoot
+                }
+            } else if (actionType == ShortcutItem.ACTION_SHORTCUT) {
+                val trimmed = payload.trim()
+                if (trimmed.isNotEmpty()) {
+                    val parsedObj = runCatching { JSONObject(trimmed) }.getOrNull()
+                    if (parsedObj == null && validationError == null) {
+                        validationError = "$itemPath SystemShortcutSpec JSON 解析失败"
+                    }
+                    val spec = SystemShortcutSpec.fromJson(trimmed)
+                    shortcutIsPinned = spec.isPinned
                 }
             }
 
@@ -512,6 +525,14 @@ object MarketSanitizer {
                     if (activityUseRoot || copy.shellUseRoot) {
                         itemRiskReasons.add("Activity Root 启动")
                     }
+                ShortcutItem.ACTION_SHORTCUT -> {
+                    if (shortcutIsPinned) {
+                        itemRiskReasons.add("桌面固定快捷方式（可能绑定本机设备或账号）")
+                    }
+                    if (copy.shellUseRoot) {
+                        itemRiskReasons.add("Root 权限")
+                    }
+                }
                 else -> if (copy.shellUseRoot) {
                     itemRiskReasons.add("Root 权限")
                 }

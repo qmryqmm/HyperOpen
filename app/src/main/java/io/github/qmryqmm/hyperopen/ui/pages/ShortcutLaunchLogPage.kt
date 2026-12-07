@@ -81,6 +81,7 @@ private enum class LaunchTypeFilter(val label: String) {
     ALL("全部类型"),
     SHELL("Shell"),
     ACTIVITY("Activity"),
+    SHORTCUT("快捷方式"),
     APP("应用"),
     INTENT_URI("Intent"),
     BROADCAST("广播"),
@@ -92,6 +93,7 @@ private enum class LaunchTypeFilter(val label: String) {
             ALL -> true
             SHELL -> actionType == "SHELL"
             ACTIVITY -> actionType == "ACTIVITY"
+            SHORTCUT -> actionType == "SHORTCUT"
             APP -> actionType == "APP"
             INTENT_URI -> actionType == "INTENT_URI"
             BROADCAST -> actionType == "BROADCAST"

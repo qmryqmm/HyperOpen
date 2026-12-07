@@ -10,6 +10,7 @@ import android.os.UserHandle
 import android.os.UserManager
 import io.github.qmryqmm.hyperopen.model.ActivityLaunchSpec
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.model.SystemShortcutSpec
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -272,6 +273,9 @@ object AndroidUserHelper {
                 } catch (_: Throwable) {
                     null
                 }
+            }
+            ShortcutItem.ACTION_SHORTCUT -> {
+                SystemShortcutSpec.fromJson(actionPayload).resolvePackage()
             }
             else -> null
         }

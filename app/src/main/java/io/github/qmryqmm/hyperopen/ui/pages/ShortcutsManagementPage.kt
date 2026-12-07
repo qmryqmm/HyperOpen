@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.ExpandLess
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
+import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.ScreenMirroring
 import top.yukonga.miuix.kmp.icon.extended.UploadCloud
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -73,6 +74,7 @@ fun ShortcutsManagementPage(
     onShortcutClick: (ShortcutItem) -> Unit,
     onChildClick: (ShortcutItem, ShortcutItem) -> Unit,
     onAddShortcut: () -> Unit,
+    onAddFromSystemShortcut: () -> Unit = {},
     onCreateFolder: () -> Unit,
     onShareToMarket: () -> Unit = {},
     onShortcutsChanged: () -> Unit = {},
@@ -137,6 +139,18 @@ fun ShortcutsManagementPage(
                             )
                         },
                         onClick = onAddShortcut,
+                    )
+                    ArrowPreference(
+                        title = "从系统快捷方式添加",
+                        summary = "按应用分类浏览系统已固定与长按快捷方式，一键导入",
+                        startAction = {
+                            Icon(
+                                MiuixIcons.Import,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = onAddFromSystemShortcut,
                     )
                     ArrowPreference(
                         title = "新建聚合文件夹",

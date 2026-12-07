@@ -74,6 +74,7 @@ private val SHORTCUT_ACTION_FILTERS: List<Pair<String?, String>> = listOf(
     ShortcutItem.ACTION_APP to "应用",
     ShortcutItem.ACTION_INTENT_URI to "意图",
     ShortcutItem.ACTION_ACTIVITY to "Activity",
+    ShortcutItem.ACTION_SHORTCUT to "快捷方式",
     ShortcutItem.ACTION_FOLDER to "文件夹",
     ShortcutItem.ACTION_FLASHLIGHT to "手电筒",
     ShortcutItem.ACTION_XIAOAI to "小爱",

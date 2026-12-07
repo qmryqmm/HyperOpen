@@ -302,3 +302,40 @@ test("metadata validation and search text exclude base64 blobs", () => {
   assert.ok(searchText.includes("INTENT_URI"));
   assert.ok(!searchText.includes("base64:"), "Search text must not include base64 payload");
 });
+
+test("SHORTCUT action type validates spec, flags pinned portability, and indexes search tokens", () => {
+  const normalized = normalizeShortcuts([
+    {
+      title: "云闪付扫一扫",
+      actionType: "SHORTCUT",
+      actionPayload: JSON.stringify({
+        packageName: "com.unionpay",
+        shortcutId: "scan001",
+        label: "扫一扫",
+        kind: "pinned",
+      }),
+    },
+  ]);
+
+  assert.equal(normalized.items.length, 1);
+  assert.equal(normalized.items[0].actionType, "SHORTCUT");
+  assert.equal(normalized.riskSummary.length, 1);
+  assert.ok(normalized.riskSummary[0].reason.includes("桌面固定快捷方式"));
+
+  assert.throws(
+    () =>
+      normalizeShortcuts([
+        {
+          title: "损坏",
+          actionType: "SHORTCUT",
+          actionPayload: "{bad-json",
+        },
+      ]),
+    ValidationError
+  );
+
+  const searchText = buildShortcutsSearchText(normalized.items);
+  assert.ok(searchText.includes("com.unionpay"));
+  assert.ok(searchText.includes("scan001"));
+  assert.ok(searchText.includes("扫一扫"));
+});

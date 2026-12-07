@@ -63,6 +63,7 @@ import io.github.qmryqmm.hyperopen.ui.components.BackNavigationIcon
 import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
 import io.github.qmryqmm.hyperopen.ui.edit.PresetActionPickerDialog
+import io.github.qmryqmm.hyperopen.ui.edit.SystemShortcutPickerDialog
 import io.github.qmryqmm.hyperopen.ui.pages.BlurMaterialSettingsPage
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfilesPage
 import io.github.qmryqmm.hyperopen.ui.pages.ParamsPage
@@ -329,6 +330,7 @@ fun HyperOpenApp(
     var requestEditSaveTrigger by remember { mutableIntStateOf(0) }
     var requestEditTestTrigger by remember { mutableIntStateOf(0) }
     var showNewShortcutPresetDialog by remember { mutableStateOf(false) }
+    var showSystemShortcutPicker by remember { mutableStateOf(false) }
     // 聚合文件夹子项编辑会话状态（editingChildFolder 非空时表示正在编辑其子项）
     var editingChildFolder by remember { mutableStateOf<ShortcutItem?>(null) }
     /** 子项编辑结束后是否返回文件夹编辑器（false = 返回快捷项目列表） */
@@ -1780,6 +1782,9 @@ fun HyperOpenApp(
                                         onAddShortcut = {
                                             showNewShortcutPresetDialog = true
                                         },
+                                        onAddFromSystemShortcut = {
+                                            showSystemShortcutPicker = true
+                                        },
                                         onCreateFolder = {
                                             // 空白聚合文件夹 payload 必须为 "[]"，空串会被解析为默认项
                                             val folder = ShortcutItem(
@@ -2005,6 +2010,39 @@ fun HyperOpenApp(
                         // 预设 payload 同步写入用户标记以兼容旧版 SystemUI
                         this.actionPayload = ShortcutItem.syncUserMarker(this.actionPayload, preset.userId)
                     }
+                }
+                editingChildFolder = null
+                editingChildReturnToEditor = false
+                editingChildFolderIsNew = false
+                isNewShortcut = true
+                subPage = 2
+            },
+        )
+
+        SystemShortcutPickerDialog(
+            show = showSystemShortcutPicker,
+            onDismiss = { showSystemShortcutPicker = false },
+            onPick = { entry, dedicatedIconBase64 ->
+                showSystemShortcutPicker = false
+                requestEditBackTrigger = 0
+                requestEditSaveTrigger = 0
+                requestEditTestTrigger = 0
+                val spec = entry.toSpec()
+                editingItem = ShortcutItem(
+                    UUID.randomUUID().toString(),
+                    entry.label,
+                    entry.appName,
+                    ShortcutItem.ACTION_SHORTCUT,
+                    spec.toJson(),
+                    dedicatedIconBase64 ?: entry.packageName,
+                    "",
+                    0xFFFFFFFF.toInt(),
+                    true,
+                    false,
+                    0xFF2A82E4.toInt(),
+                    ShortcutItem.DEFAULT_GLYPH_PAD_ALPHA,
+                ).apply {
+                    userId = entry.userId
                 }
                 editingChildFolder = null
                 editingChildReturnToEditor = false

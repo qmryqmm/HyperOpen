@@ -662,6 +662,10 @@ public class HyperOpenHook {
                     reportInjectedStatus(c);
                     return;
                 }
+                if (io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.ACTION_SHORTCUT_CMD.equals(act)) {
+                    SystemShortcutHostHandler.handleBroadcast(c, intent);
+                    return;
+                }
                 Log.i(TAG, "收到模块配置变更广播，后台异步热重载！");
                 io.github.qmryqmm.hyperopen.util.IpcExecutor.runAsync(new Runnable() {
                     @Override
@@ -688,6 +692,7 @@ public class HyperOpenHook {
             IntentFilter f = new IntentFilter();
             f.addAction(HyperOpenConfig.ACTION_CONFIG_CHANGED);
             f.addAction(io.github.qmryqmm.hyperopen.safety.ModuleStatus.ACTION_PING_HOOK);
+            f.addAction(io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.ACTION_SHORTCUT_CMD);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ctx.registerReceiver(cfg, f, Context.RECEIVER_EXPORTED);
             } else {

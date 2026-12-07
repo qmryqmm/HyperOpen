@@ -173,6 +173,7 @@ export const VALID_ACTION_TYPES = new Set([
   "DND",
   "CAMERA",
   "FOLDER",
+  "SHORTCUT",
 ]);
 
 const INT_MIN = -2147483648;
@@ -688,6 +689,7 @@ export function normalizeShortcuts(rawShortcuts, options = { forceZeroOffsets: f
 
     let actionPayload = asString(raw.actionPayload, "", "actionPayload", 65536);
     let activityUseRoot = false;
+    let shortcutIsPinned = false;
 
     if (actionType === "FOLDER") {
       if (depth === 0) folderCount += 1;
@@ -720,6 +722,21 @@ export function normalizeShortcuts(rawShortcuts, options = { forceZeroOffsets: f
         }
         activityUseRoot = spec.useRoot === true;
       }
+    } else if (actionType === "SHORTCUT") {
+      const trimmedPayload = actionPayload.trim();
+      if (trimmedPayload.length > 0) {
+        let spec;
+        try {
+          spec = JSON.parse(trimmedPayload);
+        } catch {
+          throw new ValidationError(`${itemPath} SystemShortcutSpec JSON 解析失败`);
+        }
+        if (!isPlainObject(spec)) {
+          throw new ValidationError(`${itemPath} SystemShortcutSpec 必须是 JSON 对象`);
+        }
+        const kind = typeof spec.kind === "string" ? spec.kind.trim().toLowerCase() : "";
+        shortcutIsPinned = kind === "pinned";
+      }
     }
 
     const riskReasons = [];
@@ -729,6 +746,13 @@ export function normalizeShortcuts(rawShortcuts, options = { forceZeroOffsets: f
       riskReasons.push(shellUseRoot ? "自定义广播 + Root" : "自定义广播");
     } else if (actionType === "ACTIVITY" && (activityUseRoot || shellUseRoot)) {
       riskReasons.push("Activity Root 启动");
+    } else if (actionType === "SHORTCUT") {
+      if (shortcutIsPinned) {
+        riskReasons.push("桌面固定快捷方式（可能绑定本机设备或账号）");
+      }
+      if (shellUseRoot) {
+        riskReasons.push("Root 权限");
+      }
     } else if (shellUseRoot) {
       riskReasons.push("Root 权限");
     }
@@ -875,6 +899,19 @@ export function buildShortcutsSearchText(items) {
               addToken(spec.component, 256);
               addToken(spec.action, 256);
               addToken(spec.data, 200);
+            }
+          } catch {
+            // 忽略非法 JSON
+          }
+        }
+      } else if (actionType === "SHORTCUT") {
+        if (typeof item.actionPayload === "string" && item.actionPayload.trim()) {
+          try {
+            const spec = JSON.parse(item.actionPayload);
+            if (isPlainObject(spec)) {
+              addToken(spec.packageName, 256);
+              addToken(spec.shortcutId, 128);
+              addToken(spec.label, 128);
             }
           } catch {
             // 忽略非法 JSON

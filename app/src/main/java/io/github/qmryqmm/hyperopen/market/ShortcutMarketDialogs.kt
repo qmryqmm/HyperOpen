@@ -82,6 +82,7 @@ fun shortcutActionTypeLabel(actionType: String?): String = when (actionType?.tri
     ShortcutItem.ACTION_APP -> "应用"
     ShortcutItem.ACTION_INTENT_URI -> "意图"
     ShortcutItem.ACTION_ACTIVITY -> "Activity"
+    ShortcutItem.ACTION_SHORTCUT -> "快捷方式"
     ShortcutItem.ACTION_FOLDER -> "文件夹"
     ShortcutItem.ACTION_FLASHLIGHT -> "手电筒"
     ShortcutItem.ACTION_XIAOAI -> "小爱"
@@ -97,6 +98,7 @@ fun shortcutActionTypeFullLabel(actionType: String?): String = when (actionType?
     ShortcutItem.ACTION_APP -> "打开应用 (APP)"
     ShortcutItem.ACTION_INTENT_URI -> "深度链接 / Intent (INTENT_URI)"
     ShortcutItem.ACTION_ACTIVITY -> "启动 Activity (ACTIVITY)"
+    ShortcutItem.ACTION_SHORTCUT -> "系统快捷方式 (SHORTCUT)"
     ShortcutItem.ACTION_FOLDER -> "聚合文件夹 (FOLDER)"
     ShortcutItem.ACTION_FLASHLIGHT -> "开关手电筒 (FLASHLIGHT)"
     ShortcutItem.ACTION_XIAOAI -> "唤醒小爱 (XIAOAI)"
@@ -141,6 +143,10 @@ fun extractTargetPackageForInstallCheck(item: ShortcutItem): String? {
         ShortcutItem.ACTION_ACTIVITY -> {
             val spec = ActivityLaunchSpec.fromJson(item.actionPayload)
             spec.resolvePackage()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        ShortcutItem.ACTION_SHORTCUT -> {
+            io.github.qmryqmm.hyperopen.model.SystemShortcutSpec.fromJson(item.actionPayload)
+                .resolvePackage()?.trim()?.takeIf { it.isNotEmpty() }
         }
         else -> null
     }
@@ -219,6 +225,17 @@ fun formatShortcutTargetDetails(item: ShortcutItem): String {
                 if (item.userId > 0) add("userId=${item.userId}")
             }.joinToString(" · ").ifEmpty { "未配置 Activity 参数" }
         }
+        ShortcutItem.ACTION_SHORTCUT -> {
+            val spec = io.github.qmryqmm.hyperopen.model.SystemShortcutSpec.fromJson(payload)
+            val kindLabel = spec.kindDisplayLabel()
+            buildList {
+                if (spec.packageName.isNotEmpty()) add("包名: ${spec.packageName}")
+                if (spec.shortcutId.isNotEmpty()) add("ID: ${spec.shortcutId}")
+                if (spec.label.isNotEmpty()) add("名称: ${spec.label}")
+                if (kindLabel.isNotEmpty()) add(kindLabel)
+                if (item.userId > 0) add("userId=${item.userId}")
+            }.joinToString(" · ").ifEmpty { "未配置系统快捷方式参数" }
+        }
         ShortcutItem.ACTION_BROADCAST -> {
             val rootTag = if (item.shellUseRoot) " [Root]" else ""
             "广播 Action$rootTag: ${payload.ifEmpty { "(空)" }}"
@@ -267,6 +284,7 @@ private fun extractNormalizedPackage(item: ShortcutItem): String? {
     return when (item.actionType) {
         ShortcutItem.ACTION_APP -> item.actionPayload?.trim()?.takeIf { it.isNotEmpty() }
         ShortcutItem.ACTION_ACTIVITY -> ActivityLaunchSpec.fromJson(item.actionPayload).resolvePackage()?.trim()?.takeIf { it.isNotEmpty() }
+        ShortcutItem.ACTION_SHORTCUT -> io.github.qmryqmm.hyperopen.model.SystemShortcutSpec.fromJson(item.actionPayload).resolvePackage()?.trim()?.takeIf { it.isNotEmpty() }
         ShortcutItem.ACTION_INTENT_URI -> runCatching {
             val intent = Intent.parseUri(item.actionPayload.orEmpty(), Intent.URI_INTENT_SCHEME)
             intent.`package`?.trim()?.takeIf { it.isNotEmpty() }
@@ -300,6 +318,14 @@ private fun isSameShortcutTarget(a: ShortcutItem, b: ShortcutItem): Boolean {
                 compA == compB &&
                 actA == actB &&
                 dataA == dataB &&
+                a.userId == b.userId
+        }
+        ShortcutItem.ACTION_SHORTCUT -> {
+            val sa = io.github.qmryqmm.hyperopen.model.SystemShortcutSpec.fromJson(a.actionPayload)
+            val sb = io.github.qmryqmm.hyperopen.model.SystemShortcutSpec.fromJson(b.actionPayload)
+            sa.isValid && sb.isValid &&
+                sa.packageName == sb.packageName &&
+                sa.shortcutId == sb.shortcutId &&
                 a.userId == b.userId
         }
         ShortcutItem.ACTION_INTENT_URI -> {

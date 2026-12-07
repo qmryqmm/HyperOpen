@@ -234,6 +234,14 @@ public final class IconGlyphFactory {
             if (d != null) return d;
         }
 
+        // 4c) 动作默认行为：SHORTCUT 系统快捷方式解析目标应用图标
+        if (ShortcutItem.ACTION_SHORTCUT.equals(item.actionType) && notBlank(item.actionPayload)) {
+            String pkg = io.github.qmryqmm.hyperopen.model.SystemShortcutSpec
+                    .fromJson(item.actionPayload).resolvePackage();
+            Drawable d = processedAppIcon(ctx, pkg, cropMode, cornerRadiusPercent);
+            if (d != null) return d;
+        }
+
         // 4c) 动作默认行为：FOLDER 文件夹气泡（优先使用内置 folder 图标）
         if (ShortcutItem.ACTION_FOLDER.equals(item.actionType)) {
             return resolveMiuixIcon("remix:folder-2-fill", item.tintColor, item.glyphPadEnabled, item.glyphPadColor, item.glyphPadAlpha, cornerRadiusPercent);
@@ -282,6 +290,14 @@ public final class IconGlyphFactory {
         }
         if (ShortcutItem.ACTION_ACTIVITY.equals(actionType) && notBlank(actionPayload)) {
             String pkg = io.github.qmryqmm.hyperopen.model.ActivityLaunchSpec
+                    .fromJson(actionPayload).resolvePackage();
+            if (pkg != null) {
+                Drawable d = appIcon(ctx, pkg);
+                if (d != null) return d;
+            }
+        }
+        if (ShortcutItem.ACTION_SHORTCUT.equals(actionType) && notBlank(actionPayload)) {
+            String pkg = io.github.qmryqmm.hyperopen.model.SystemShortcutSpec
                     .fromJson(actionPayload).resolvePackage();
             if (pkg != null) {
                 Drawable d = appIcon(ctx, pkg);

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.model.ActivityLaunchSpec
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.model.SystemShortcutSpec
 import io.github.qmryqmm.hyperopen.ui.MiuixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.RemixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.components.CollapsibleSectionTitle
@@ -448,6 +449,18 @@ fun ShortcutEditPage(
         spec.extras = actExtras.map { ActivityLaunchSpec.Extra(it.key.trim(), it.type, it.value) }
         return spec.toJson()
     }
+    // 「系统快捷方式」结构化编辑状态
+    val initialSysScSpec = remember(initialItem) {
+        if (initialItem.actionType == ShortcutItem.ACTION_SHORTCUT) SystemShortcutSpec.fromJson(initialItem.actionPayload)
+        else SystemShortcutSpec()
+    }
+    var sysScPackage by remember { mutableStateOf(initialSysScSpec.packageName ?: "") }
+    var sysScId by remember { mutableStateOf(initialSysScSpec.shortcutId ?: "") }
+    var sysScLabel by remember { mutableStateOf(initialSysScSpec.label ?: "") }
+    var sysScKind by remember { mutableStateOf(initialSysScSpec.kind ?: "") }
+    fun buildShortcutPayload(): String {
+        return SystemShortcutSpec(sysScPackage, sysScId, sysScLabel, sysScKind).toJson()
+    }
     // 将当前编辑状态组装为 ShortcutItem
     fun buildSavedItem(): ShortcutItem {
         val newItem = initialItem.copy()
@@ -456,6 +469,7 @@ fun ShortcutEditPage(
         newItem.actionType = actionType
         newItem.actionPayload = when {
             actionType == ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
+            actionType == ShortcutItem.ACTION_SHORTCUT -> buildShortcutPayload()
             // FOLDER：子项以卡片列表维护，保存时序列化回 payload JSON 数组
             actionType == ShortcutItem.ACTION_FOLDER -> HyperOpenConfig.serializeShortcutsJson(folderChildren.toList())
             else -> actionPayload.trim()
@@ -494,7 +508,8 @@ fun ShortcutEditPage(
     fun validateActionInput(): String? {
         if (actionType == ShortcutItem.ACTION_APP ||
             actionType == ShortcutItem.ACTION_INTENT_URI ||
-            actionType == ShortcutItem.ACTION_ACTIVITY
+            actionType == ShortcutItem.ACTION_ACTIVITY ||
+            actionType == ShortcutItem.ACTION_SHORTCUT
         ) {
             if (customUserMode) {
                 val parsedUser = customUserText.trim().toIntOrNull()
@@ -529,6 +544,14 @@ fun ShortcutEditPage(
             ShortcutItem.ACTION_BROADCAST -> {
                 if (actionPayload.trim().isEmpty()) {
                     return "请填写要发送的广播 Action"
+                }
+            }
+            ShortcutItem.ACTION_SHORTCUT -> {
+                if (sysScPackage.trim().isEmpty()) {
+                    return "请填写或选择系统快捷方式所属应用包名"
+                }
+                if (sysScId.trim().isEmpty()) {
+                    return "请填写或选择系统快捷方式 ID"
                 }
             }
             ShortcutItem.ACTION_ACTIVITY -> {
@@ -593,6 +616,7 @@ fun ShortcutEditPage(
 
     var pickAppMode by remember { mutableStateOf(PickAppMode.NONE) }
     var showActivityPicker by remember { mutableStateOf(false) }
+    var showSystemShortcutPicker by remember { mutableStateOf(false) }
     var showMiuixIconPicker by remember { mutableStateOf(false) }
     var showRemixIconPicker by remember { mutableStateOf(false) }
     var showUnsavedDialog by remember { mutableStateOf(false) }
@@ -683,7 +707,7 @@ fun ShortcutEditPage(
 
     // 以最近一次保存为基准判断是否发生未保存改动
     var savedBaseline by remember { mutableStateOf(initialItem) }
-    val isModified = remember(title, subtitle, actionType, actionPayload, iconPackage, iconGlyph, iconColor, glyphPadEnabled, glyphPadColor, glyphPadAlpha, appIconCropMode, enabled, pickedUser, shellAsRoot, actAction, actData, actComponent, actPackage, actExtras, actNewTask, actUseRoot, savedBaseline, followGlobalHintStyle, hintTextColor, hintTextAlpha, hintTextColorSub, hintTextAlphaSub, hintTextShadow, hintTextStroke, hintTextWeight, hintTextLetterSpacing, showHintTitle, showHintSubtitle, childrenRev) {
+    val isModified = remember(title, subtitle, actionType, actionPayload, iconPackage, iconGlyph, iconColor, glyphPadEnabled, glyphPadColor, glyphPadAlpha, appIconCropMode, enabled, pickedUser, shellAsRoot, actAction, actData, actComponent, actPackage, actExtras, actNewTask, actUseRoot, sysScPackage, sysScId, sysScLabel, sysScKind, savedBaseline, followGlobalHintStyle, hintTextColor, hintTextAlpha, hintTextColorSub, hintTextAlphaSub, hintTextShadow, hintTextStroke, hintTextWeight, hintTextLetterSpacing, showHintTitle, showHintSubtitle, childrenRev) {
         val currentDirectPayload = if (actionType == ShortcutItem.ACTION_INTENT_URI) {
             ShortcutItem.syncUserMarker(actionPayload.trim(), pickedUser)
         } else {
@@ -699,6 +723,7 @@ fun ShortcutEditPage(
         actionType != savedBaseline.actionType ||
         (actionType != ShortcutItem.ACTION_FOLDER &&
             actionType != ShortcutItem.ACTION_ACTIVITY &&
+            actionType != ShortcutItem.ACTION_SHORTCUT &&
             currentDirectPayload != baselineDirectPayload) ||
         iconPackage != savedBaseline.iconPackage ||
         iconGlyph != savedBaseline.iconGlyph ||
@@ -723,6 +748,8 @@ fun ShortcutEditPage(
         showHintSubtitle != savedBaseline.showHintSubtitle ||
         (actionType == ShortcutItem.ACTION_ACTIVITY &&
             buildActPayload() != ActivityLaunchSpec.fromJson(savedBaseline.actionPayload).toJson()) ||
+        (actionType == ShortcutItem.ACTION_SHORTCUT &&
+            buildShortcutPayload() != SystemShortcutSpec.fromJson(savedBaseline.actionPayload).toJson()) ||
         // FOLDER 归一化序列化后对比，避免 JSON 字段顺序差异误报
         (actionType == ShortcutItem.ACTION_FOLDER &&
             HyperOpenConfig.serializeShortcutsJson(folderChildren.toList()) !=
@@ -761,6 +788,7 @@ fun ShortcutEditPage(
             this.actionType = actionType
             this.actionPayload = when {
                 actionType == ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
+                actionType == ShortcutItem.ACTION_SHORTCUT -> buildShortcutPayload()
                 actionType == ShortcutItem.ACTION_FOLDER -> HyperOpenConfig.serializeShortcutsJson(folderChildren.toList())
                 else -> actionPayload.trim()
             }
@@ -816,17 +844,22 @@ fun ShortcutEditPage(
             }
         } else null
     }
-    val rawAppIconDrawable = remember(iconPackage, iconGlyph, actionType, actionPayload) {
+    val resolvedPreviewPayload = when (actionType) {
+        ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
+        ShortcutItem.ACTION_SHORTCUT -> buildShortcutPayload()
+        else -> actionPayload
+    }
+    val rawAppIconDrawable = remember(iconPackage, iconGlyph, actionType, resolvedPreviewPayload) {
         if (vectorIcon != null) {
             null
         } else {
-            IconGlyphFactory.resolveRawAppIcon(ctx, iconPackage, iconGlyph, actionType, actionPayload)
+            IconGlyphFactory.resolveRawAppIcon(ctx, iconPackage, iconGlyph, actionType, resolvedPreviewPayload)
         }
     }
     val isAppIcon = rawAppIconDrawable != null
 
     val previewItem = remember(
-        initialItem, title, subtitle, actionType, actionPayload,
+        initialItem, title, subtitle, actionType, actionPayload, sysScPackage, sysScId, sysScLabel, sysScKind,
         iconPackage, iconGlyph, iconColor, appIconCropMode, glyphPadEnabled, glyphPadColor, glyphPadAlpha,
         childrenRev,
     ) {
@@ -836,6 +869,7 @@ fun ShortcutEditPage(
             this.actionType = actionType
             this.actionPayload = when {
                 actionType == ShortcutItem.ACTION_ACTIVITY -> buildActPayload()
+                actionType == ShortcutItem.ACTION_SHORTCUT -> buildShortcutPayload()
                 actionType == ShortcutItem.ACTION_FOLDER -> HyperOpenConfig.serializeShortcutsJson(folderChildren.toList())
                 else -> actionPayload.trim()
             }
@@ -905,6 +939,12 @@ fun ShortcutEditPage(
                 ShortcutItem.ACTION_ACTIVITY to DropdownItem(
                     text = "启动 Activity (ACTIVITY)",
                     summary = "结构化启动任意 Activity",
+                )
+            )
+            add(
+                ShortcutItem.ACTION_SHORTCUT to DropdownItem(
+                    text = "系统快捷方式 (SHORTCUT)",
+                    summary = "直接调用应用注册的桌面固定或长按快捷方式",
                 )
             )
             add(
@@ -1041,7 +1081,7 @@ fun ShortcutEditPage(
 
         // 启动用户选择（0=主空间，>0 跨用户启动）
         if (actionType == ShortcutItem.ACTION_APP || actionType == ShortcutItem.ACTION_INTENT_URI ||
-            actionType == ShortcutItem.ACTION_ACTIVITY) {
+            actionType == ShortcutItem.ACTION_ACTIVITY || actionType == ShortcutItem.ACTION_SHORTCUT) {
             item(key = "target_user_title") {
                 CollapsibleSectionTitle("启动用户（应用双开 / 分身）", isOpen("target_user")) { toggle("target_user") }
             }
@@ -1049,7 +1089,7 @@ fun ShortcutEditPage(
                 item(key = "target_user_card") {
                     val targetPkg = AndroidUserHelper.resolveTargetPackageFromShortcut(
                         actionType = actionType,
-                        actionPayload = actionPayload,
+                        actionPayload = if (actionType == ShortcutItem.ACTION_SHORTCUT) buildShortcutPayload() else actionPayload,
                         actPackage = actPackage,
                         actComponent = actComponent,
                     )
@@ -1232,6 +1272,45 @@ fun ShortcutEditPage(
                                 onCheckedChange = { actNewTask = it },
                             )
                         }
+                    } else if (actionType == ShortcutItem.ACTION_SHORTCUT) {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Column {
+                                TextField(
+                                    value = sysScPackage,
+                                    onValueChange = { sysScPackage = it },
+                                    label = "目标应用包名（例如 com.unionpay）",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                TextField(
+                                    value = sysScId,
+                                    onValueChange = { sysScId = it },
+                                    label = "系统快捷方式 ID（Shortcut ID）",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                val kindText = SystemShortcutSpec(sysScPackage, sysScId, sysScLabel, sysScKind).kindDisplayLabel()
+                                val metaLine = listOfNotNull(
+                                    sysScLabel.trim().takeIf { it.isNotEmpty() }?.let { "原名：$it" },
+                                    kindText.takeIf { it.isNotEmpty() },
+                                ).joinToString(" · ")
+                                if (metaLine.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = metaLine,
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(
+                                    text = "从系统快捷方式选取",
+                                    onClick = { showSystemShortcutPicker = true },
+                                    modifier = Modifier.align(Alignment.End),
+                                )
+                            }
+                        }
                     } else if (actionType == ShortcutItem.ACTION_FOLDER) {
                         // FOLDER 子快捷方式卡片列表编辑器
                         FolderChildrenEditor(
@@ -1340,6 +1419,30 @@ fun ShortcutEditPage(
             iconPackage = pkg
             iconGlyph = ""
             showActivityPicker = false
+        },
+    )
+
+    // 系统快捷方式选择弹窗
+    SystemShortcutPickerDialog(
+        show = showSystemShortcutPicker,
+        onDismiss = { showSystemShortcutPicker = false },
+        onPick = { entry, dedicatedIconBase64 ->
+            sysScPackage = entry.packageName
+            sysScId = entry.shortcutId
+            sysScLabel = entry.label
+            sysScKind = entry.kind
+            pickedUser = entry.userId
+            customUserMode = false
+            customUserText = ""
+            if (title.isBlank() || title == "新快捷方式" || title == "新子快捷方式" || title == "快捷方式") {
+                title = entry.label
+            }
+            if (subtitle.isBlank()) {
+                subtitle = entry.appName
+            }
+            iconPackage = dedicatedIconBase64 ?: entry.packageName
+            iconGlyph = ""
+            showSystemShortcutPicker = false
         },
     )
 

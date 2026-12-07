@@ -57,6 +57,7 @@ public class ShortcutItem {
     public static final String ACTION_DND = "DND";
     public static final String ACTION_CAMERA = "CAMERA";
     public static final String ACTION_FOLDER = "FOLDER";
+    public static final String ACTION_SHORTCUT = "SHORTCUT";
 
     /** INTENT_URI 内嵌的目标用户标记（i.hyperopen_user=999），跨用户启动时在分发侧解析并剥离。 */
     public static final String EXTRA_TARGET_USER = "hyperopen_user";
@@ -773,6 +774,22 @@ public class ShortcutItem {
                     delegatedOrLogged = true;
                     break;
                 }
+                case ACTION_SHORTCUT: {
+                    SystemShortcutSpec scSpec = SystemShortcutSpec.fromJson(actionPayload);
+                    int targetUser = Math.max(0, userId);
+                    entry.userId = targetUser;
+                    entry.params = scSpec.describe() + (targetUser > 0 ? ", user=" + targetUser : "");
+                    if (!scSpec.isValid()) {
+                        String errMsg = "系统快捷方式配置无效（缺少包名或 Shortcut ID）";
+                        showToast(context, errMsg);
+                        recordExecutionLog(context, entry, startMs, false, errMsg, "");
+                        delegatedOrLogged = true;
+                        break;
+                    }
+                    executeSystemShortcut(context, scSpec, targetUser, entry, startMs, authFingerId, authSource);
+                    delegatedOrLogged = true;
+                    break;
+                }
                 default:
                     Log.w(TAG, "未知动作类型: " + actionType);
                     recordExecutionLog(context, entry, startMs, false, "未知动作类型: " + actionType, "");
@@ -1244,6 +1261,125 @@ public class ShortcutItem {
         } catch (Throwable t) {
             Log.w(TAG, "构造 UserHandle 失败: userId=" + userId, t);
             return null;
+        }
+    }
+
+    /** 构造指定 userId 的 UserHandle；userId<=0 时返回当前进程用户（主空间 0）。 */
+    public static UserHandle resolveUserHandleOrCurrent(int userId) {
+        if (userId <= 0) {
+            return android.os.Process.myUserHandle();
+        }
+        return resolveUserHandle(userId);
+    }
+
+    /** POSIX 单引号安全转义（公开给 Provider 组装兜底命令）。 */
+    public static String quoteForShell(String s) {
+        return quoteForSh(s);
+    }
+
+    /** 执行系统快捷方式（SystemUI 进程直调 LauncherApps，失败后走 Provider Root ABX 兜底；模块 App 内先代理 SystemUI、再兜底 Root ABX）。 */
+    private static void executeSystemShortcut(
+            Context context,
+            SystemShortcutSpec spec,
+            int targetUser,
+            ShortcutLaunchLogStore.Entry entry,
+            long startMs,
+            int authFingerId,
+            int authSource) {
+        if (!isOwnAppProcess(context)) {
+            UserHandle handle = resolveUserHandleOrCurrent(targetUser);
+            if (handle == null) {
+                String errMsg = "用户 ID 无效: " + targetUser;
+                showToast(context, errMsg);
+                recordExecutionLog(context, entry, startMs, false, errMsg, "");
+                return;
+            }
+            if (authFingerId != 0 && authSource != AppLockLinkageHelper.AUTH_SOURCE_NONE) {
+                AppLockLinkageHelper.unlockAppLockDirectForRoot(
+                        context, spec.packageName, targetUser, authFingerId, authSource);
+            }
+            try {
+                LauncherApps la = (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                if (la == null) {
+                    if (runSystemShortcutRootFallbackViaBridge(context, spec, targetUser, entry)) {
+                        return;
+                    }
+                    String errMsg = "LauncherApps 服务不可用";
+                    showToast(context, errMsg);
+                    recordExecutionLog(context, entry, startMs, false, errMsg, "");
+                    return;
+                }
+                la.startShortcut(spec.packageName, spec.shortcutId, null, null, handle);
+                recordExecutionLog(context, entry, startMs, true, "", "LauncherApps.startShortcut");
+            } catch (Throwable t) {
+                Log.w(TAG, "SystemUI startShortcut 失败，尝试 Root ABX 兜底: " + spec.describe(), t);
+                if (runSystemShortcutRootFallbackViaBridge(context, spec, targetUser, entry)) {
+                    return;
+                }
+                String prefix = (t instanceof SecurityException)
+                        ? "SystemUI 无系统快捷方式启动权限: "
+                        : "启动系统快捷方式失败: ";
+                String errMsg = prefix + describe(t);
+                showToast(context, errMsg);
+                recordExecutionLog(context, entry, startMs, false, errMsg, "");
+            }
+            return;
+        }
+
+        io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.LaunchResult res =
+                io.github.qmryqmm.hyperopen.util.SystemShortcutBridge.launchViaSystemUi(
+                        context, spec.packageName, spec.shortcutId, targetUser, 2500L);
+        if (res.reachedSystemUi && res.ok) {
+            recordExecutionLog(context, entry, startMs, true, "", "SystemUI 代理 startShortcut");
+            return;
+        }
+
+        String fallbackUri = io.github.qmryqmm.hyperopen.util.SystemShortcutAbxReader
+                .resolveLaunchIntentUriViaRoot(context, spec.packageName, spec.shortcutId, targetUser);
+        if (fallbackUri != null && !fallbackUri.trim().isEmpty()) {
+            entry.useRoot = true;
+            String cmd = (targetUser > 0 ? "am start --user " + targetUser + " " : "am start ")
+                    + quoteForSh(fallbackUri);
+            runRootCommand(context, cmd, entry, true);
+            return;
+        }
+
+        if (res.reachedSystemUi && res.hasPermission) {
+            String errMsg = "启动系统快捷方式失败: " + (res.error.isEmpty() ? "快捷方式可能已失效或被禁用" : res.error);
+            showToast(context, errMsg);
+            recordExecutionLog(context, entry, startMs, false, errMsg, "");
+            return;
+        }
+
+        String errMsg = "测试系统快捷方式需先重启系统界面挂载模块（或授予 Root 权限）";
+        showToast(context, errMsg);
+        recordExecutionLog(context, entry, startMs, false, errMsg, "");
+    }
+
+    /** SystemUI 侧直调 startShortcut 失败时，经 SettingsProvider 请求模块 App 用 Root ABX 兜底拉起。 */
+    private static boolean runSystemShortcutRootFallbackViaBridge(
+            Context context,
+            SystemShortcutSpec spec,
+            int targetUser,
+            ShortcutLaunchLogStore.Entry template) {
+        if (context == null || spec == null || !spec.isValid()) {
+            return false;
+        }
+        try {
+            Bundle b = template != null ? template.toBundle() : new Bundle();
+            b.putString("pkg", spec.packageName);
+            b.putString("shortcut_id", spec.shortcutId);
+            b.putInt("user_id", Math.max(0, targetUser));
+            b.putBoolean("has_log_meta", template != null);
+            Bundle r = context.getContentResolver().call(
+                    Uri.parse("content://io.github.qmryqmm.hyperopen.provider"),
+                    io.github.qmryqmm.hyperopen.provider.SettingsProvider.METHOD_RUN_SHORTCUT_ROOT_FALLBACK,
+                    null,
+                    b);
+            return r != null && r.getBoolean("accepted", false);
+        } catch (Throwable t) {
+            Log.w(TAG, "系统快捷方式 Root ABX 兜底桥接失败: " + spec.describe(), t);
+            return false;
         }
     }
 

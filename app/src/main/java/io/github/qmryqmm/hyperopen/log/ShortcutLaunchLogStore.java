@@ -331,6 +331,8 @@ public final class ShortcutLaunchLogStore {
                 return useRoot ? "Intent URI (Root)" : "Intent URI";
             case "ACTIVITY":
                 return useRoot ? "Activity (Root)" : "指定页面";
+            case "SHORTCUT":
+                return useRoot ? "系统快捷方式 (Root)" : "系统快捷方式";
             case "BROADCAST":
                 return "发送广播";
             case "FLASHLIGHT":
