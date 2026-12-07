@@ -142,7 +142,7 @@ Release 构建产物位于：`app/build/outputs/apk/release/app-release.apk`。
 ## 📄 相关信息
 
 - **包名**：`io.github.qmryqmm.hyperopen`
-- **当前版本**：`v0.70`
+- **当前版本**：`v0.71`
 - **作者**：[青冥日月](https://www.coolapk.com/u/3268816)
 - **项目地址**：[HyperOpen](https://github.com/qmryqmm/HyperOpen)
 - **市场后端文档**：[market-backend/README.md](market-backend/README.md)
