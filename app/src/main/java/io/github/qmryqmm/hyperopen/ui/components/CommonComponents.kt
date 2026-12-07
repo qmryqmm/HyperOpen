@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,10 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,10 +45,19 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * 通用返回导航图标组件。
@@ -238,4 +251,123 @@ fun MiuixRgbColorPicker(
             },
         )
     }
+}
+
+/**
+ * 为可空目标弹窗保留退出动画期的数据引用：
+ * 当 [target] 由非空变为 null 时继续保留最后一次非空值以完成关闭动画，
+ * 并在 `onDismissFinished` 回调中彻底清理状态。
+ */
+@Composable
+fun <T : Any> rememberAnimatedOverlayTarget(target: T?): Triple<T?, Boolean, () -> Unit> {
+    var retained by remember { mutableStateOf(target) }
+    if (target != null && retained !== target) {
+        retained = target
+    }
+    return Triple(retained, target != null) {
+        if (target == null) {
+            retained = null
+        }
+    }
+}
+
+/**
+ * Miuix [WindowDialog] 宿主封装：
+ * 在完全关闭且退出动画未运行期间不挂载内容与副作用，同时保留完整打开/关闭弹簧动画。
+ */
+@Composable
+fun MiuixDialogHost(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    summary: String? = null,
+    insideMargin: DpSize = DialogDefaults.insideMargin,
+    outsideMargin: DpSize = DialogDefaults.outsideMargin,
+    maxWidth: Dp = DialogDefaults.MaxWidth,
+    content: @Composable () -> Unit,
+) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) {
+        mounted = true
+    }
+    if (!mounted) return
+    WindowDialog(
+        show = show,
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        insideMargin = insideMargin,
+        outsideMargin = outsideMargin,
+        maxWidth = maxWidth,
+        onDismissRequest = onDismissRequest,
+        onDismissFinished = {
+            if (!show) mounted = false
+        },
+        content = content,
+    )
+}
+
+/**
+ * Miuix [WindowBottomSheet] 宿主封装：
+ * 在完全关闭且退出动画未运行期间不挂载内容与副作用，同时保留完整上拉/下拉交互与动画。
+ */
+@Composable
+fun MiuixBottomSheetHost(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
+    insideMargin: DpSize = BottomSheetDefaults.insideMargin,
+    allowDismiss: Boolean = true,
+    enableNestedScroll: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) {
+        mounted = true
+    }
+    if (!mounted) return
+    WindowBottomSheet(
+        show = show,
+        modifier = modifier,
+        title = title,
+        startAction = startAction,
+        endAction = endAction,
+        insideMargin = insideMargin,
+        allowDismiss = allowDismiss,
+        enableNestedScroll = enableNestedScroll,
+        onDismissRequest = onDismissRequest,
+        onDismissFinished = {
+            if (!show) mounted = false
+        },
+        content = content,
+    )
+}
+
+/**
+ * 为顶栏或底栏构建 Miuix 实时毛玻璃修饰器；当 [backdrop] 为 null（API < 33 或无需模糊）时返回空修饰器。
+ */
+@Composable
+fun rememberBarBlurModifier(
+    backdrop: LayerBackdrop?,
+    shape: Shape,
+    tintColor: Color,
+    tintAlpha: Float = 0.78f,
+    blurRadius: Float = 25f,
+): Modifier {
+    if (backdrop == null) return Modifier
+    val blurColors = BlurDefaults.blurColors(
+        blendColors = listOf(
+            BlendColorEntry(tintColor.copy(alpha = tintAlpha), BlurBlendMode.SrcOver),
+        ),
+    )
+    return Modifier.textureBlur(
+        backdrop = backdrop,
+        shape = shape,
+        blurRadius = blurRadius,
+        colors = blurColors,
+    )
 }

@@ -44,11 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore
 import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
+import io.github.qmryqmm.hyperopen.ui.components.MiuixDialogHost
 import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,12 +61,12 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -365,78 +365,47 @@ fun ShortcutLaunchLogPage(
     }
 
     // 清空二次确认弹窗
-    if (showClearConfirmDialog) {
-        Dialog(
-            onDismissRequest = { showClearConfirmDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+    MiuixDialogHost(
+        show = showClearConfirmDialog,
+        title = "确认清空启动日志",
+        summary = "确定要清空全部 ${entries.size} 条快捷方式启动日志吗？此操作不可撤销。",
+        onDismissRequest = { showClearConfirmDialog = false },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .padding(vertical = 16.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = MiuixIcons.Delete,
-                            contentDescription = null,
-                            tint = Color(0xFFE94634),
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "确认清空启动日志",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
+            TextButton(
+                text = "取消",
+                onClick = { showClearConfirmDialog = false },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = "清空",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    showClearConfirmDialog = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            ShortcutLaunchLogStore.clear(ctx)
+                        }
+                        reloadTick++
+                        Toast.makeText(ctx, "已清空启动日志", Toast.LENGTH_SHORT).show()
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "确定要清空全部 ${entries.size} 条快捷方式启动日志吗？此操作不可撤销。",
-                        fontSize = 14.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        lineHeight = 20.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = { showClearConfirmDialog = false },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        TextButton(
-                            text = "清空",
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = {
-                                showClearConfirmDialog = false
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        ShortcutLaunchLogStore.clear(ctx)
-                                    }
-                                    reloadTick++
-                                    Toast.makeText(ctx, "已清空启动日志", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        )
-                    }
-                }
-            }
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 
     // 日志详情弹窗
-    selectedEntry?.let { entry ->
+    val (detailEntry, detailShow, detailDismissFinished) = rememberAnimatedOverlayTarget(selectedEntry)
+    detailEntry?.let { entry ->
         LaunchLogDetailDialog(
+            show = detailShow,
             entry = entry,
             onDismiss = { selectedEntry = null },
+            onDismissFinished = detailDismissFinished,
             onCopy = { text ->
                 copyTextToClipboard(ctx, text)
                 Toast.makeText(ctx, "已复制完整日志详情", Toast.LENGTH_SHORT).show()
@@ -624,8 +593,10 @@ private fun MetaBadge(
 
 @Composable
 private fun LaunchLogDetailDialog(
+    show: Boolean = true,
     entry: ShortcutLaunchLogStore.Entry,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onCopy: (String) -> Unit,
 ) {
     val statusColor = if (entry.success) Color(0xFF07C160) else Color(0xFFE94634)
@@ -660,56 +631,52 @@ private fun LaunchLogDetailDialog(
         }.trimEnd()
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = entry.shortcutTitle.ifBlank { "未命名快捷方式" },
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .padding(vertical = 20.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
+            // 状态与类型元数据条
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(statusBg)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = statusText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = statusColor,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "$sourceLabel · ${entry.durationMs} ms",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                // 标题与状态徽章
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = entry.shortcutTitle.ifBlank { "未命名快捷方式" },
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(statusBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = statusText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = statusColor,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
                     DetailMetaRow("执行耗时", "${entry.durationMs} ms")
                     DetailMetaRow("执行时间", fullTime)
                     DetailMetaRow("触发来源", sourceLabel)
@@ -792,24 +759,24 @@ private fun LaunchLogDetailDialog(
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        text = "复制详情",
-                        onClick = { onCopy(copyPayload) },
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = "关闭",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = onDismiss,
-                    )
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    text = "复制详情",
+                    onClick = { onCopy(copyPayload) },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "关闭",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

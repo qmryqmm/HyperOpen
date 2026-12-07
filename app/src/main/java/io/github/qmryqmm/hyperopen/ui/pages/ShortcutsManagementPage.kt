@@ -36,9 +36,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.ui.components.MiuixBottomSheetHost
+import io.github.qmryqmm.hyperopen.ui.components.MiuixDialogHost
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutCard
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutListInteractionState
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutRowNode
@@ -281,39 +281,41 @@ fun ShortcutsManagementPage(
         }
     }
 
-    if (treeState.showMoveDialog) {
-        MoveToFolderDialog(
-            shortcuts = shortcuts,
-            selectedKeys = state.selection,
-            onDismiss = { treeState.showMoveDialog = false },
-            onMove = { targetId ->
-                treeState.showMoveDialog = false
-                treeState.moveSelected(targetId)
-            },
-        )
-    }
+    MoveToFolderDialog(
+        show = treeState.showMoveDialog,
+        shortcuts = shortcuts,
+        selectedKeys = state.selection,
+        onDismiss = { treeState.showMoveDialog = false },
+        onMove = { targetId ->
+            treeState.showMoveDialog = false
+            treeState.moveSelected(targetId)
+        },
+    )
 
-    if (treeState.showDeleteDialog) {
-        Dialog(
-            onDismissRequest = { treeState.showDeleteDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+    MiuixDialogHost(
+        show = treeState.showDeleteDialog,
+        title = "确认删除",
+        summary = "确定要删除选中的 ${state.selection.size} 个快捷方式吗？此操作不可撤销。",
+        onDismissRequest = { treeState.showDeleteDialog = false },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .padding(vertical = 16.dp),
-            ) {
-                Column2(
-                    title = "确认删除",
-                    text = "确定要删除选中的 ${state.selection.size} 个快捷方式吗？此操作不可撤销。",
-                    confirmText = "删除",
-                    onConfirm = {
-                        treeState.showDeleteDialog = false
-                        treeState.deleteSelected()
-                    },
-                    onCancel = { treeState.showDeleteDialog = false },
-                )
-            }
+            TextButton(
+                text = "取消",
+                onClick = { treeState.showDeleteDialog = false },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = "删除",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    treeState.showDeleteDialog = false
+                    treeState.deleteSelected()
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -472,60 +474,56 @@ private fun ShortcutRowEntry(
 /** 移动到文件夹对话框：新建聚合文件夹并移入 / 移到根目录 / 各聚合文件夹。 */
 @Composable
 private fun MoveToFolderDialog(
+    show: Boolean,
     shortcuts: SnapshotStateList<ShortcutItem>,
     selectedKeys: Set<String>,
     onDismiss: () -> Unit,
     onMove: (String) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth(0.9f)) {
-            Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                Text(
-                    text = "移动到文件夹",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
-                val folderCandidates = shortcuts.filter {
-                    it.actionType == ShortcutItem.ACTION_FOLDER && "top:${it.id}" !in selectedKeys
-                }
-                LazyColumn(
-                    modifier = Modifier.height(320.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item(key = "new_folder") {
-                        MoveOptionRow(
-                            title = "新建聚合文件夹并移入",
-                            summary = "创建空白聚合并把选中项作为子项移入",
-                            onClick = { onMove("__new__") },
-                        )
-                    }
-                    item(key = "to_root") {
-                        MoveOptionRow(
-                            title = "移到根目录",
-                            summary = "把选中的子快捷方式移出文件夹，回到顶层列表",
-                            onClick = { onMove("__root__") },
-                        )
-                    }
-                    itemsIndexed(
-                        folderCandidates,
-                        key = { _, f -> "target:${f.id}" },
-                    ) { _, f ->
-                        MoveOptionRow(
-                            title = f.title,
-                            summary = "聚合文件夹 · ${f.parseFolderChildren().size} 个子项",
-                            onClick = { onMove(f.id) },
-                        )
-                    }
-                }
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End).padding(12.dp),
-                )
+    MiuixBottomSheetHost(
+        show = show,
+        title = "移动到文件夹",
+        onDismissRequest = onDismiss,
+    ) {
+        Column(modifier = Modifier.padding(bottom = 16.dp)) {
+            val folderCandidates = shortcuts.filter {
+                it.actionType == ShortcutItem.ACTION_FOLDER && "top:${it.id}" !in selectedKeys
             }
+            LazyColumn(
+                modifier = Modifier.height(320.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "new_folder") {
+                    MoveOptionRow(
+                        title = "新建聚合文件夹并移入",
+                        summary = "创建空白聚合并把选中项作为子项移入",
+                        onClick = { onMove("__new__") },
+                    )
+                }
+                item(key = "to_root") {
+                    MoveOptionRow(
+                        title = "移到根目录",
+                        summary = "把选中的子快捷方式移出文件夹，回到顶层列表",
+                        onClick = { onMove("__root__") },
+                    )
+                }
+                itemsIndexed(
+                    folderCandidates,
+                    key = { _, f -> "target:${f.id}" },
+                ) { _, f ->
+                    MoveOptionRow(
+                        title = f.title,
+                        summary = "聚合文件夹 · ${f.parseFolderChildren().size} 个子项",
+                        onClick = { onMove(f.id) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            TextButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -563,48 +561,6 @@ private fun MoveOptionRow(
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Column2(
-    title: String,
-    text: String,
-    confirmText: String,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-    ) {
-        Text(
-            text = title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = text,
-            fontSize = 14.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            lineHeight = 20.sp,
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(text = "取消", onClick = onCancel)
-            Spacer(modifier = Modifier.width(10.dp))
-            TextButton(
-                text = confirmText,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = onConfirm,
             )
         }
     }

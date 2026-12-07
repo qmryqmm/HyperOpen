@@ -47,12 +47,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.BuildConfig
 import io.github.qmryqmm.hyperopen.model.ActivityLaunchSpec
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutBubbleIcon
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +59,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -74,6 +72,8 @@ import top.yukonga.miuix.kmp.icon.extended.ExpandLess
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 import java.util.UUID
 
 // 快捷包解析、安装状态检测、重复目标比对与 UUID/偏移清洗辅助函数
@@ -389,11 +389,13 @@ fun deduplicateShortcutsForUpload(items: List<ShortcutItem>): List<ShortcutItem>
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShortcutMarketDetailDialog(
+    show: Boolean = true,
     summary: MarketShortcutPackSummary,
     isOwnedLocally: Boolean,
     preloadedDetail: MarketShortcutPackDetail? = null,
     highlightQuery: String = "",
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onBuildSandboxPreview: (detail: MarketShortcutPackDetail, items: List<ShortcutItem>) -> Unit,
     onAddSingleItem: (summary: MarketShortcutPackSummary, item: ShortcutItem, shouldRecordDownload: Boolean) -> Unit,
     onImportSelectedItems: (summary: MarketShortcutPackSummary, items: List<ShortcutItem>, shouldRecordDownload: Boolean) -> Unit,
@@ -464,47 +466,28 @@ fun ShortcutMarketDetailDialog(
         return true
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = activeMeta.name,
+        endAction = if (isOwnedLocally) {
+            {
+                MarketBadgePill(
+                    text = "本机上传",
+                    textColor = MiuixTheme.colorScheme.primary,
+                    bgColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                )
+            }
+        } else null,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.93f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 680.dp)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-            ) {
-                // 顶部标题栏
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = activeMeta.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (isOwnedLocally) {
-                        Spacer(Modifier.width(8.dp))
-                        MarketBadgePill(
-                            text = "本机上传",
-                            textColor = MiuixTheme.colorScheme.primary,
-                            bgColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                MarketAuthorBadgeRow(
+            MarketAuthorBadgeRow(
                     author = activeMeta.author,
                     isOfficial = activeMeta.authorIsOfficial,
                     badgeLabel = activeMeta.authorBadgeLabel,
@@ -900,14 +883,16 @@ fun ShortcutMarketDetailDialog(
                         onClick = onDismiss,
                     )
                 }
-            }
         }
     }
 
-    pendingTestItem?.let { target ->
+    val (activeTestItem, showTestConfirm, finishTestConfirm) = rememberAnimatedOverlayTarget(pendingTestItem)
+    activeTestItem?.let { target ->
         MarketShortcutTestConfirmDialog(
+            show = showTestConfirm,
             item = target,
             onDismiss = { pendingTestItem = null },
+            onDismissFinished = finishTestConfirm,
             onConfirm = {
                 pendingTestItem = null
                 target.executeAsync(
@@ -1241,33 +1226,26 @@ internal fun TestShortcutActionPill(
 
 @Composable
 internal fun MarketShortcutTestConfirmDialog(
+    show: Boolean = true,
     item: ShortcutItem,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onConfirm: () -> Unit,
 ) {
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "高危快捷方式启动确认",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = "高危快捷方式启动确认",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = item.title.orEmpty().ifBlank { "未命名快捷方式" },
+            Text(
+                text = item.title.orEmpty().ifBlank { "未命名快捷方式" },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -1319,7 +1297,6 @@ internal fun MarketShortcutTestConfirmDialog(
                         onClick = onConfirm,
                     )
                 }
-            }
         }
     }
 }
@@ -1328,11 +1305,13 @@ internal fun MarketShortcutTestConfirmDialog(
 
 @Composable
 fun ShortcutPackImportAllDialog(
+    show: Boolean = true,
     summary: MarketShortcutPackSummary,
     items: List<ShortcutItem>,
     currentShortcutCount: Int,
     needsBackupSuggestion: Boolean,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onConfirm: (replaceExisting: Boolean, backupCurrentFirst: Boolean) -> Unit,
 ) {
     var replaceExisting by remember(summary.id) { mutableStateOf(false) }
@@ -1343,28 +1322,19 @@ fun ShortcutPackImportAllDialog(
         items.count { it.actionType == ShortcutItem.ACTION_FOLDER }
     }
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "导入快捷方式包",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = "导入快捷方式包",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                val folderMeta = if (folderCount > 0) "（含 $folderCount 个文件夹）" else ""
+            val folderMeta = if (folderCount > 0) "（含 $folderCount 个文件夹）" else ""
                 Text(
                     text = "「${summary.name}」 · 共 ${items.size} 个顶层快捷项$folderMeta · 作者 ${summary.author.ifBlank { "匿名" }}",
                     fontSize = 13.sp,
@@ -1435,7 +1405,6 @@ fun ShortcutPackImportAllDialog(
                         },
                     )
                 }
-            }
         }
     }
 }
@@ -1491,13 +1460,16 @@ fun ShortcutPackDetailHost(
             MarketSettings.hasManageToken(ctx, MarketSettings.KIND_SHORTCUT, summary.id)
     }
 
-    detailTarget?.let { item ->
+    val (activeDetailTarget, showDetailSheet, finishDetailSheet) = rememberAnimatedOverlayTarget(detailTarget)
+    activeDetailTarget?.let { item ->
         ShortcutMarketDetailDialog(
+            show = showDetailSheet,
             summary = item,
             isOwnedLocally = isOwned(item),
             preloadedDetail = preloadedDetail,
             highlightQuery = highlightQuery,
             onDismiss = onDismissDetail,
+            onDismissFinished = finishDetailSheet,
             onBuildSandboxPreview = { detail, parsedItems ->
                 onFlowExit()
                 onEnterSandboxPreview(detail, parsedItems)
@@ -1526,13 +1498,16 @@ fun ShortcutPackDetailHost(
         )
     }
 
-    importAllRequest?.let { req ->
+    val (activeImportAllReq, showImportAllDialog, finishImportAllDialog) = rememberAnimatedOverlayTarget(importAllRequest)
+    activeImportAllReq?.let { req ->
         ShortcutPackImportAllDialog(
+            show = showImportAllDialog,
             summary = req.summary,
             items = req.items,
             currentShortcutCount = currentShortcutCount,
             needsBackupSuggestion = needsBackupSuggestion,
             onDismiss = { importAllRequest = null },
+            onDismissFinished = finishImportAllDialog,
             onConfirm = { replaceExisting, backupCurrentFirst ->
                 importAllRequest = null
                 onImportAll(
@@ -1546,12 +1521,15 @@ fun ShortcutPackDetailHost(
         )
     }
 
-    reportTarget?.let { target ->
+    val (activeReportTarget, showReportDialog, finishReportDialog) = rememberAnimatedOverlayTarget(reportTarget)
+    activeReportTarget?.let { target ->
         MarketReportDialog(
+            show = showReportDialog,
             itemName = target.name,
             isSubmitting = isReporting,
             errorMessage = reportError,
             onDismiss = { if (!isReporting) reportTarget = null },
+            onDismissFinished = finishReportDialog,
             onSubmit = { reason ->
                 isReporting = true
                 reportError = null
@@ -1578,12 +1556,15 @@ fun ShortcutPackDetailHost(
         )
     }
 
-    deleteTarget?.let { target ->
+    val (activeDeleteTarget, showDeleteDialog, finishDeleteDialog) = rememberAnimatedOverlayTarget(deleteTarget)
+    activeDeleteTarget?.let { target ->
         MarketDeleteConfirmDialog(
+            show = showDeleteDialog,
             itemName = target.name,
             isDeleting = isDeleting,
             errorMessage = deleteError,
             onDismiss = { if (!isDeleting) deleteTarget = null },
+            onDismissFinished = finishDeleteDialog,
             onConfirm = {
                 val token = MarketSettings.getManageToken(ctx, MarketSettings.KIND_SHORTCUT, target.id)
                 val canDeleteByAuthor = localAuthorId != null && target.authorId == localAuthorId
@@ -1632,12 +1613,18 @@ private data class SingleShortcutCandidate(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShortcutMarketUploadDialog(
+    show: Boolean = true,
     sourceShortcuts: List<ShortcutItem>,
     allLocalShortcuts: List<ShortcutItem> = sourceShortcuts,
     isSelectionMode: Boolean = false,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onUploaded: (result: MarketUploadResult, authorUpdated: Boolean) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -1791,34 +1778,27 @@ fun ShortcutMarketUploadDialog(
         preparedUpload != null &&
         (inspection?.isUploadAllowed == true)
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = when {
+            isSingleMode -> "上传单个快捷方式到市场"
+            isSelectionMode -> "分享所选快捷方式到市场"
+            else -> "上传快捷包到市场"
+        },
         onDismissRequest = { if (!isUploading) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = {
+            mounted = false
+            onDismissFinished()
+        },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 650.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = when {
-                        isSingleMode -> "上传单个快捷方式到市场"
-                        isSelectionMode -> "分享所选快捷方式到市场"
-                        else -> "上传快捷包到市场"
-                    },
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (isSingleMode) {
+            Text(
+                text = if (isSingleMode) {
                         "仅上传所选单个快捷方式；上传前自动清零坐标偏移并校验安全性与图片体积（单图 ≤64 KB / ≤512 KB）。"
                     } else {
                         "上传前会自动清零本机坐标偏移并校验动作安全性与图片体积（≤50 顶层 / ≤100 总项 / ≤512 KB）。"
@@ -2283,7 +2263,6 @@ fun ShortcutMarketUploadDialog(
                         },
                     )
                 }
-            }
         }
     }
 }

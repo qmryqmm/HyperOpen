@@ -36,8 +36,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.BuildConfig
 import io.github.qmryqmm.hyperopen.config.ConfigBackup
 import io.github.qmryqmm.hyperopen.config.ConfigProfile
@@ -50,13 +48,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 enum class ConfigMarketImportMode {
     SAVE_TO_LIBRARY,
@@ -95,12 +93,14 @@ private fun buildDefaultLinkedPackName(configName: String): String {
  */
 @Composable
 fun ConfigMarketImportDialog(
+    show: Boolean = true,
     request: ConfigMarketImportRequest,
     existingProfileNames: Set<String>,
     localOffsetY: Int,
     softGlassSupported: Boolean,
     needsBackupSuggestion: Boolean,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onLinkedPackUnavailable: () -> Unit = {},
     onConfirmSaveToLibrary: (
         profileName: String,
@@ -181,29 +181,19 @@ fun ConfigMarketImportDialog(
         !softGlassSupported && summary.materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS
     val showBackupOption = (!isSaveMode || applyImmediately) && (needsBackupSuggestion || includeLinkedPack)
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = if (isSaveMode) "保存到本地配置库" else "直接应用市场配置",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 640.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = if (isSaveMode) "保存到本地配置库" else "直接应用市场配置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                val matLabel = displayMarketMaterialLabel(summary.materialStyle, softGlassSupported)
+            val matLabel = displayMarketMaterialLabel(summary.materialStyle, softGlassSupported)
                 Text(
                     text = "「${summary.name}」 · ${summary.layoutLabel()} · $matLabel · ${summary.keyCount} 项外观参数",
                     fontSize = 13.sp,
@@ -442,7 +432,6 @@ fun ConfigMarketImportDialog(
                         },
                     )
                 }
-            }
         }
     }
 }
@@ -454,12 +443,18 @@ fun ConfigMarketImportDialog(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConfigMarketUploadDialog(
+    show: Boolean = true,
     profiles: List<ConfigProfile>,
     initialTargetProfileId: String? = null,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onShortcutPackSideUploaded: () -> Unit = {},
     onUploaded: (ConfigMarketUploadOutcome) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -617,30 +612,23 @@ fun ConfigMarketUploadDialog(
         configReady &&
         linkedPackReady
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "上传外观配置到市场",
         onDismissRequest = { if (!isUploading) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = {
+            mounted = false
+            onDismissFinished()
+        },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 650.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = "上传外观配置到市场",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "配置市场仅分享纯外观参数，自动剔除运行态与个人快捷项；若需要，可选择将快捷方式同步上传并关联。",
+            Text(
+                text = "配置市场仅分享纯外观参数，自动剔除运行态与个人快捷项；若需要，可选择将快捷方式同步上传并关联。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -1127,7 +1115,6 @@ fun ConfigMarketUploadDialog(
                         },
                     )
                 }
-            }
         }
     }
 }

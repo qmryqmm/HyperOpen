@@ -17,20 +17,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.config.ConfigProfile
+import io.github.qmryqmm.hyperopen.ui.components.MiuixDialogHost
+import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfileMultiSelectBottomBar
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfileSelectionState
 import io.github.qmryqmm.hyperopen.ui.pages.ShortcutMultiSelectBottomBar
 import io.github.qmryqmm.hyperopen.ui.pages.ShortcutsTreeState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
@@ -38,6 +39,7 @@ import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 主框架公共导航与弹窗组件：底部导航栏、顶栏分段切换与通用二次确认弹窗。 */
@@ -48,10 +50,18 @@ internal fun AppBottomBar(
     items: List<NavigationItem>,
     selectedPage: Int,
     floating: Boolean,
+    backdrop: LayerBackdrop? = null,
     onPageSelect: (Int) -> Unit,
 ) {
     if (floating) {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer
         FloatingNavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(FloatingToolbarDefaults.CornerRadius),
+                tintColor = MiuixTheme.colorScheme.surfaceContainer,
+            ),
+            color = barColor,
             showDivider = true,
         ) {
             items.forEachIndexed { index, item ->
@@ -64,7 +74,14 @@ internal fun AppBottomBar(
             }
         }
     } else {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface
         NavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RectangleShape,
+                tintColor = MiuixTheme.colorScheme.surface,
+            ),
+            color = barColor,
             showDivider = true,
         ) {
             items.forEachIndexed { index, item ->
@@ -85,6 +102,7 @@ internal fun AppBottomBarOrMultiSelect(
     items: List<NavigationItem>,
     selectedPage: Int,
     floating: Boolean,
+    backdrop: LayerBackdrop? = null,
     shortcutsTreeState: ShortcutsTreeState,
     configProfiles: List<ConfigProfile>,
     configProfileSelectionState: ConfigProfileSelectionState,
@@ -95,6 +113,7 @@ internal fun AppBottomBarOrMultiSelect(
     if (selectedPage == 1 && shortcutsTreeState.multiSelect) {
         ShortcutMultiSelectBottomBar(
             floating = floating,
+            backdrop = backdrop,
             isAllSelected = shortcutsTreeState.isAllSelected,
             hasSelection = shortcutsTreeState.selectedCount > 0,
             onSelectAll = { shortcutsTreeState.selectAllOrNone() },
@@ -107,6 +126,7 @@ internal fun AppBottomBarOrMultiSelect(
     } else if (selectedPage == 2 && configProfileSelectionState.multiSelect) {
         ConfigProfileMultiSelectBottomBar(
             floating = floating,
+            backdrop = backdrop,
             profiles = configProfiles,
             selectionState = configProfileSelectionState,
             onCopy = onConfigProfileCopy,
@@ -118,6 +138,7 @@ internal fun AppBottomBarOrMultiSelect(
             items = items,
             selectedPage = selectedPage,
             floating = floating,
+            backdrop = backdrop,
             onPageSelect = onPageSelect,
         )
     }
@@ -131,6 +152,7 @@ internal fun AppBottomBarOrMultiSelect(
 internal fun SegmentedTopTabBar(
     labels: List<String>,
     selectedIndex: Int,
+    transparentBackground: Boolean = false,
     onSelected: (Int) -> Unit,
 ) {
     TabRowWithContour(
@@ -139,7 +161,7 @@ internal fun SegmentedTopTabBar(
         onTabSelected = onSelected,
         modifier = Modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surface)
+            .background(if (transparentBackground) Color.Transparent else MiuixTheme.colorScheme.surface)
             // 左右留 12dp 与下方卡片水平内边距对齐
             .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         colors = TabRowDefaults.tabRowColors(
@@ -155,11 +177,13 @@ internal fun SegmentedTopTabBar(
 @Composable
 internal fun ParamsTabBar(
     selectedIndex: Int,
+    transparentBackground: Boolean = false,
     onSelected: (Int) -> Unit,
 ) {
     SegmentedTopTabBar(
         labels = listOf("布局", "动效", "外观", "图标", "震动"),
         selectedIndex = selectedIndex,
+        transparentBackground = transparentBackground,
         onSelected = onSelected,
     )
 }
@@ -170,6 +194,7 @@ internal fun ParamsTabBar(
  */
 @Composable
 internal fun AppConfirmDialog(
+    show: Boolean = true,
     title: String,
     message: String,
     dismissText: String,
@@ -178,50 +203,27 @@ internal fun AppConfirmDialog(
     onConfirm: () -> Unit,
     onDismissButtonClick: () -> Unit = onDismiss,
 ) {
-    Dialog(
+    MiuixDialogHost(
+        show = show,
+        title = title,
+        summary = message,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .padding(vertical = 16.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = message,
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    lineHeight = 20.sp,
-                )
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        text = dismissText,
-                        onClick = onDismissButtonClick,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = confirmText,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = onConfirm,
-                    )
-                }
-            }
+            TextButton(
+                text = dismissText,
+                onClick = onDismissButtonClick,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = confirmText,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

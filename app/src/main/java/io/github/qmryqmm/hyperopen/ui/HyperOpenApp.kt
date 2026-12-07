@@ -26,6 +26,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,8 @@ import io.github.qmryqmm.hyperopen.market.rememberConfigMarketState
 import io.github.qmryqmm.hyperopen.market.rememberShortcutMarketState
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.components.BackNavigationIcon
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
+import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
 import io.github.qmryqmm.hyperopen.ui.edit.PresetActionPickerDialog
 import io.github.qmryqmm.hyperopen.ui.pages.BlurMaterialSettingsPage
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfilesPage
@@ -79,6 +83,9 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.ListView
@@ -1290,13 +1297,34 @@ fun HyperOpenApp(
             )
         }
 
+        val blurEnabled = remember { isRuntimeShaderSupported() }
+        val surfaceColor = MiuixTheme.colorScheme.surface
+        val backdrop = if (blurEnabled) {
+            rememberLayerBackdrop(
+                onDraw = {
+                    drawRect(surfaceColor)
+                    drawContent()
+                },
+            )
+        } else {
+            null
+        }
+        val activeTopBackdrop = if (subPage != 3) backdrop else null
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                Column {
+                Column(
+                    modifier = rememberBarBlurModifier(
+                        backdrop = activeTopBackdrop,
+                        shape = RectangleShape,
+                        tintColor = surfaceColor,
+                    ),
+                ) {
                     if (subPage != 3) {
                         TopAppBar(
                             title = title,
+                            color = if (activeTopBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
                             scrollBehavior = topAppBarScrollBehavior,
                             navigationIcon = {
                                 if (subPage != 0) {
@@ -1358,10 +1386,11 @@ fun HyperOpenApp(
                             },
                         )
                     }
-                    // 顶栏分段切换条：随顶栏一同折叠，自绘圆角轨道以保持与页面底色一致
+                    // 顶栏分段切换条：随顶栏一同折叠，外层透明融入顶栏模糊容器
                     if (subPage == 0 && page == 0) {
                         ParamsTabBar(
                             selectedIndex = paramsTab,
+                            transparentBackground = activeTopBackdrop != null,
                             onSelected = {
                                 flushPendingPersist()
                                 paramsTab = it
@@ -1371,6 +1400,7 @@ fun HyperOpenApp(
                         SegmentedTopTabBar(
                             labels = listOf("本地快捷项", "快捷市场"),
                             selectedIndex = shortcutsTab,
+                            transparentBackground = activeTopBackdrop != null,
                             onSelected = {
                                 flushPendingPersist()
                                 shortcutsTab = it
@@ -1380,6 +1410,7 @@ fun HyperOpenApp(
                         SegmentedTopTabBar(
                             labels = listOf("本地配置", "配置市场"),
                             selectedIndex = profilesTab,
+                            transparentBackground = activeTopBackdrop != null,
                             onSelected = {
                                 flushPendingPersist()
                                 profilesTab = it
@@ -1398,6 +1429,7 @@ fun HyperOpenApp(
                         items = navItems,
                         selectedPage = page,
                         floating = state.floatingNavBar,
+                        backdrop = if (subPage == 0) backdrop else null,
                         shortcutsTreeState = shortcutsTreeState,
                         configProfiles = configProfiles,
                         configProfileSelectionState = configProfileSelectionState,
@@ -1420,6 +1452,7 @@ fun HyperOpenApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (backdrop != null && subPage != 3) Modifier.layerBackdrop(backdrop) else Modifier)
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
             ) {
                 when (subPage) {
@@ -1944,136 +1977,135 @@ fun HyperOpenApp(
             }
         }
 
-        if (showNewShortcutPresetDialog) {
-            PresetActionPickerDialog(
-                onDismiss = { showNewShortcutPresetDialog = false },
-                onSelect = { preset ->
-                    showNewShortcutPresetDialog = false
-                    requestEditBackTrigger = 0
-                    requestEditSaveTrigger = 0
-                    requestEditTestTrigger = 0
-                    editingItem = ShortcutItem(
-                        UUID.randomUUID().toString(),
-                        preset.title,
-                        preset.subtitle,
-                        preset.actionType,
-                        preset.actionPayload,
-                        preset.iconPackage,
-                        preset.iconGlyph,
-                        preset.tintColor,
-                        true,
-                        preset.glyphPadEnabled,
-                        preset.glyphPadColor,
-                        preset.glyphPadAlpha,
-                    ).apply {
-                        userId = preset.userId
-                        shellUseRoot = preset.shellUseRoot
-                        if (this.actionType == ShortcutItem.ACTION_INTENT_URI) {
-                            // 预设 payload 同步写入用户标记以兼容旧版 SystemUI
-                            this.actionPayload = ShortcutItem.syncUserMarker(this.actionPayload, preset.userId)
-                        }
+        PresetActionPickerDialog(
+            show = showNewShortcutPresetDialog,
+            onDismiss = { showNewShortcutPresetDialog = false },
+            onSelect = { preset ->
+                showNewShortcutPresetDialog = false
+                requestEditBackTrigger = 0
+                requestEditSaveTrigger = 0
+                requestEditTestTrigger = 0
+                editingItem = ShortcutItem(
+                    UUID.randomUUID().toString(),
+                    preset.title,
+                    preset.subtitle,
+                    preset.actionType,
+                    preset.actionPayload,
+                    preset.iconPackage,
+                    preset.iconGlyph,
+                    preset.tintColor,
+                    true,
+                    preset.glyphPadEnabled,
+                    preset.glyphPadColor,
+                    preset.glyphPadAlpha,
+                ).apply {
+                    userId = preset.userId
+                    shellUseRoot = preset.shellUseRoot
+                    if (this.actionType == ShortcutItem.ACTION_INTENT_URI) {
+                        // 预设 payload 同步写入用户标记以兼容旧版 SystemUI
+                        this.actionPayload = ShortcutItem.syncUserMarker(this.actionPayload, preset.userId)
                     }
-                    editingChildFolder = null
-                    editingChildReturnToEditor = false
-                    editingChildFolderIsNew = false
-                    isNewShortcut = true
-                    subPage = 2
-                },
-            )
-        }
+                }
+                editingChildFolder = null
+                editingChildReturnToEditor = false
+                editingChildFolderIsNew = false
+                isNewShortcut = true
+                subPage = 2
+            },
+        )
 
         // 恢复默认参数确认弹窗（置于 HyperOpenTheme 内以跟随深浅色）
-        if (showResetDefaultsDialog) {
-            AppConfirmDialog(
-                title = "恢复默认参数？",
-                message = "将重置全部外观、几何、物理、震动与等待时间等参数为出厂默认值，但保留当前配置的快捷项目。确定继续吗？",
-                dismissText = "取消",
-                confirmText = "恢复默认",
-                onDismiss = { showResetDefaultsDialog = false },
-                onConfirm = {
-                    showResetDefaultsDialog = false
-                    resetDefaults()
-                    Toast.makeText(ctx, "已恢复默认参数", Toast.LENGTH_SHORT).show()
-                },
-            )
-        }
+        AppConfirmDialog(
+            show = showResetDefaultsDialog,
+            title = "恢复默认参数？",
+            message = "将重置全部外观、几何、物理、震动与等待时间等参数为出厂默认值，但保留当前配置的快捷项目。确定继续吗？",
+            dismissText = "取消",
+            confirmText = "恢复默认",
+            onDismiss = { showResetDefaultsDialog = false },
+            onConfirm = {
+                showResetDefaultsDialog = false
+                resetDefaults()
+                Toast.makeText(ctx, "已恢复默认参数", Toast.LENGTH_SHORT).show()
+            },
+        )
 
         // 恢复预设快捷项目确认弹窗
-        if (showResetShortcutsDialog) {
-            AppConfirmDialog(
-                title = "恢复预设快捷项目？",
-                message = "将重置快捷项目列表为系统初始预设，您自定义添加或修改的快捷方式将被替换。其他外观与物理参数保持不变。此操作不可撤销，确定继续吗？",
-                dismissText = "取消",
-                confirmText = "恢复预设",
-                onDismiss = { showResetShortcutsDialog = false },
-                onConfirm = {
-                    showResetShortcutsDialog = false
-                    shortcuts.clear()
-                    shortcuts.addAll(HyperOpenConfig.getDefaultShortcuts())
-                    shortcutsTreeState.interactionState.clearSelection()
-                    persist()
-                    Toast.makeText(ctx, "已恢复预设快捷项目", Toast.LENGTH_SHORT).show()
-                },
-            )
-        }
+        AppConfirmDialog(
+            show = showResetShortcutsDialog,
+            title = "恢复预设快捷项目？",
+            message = "将重置快捷项目列表为系统初始预设，您自定义添加或修改的快捷方式将被替换。其他外观与物理参数保持不变。此操作不可撤销，确定继续吗？",
+            dismissText = "取消",
+            confirmText = "恢复预设",
+            onDismiss = { showResetShortcutsDialog = false },
+            onConfirm = {
+                showResetShortcutsDialog = false
+                shortcuts.clear()
+                shortcuts.addAll(HyperOpenConfig.getDefaultShortcuts())
+                shortcutsTreeState.interactionState.clearSelection()
+                persist()
+                Toast.makeText(ctx, "已恢复预设快捷项目", Toast.LENGTH_SHORT).show()
+            },
+        )
 
         // 退出排版预览保存确认弹窗
-        if (showLayoutSaveDialog) {
-            AppConfirmDialog(
-                title = "保存排版修改？",
-                message = "当前图标的排版（位置与顺序）尚未保存，退出前是否保存？",
-                dismissText = "放弃修改",
-                confirmText = "保存并退出",
-                onDismiss = { showLayoutSaveDialog = false },
-                onDismissButtonClick = {
-                    showLayoutSaveDialog = false
-                    previewViewRef?.discardLayoutChanges()
-                    subPage = 0
-                },
-                onConfirm = {
-                    showLayoutSaveDialog = false
-                    previewViewRef?.commitLayoutChanges()
-                    subPage = 0
-                },
-            )
-        }
+        AppConfirmDialog(
+            show = showLayoutSaveDialog,
+            title = "保存排版修改？",
+            message = "当前图标的排版（位置与顺序）尚未保存，退出前是否保存？",
+            dismissText = "放弃修改",
+            confirmText = "保存并退出",
+            onDismiss = { showLayoutSaveDialog = false },
+            onDismissButtonClick = {
+                showLayoutSaveDialog = false
+                previewViewRef?.discardLayoutChanges()
+                subPage = 0
+            },
+            onConfirm = {
+                showLayoutSaveDialog = false
+                previewViewRef?.commitLayoutChanges()
+                subPage = 0
+            },
+        )
 
-        if (showMarketUploadDialog) {
-            ConfigMarketUploadDialog(
-                profiles = configProfiles,
-                initialTargetProfileId = marketUploadInitialProfileId,
-                onDismiss = { showMarketUploadDialog = false },
-                onShortcutPackSideUploaded = { shortcutMarketRefreshTrigger++ },
-                onUploaded = { outcome ->
-                    showMarketUploadDialog = false
-                    marketRefreshTrigger++
-                    if (outcome.linkedShortcutPackId != null || outcome.authorUpdated) {
-                        shortcutMarketRefreshTrigger++
-                    }
-                    val msg = when {
-                        outcome.linkedShortcutPackId == null ->
-                            "上传成功，外观配置已直接上架配置市场"
-                        outcome.linkedShortcutPackReused ->
-                            "外观配置已直接上架；已自动复用快捷市场中的相同快捷包并关联"
-                        outcome.linkedShortcutPackStatus == "pending" ->
-                            "外观配置已直接上架；配套快捷包已提交审核，过审后配置详情将亮出关联入口"
-                        else ->
-                            "外观配置与配套快捷包均已直接上架并关联"
-                    }
-                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                },
-            )
-        }
+        ConfigMarketUploadDialog(
+            show = showMarketUploadDialog,
+            profiles = configProfiles,
+            initialTargetProfileId = marketUploadInitialProfileId,
+            onDismiss = { showMarketUploadDialog = false },
+            onShortcutPackSideUploaded = { shortcutMarketRefreshTrigger++ },
+            onUploaded = { outcome ->
+                showMarketUploadDialog = false
+                marketRefreshTrigger++
+                if (outcome.linkedShortcutPackId != null || outcome.authorUpdated) {
+                    shortcutMarketRefreshTrigger++
+                }
+                val msg = when {
+                    outcome.linkedShortcutPackId == null ->
+                        "上传成功，外观配置已直接上架配置市场"
+                    outcome.linkedShortcutPackReused ->
+                        "外观配置已直接上架；已自动复用快捷市场中的相同快捷包并关联"
+                    outcome.linkedShortcutPackStatus == "pending" ->
+                        "外观配置已直接上架；配套快捷包已提交审核，过审后配置详情将亮出关联入口"
+                    else ->
+                        "外观配置与配套快捷包均已直接上架并关联"
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            },
+        )
 
-        pendingSandboxImportRequest?.let { req ->
+        val (activeSandboxImportReq, showSandboxImportDialog, finishSandboxImportDialog) =
+            rememberAnimatedOverlayTarget(pendingSandboxImportRequest)
+        activeSandboxImportReq?.let { req ->
             val needsBackupSuggestion = activeConfigProfileId.isEmpty() || activeSyncStatus.isModified()
             ConfigMarketImportDialog(
+                show = showSandboxImportDialog,
                 request = req,
                 existingProfileNames = configProfiles.map { it.name }.toSet(),
                 localOffsetY = state.offsetY.toInt(),
                 softGlassSupported = softGlassSupported,
                 needsBackupSuggestion = needsBackupSuggestion,
                 onDismiss = { pendingSandboxImportRequest = null },
+                onDismissFinished = finishSandboxImportDialog,
                 onLinkedPackUnavailable = ::refreshAllMarkets,
                 onConfirmSaveToLibrary = { profileName, keepLocalOffsetY, applyImmediately, backupCurrentFirst, linkedShortcuts, linkedPackId ->
                     pendingSandboxImportRequest = null
@@ -2111,44 +2143,47 @@ fun HyperOpenApp(
             )
         }
 
-        if (showShortcutMarketUploadDialog) {
-            ShortcutMarketUploadDialog(
-                sourceShortcuts = shortcutUploadSourceItems,
-                allLocalShortcuts = shortcuts.map { it.copy() },
-                isSelectionMode = shortcutUploadFromMultiSelect,
-                onDismiss = { showShortcutMarketUploadDialog = false },
-                onUploaded = { result, authorUpdated ->
-                    showShortcutMarketUploadDialog = false
-                    shortcutMarketRefreshTrigger++
-                    if (authorUpdated) {
-                        marketRefreshTrigger++
-                    }
-                    if (shortcutUploadFromMultiSelect) {
-                        shortcutsTreeState.interactionState.clearSelection()
-                    }
-                    val targetNoun = if (result.shortcutPackItem?.isSingleShortcut == true) {
-                        "单个快捷方式"
-                    } else {
-                        "快捷包"
-                    }
-                    val msg = if (result.isPendingReview) {
-                        "${targetNoun}已提交审核（含高危动作或自定义图片），审核通过后将自动上架快捷市场"
-                    } else {
-                        "${targetNoun}上传成功，已直接上架快捷市场"
-                    }
-                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                },
-            )
-        }
+        ShortcutMarketUploadDialog(
+            show = showShortcutMarketUploadDialog,
+            sourceShortcuts = shortcutUploadSourceItems,
+            allLocalShortcuts = shortcuts.map { it.copy() },
+            isSelectionMode = shortcutUploadFromMultiSelect,
+            onDismiss = { showShortcutMarketUploadDialog = false },
+            onUploaded = { result, authorUpdated ->
+                showShortcutMarketUploadDialog = false
+                shortcutMarketRefreshTrigger++
+                if (authorUpdated) {
+                    marketRefreshTrigger++
+                }
+                if (shortcutUploadFromMultiSelect) {
+                    shortcutsTreeState.interactionState.clearSelection()
+                }
+                val targetNoun = if (result.shortcutPackItem?.isSingleShortcut == true) {
+                    "单个快捷方式"
+                } else {
+                    "快捷包"
+                }
+                val msg = if (result.isPendingReview) {
+                    "${targetNoun}已提交审核（含高危动作或自定义图片），审核通过后将自动上架快捷市场"
+                } else {
+                    "${targetNoun}上传成功，已直接上架快捷市场"
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            },
+        )
 
-        pendingSandboxShortcutImport?.let { (packSummary, packItems) ->
+        val (activeSandboxShortcutImport, showSandboxShortcutImportDialog, finishSandboxShortcutImportDialog) =
+            rememberAnimatedOverlayTarget(pendingSandboxShortcutImport)
+        activeSandboxShortcutImport?.let { (packSummary, packItems) ->
             val needsBackupSuggestion = activeConfigProfileId.isEmpty() || activeSyncStatus.isModified()
             ShortcutPackImportAllDialog(
+                show = showSandboxShortcutImportDialog,
                 summary = packSummary,
                 items = packItems,
                 currentShortcutCount = shortcuts.size,
                 needsBackupSuggestion = needsBackupSuggestion,
                 onDismiss = { pendingSandboxShortcutImport = null },
+                onDismissFinished = finishSandboxShortcutImportDialog,
                 onConfirm = { replaceExisting, backupCurrentFirst ->
                     pendingSandboxShortcutImport = null
                     importMarketShortcutPackAll(

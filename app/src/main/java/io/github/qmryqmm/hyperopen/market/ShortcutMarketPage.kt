@@ -48,6 +48,7 @@ import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
 import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutBubbleIcon
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -531,14 +532,13 @@ fun ShortcutMarketPage(
         }
     }
 
-    if (showServerSettings) {
-        MarketServerSettingsDialog(
-            onDismiss = { showServerSettings = false },
-            onAuthorUpdated = {
-                onAuthorUpdated()
-            },
-        )
-    }
+    MarketServerSettingsDialog(
+        show = showServerSettings,
+        onDismiss = { showServerSettings = false },
+        onAuthorUpdated = {
+            onAuthorUpdated()
+        },
+    )
 
     ShortcutPackDetailHost(
         detailTarget = selectedDetailItem,
@@ -558,10 +558,14 @@ fun ShortcutMarketPage(
         },
     )
 
-    pendingTestConfirmItem?.let { target ->
+    val (activeTestConfirmItem, showTestConfirmDialog, finishTestConfirmDialog) =
+        rememberAnimatedOverlayTarget(pendingTestConfirmItem)
+    activeTestConfirmItem?.let { target ->
         MarketShortcutTestConfirmDialog(
+            show = showTestConfirmDialog,
             item = target,
             onDismiss = { pendingTestConfirmItem = null },
+            onDismissFinished = finishTestConfirmDialog,
             onConfirm = {
                 pendingTestConfirmItem = null
                 target.executeAsync(

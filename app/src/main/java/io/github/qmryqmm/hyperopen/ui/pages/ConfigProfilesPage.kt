@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -61,13 +62,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import io.github.qmryqmm.hyperopen.config.ConfigProfile
 import io.github.qmryqmm.hyperopen.config.ConfigProfileStore
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.ui.components.MiuixDialogHost
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
+import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -75,6 +77,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -85,6 +88,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Close
@@ -107,6 +111,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -790,35 +796,37 @@ fun ConfigProfilesPage(
     }
 
     // 新建配置弹窗
-    if (showCreateDialog) {
-        val suggestedName = remember(profiles.size, currentLayoutLabel, currentMaterialLabel) {
-            suggestProfileName(currentLayoutLabel, currentMaterialLabel, profiles)
-        }
-        ProfileNameDialog(
-            title = "新建配置",
-            text = "以当前参数和快捷项目创建一份新配置。",
-            initialName = suggestedName,
-            existingNames = profiles.map { it.name }.toSet(),
-            confirmText = "创建",
-            onConfirm = { name ->
-                showCreateDialog = false
-                onCreateProfile(name)
-            },
-            onDismiss = { showCreateDialog = false },
-        )
+    val suggestedName = remember(profiles.size, currentLayoutLabel, currentMaterialLabel) {
+        suggestProfileName(currentLayoutLabel, currentMaterialLabel, profiles)
     }
+    ProfileNameDialog(
+        show = showCreateDialog,
+        title = "新建配置",
+        text = "以当前参数和快捷项目创建一份新配置。",
+        initialName = suggestedName,
+        existingNames = profiles.map { it.name }.toSet(),
+        confirmText = "创建",
+        onConfirm = { name ->
+            showCreateDialog = false
+            onCreateProfile(name)
+        },
+        onDismiss = { showCreateDialog = false },
+    )
 
     // 单卡「更多操作」菜单弹窗
-    actionSheetProfile?.let { profile ->
+    val (actionTarget, actionShow, actionDismissFinished) = rememberAnimatedOverlayTarget(actionSheetProfile)
+    actionTarget?.let { profile ->
         val latest = profiles.firstOrNull { it.id == profile.id } ?: profile
         val isActive = latest.id == activeProfileId
         val isModifiedActive = isActive && activeSyncStatus.isModified()
         ProfileActionDialog(
+            show = actionShow,
             profile = latest,
             isActive = isActive,
             isModifiedActive = isModifiedActive,
             softGlassSupported = softGlassSupported,
             onDismiss = { actionSheetProfile = null },
+            onDismissFinished = actionDismissFinished,
             onApply = {
                 actionSheetProfile = null
                 applyTargetProfile = latest
@@ -859,24 +867,27 @@ fun ConfigProfilesPage(
         } else {
             null
         }
-    if (renameTarget != null) {
+    val (activeRenameTarget, renameShow, renameDismissFinished) = rememberAnimatedOverlayTarget(renameTarget)
+    activeRenameTarget?.let { target ->
         val fromMultiSelect = renameSingleProfile == null
-        val otherNames = profiles.filter { it.id != renameTarget.id }.map { it.name }.toSet()
+        val otherNames = profiles.filter { it.id != target.id }.map { it.name }.toSet()
         ProfileNameDialog(
+            show = renameShow,
             title = "重命名配置",
-            text = "修改「${renameTarget.name}」在列表中的显示名称。",
-            initialName = renameTarget.name,
+            text = "修改「${target.name}」在列表中的显示名称。",
+            initialName = target.name,
             existingNames = otherNames,
             confirmText = "保存",
             onConfirm = { newName ->
                 renameSingleProfile = null
                 if (fromMultiSelect) selectionState.showRenameRequest = false
-                onRenameProfile(renameTarget.id, newName)
+                onRenameProfile(target.id, newName)
             },
             onDismiss = {
                 renameSingleProfile = null
                 if (fromMultiSelect) selectionState.showRenameRequest = false
             },
+            onDismissFinished = renameDismissFinished,
         )
     }
     LaunchedEffect(selectionState.showRenameRequest, renameTarget) {
@@ -886,10 +897,12 @@ fun ConfigProfilesPage(
     }
 
     // 应用 / 还原配置弹窗
-    applyTargetProfile?.let { profile ->
+    val (activeApplyTarget, applyShow, applyDismissFinished) = rememberAnimatedOverlayTarget(applyTargetProfile)
+    activeApplyTarget?.let { profile ->
         val isActiveRestore = profile.id == activeProfileId && activeSyncStatus.isModified()
         val needsBackupSuggestion = !isActiveRestore && (activeProfileId.isEmpty() || activeSyncStatus.isModified())
         ApplyProfileDialog(
+            show = applyShow,
             profile = profile,
             isActiveRestore = isActiveRestore,
             needsBackupSuggestion = needsBackupSuggestion,
@@ -899,12 +912,15 @@ fun ConfigProfilesPage(
                 onApplyProfile(profile, applyParams, applyShortcuts, backupCurrentFirst)
             },
             onDismiss = { applyTargetProfile = null },
+            onDismissFinished = applyDismissFinished,
         )
     }
 
     // 同步 / 覆盖更新弹窗
-    syncTargetProfile?.let { profile ->
+    val (activeSyncTarget, syncShow, syncDismissFinished) = rememberAnimatedOverlayTarget(syncTargetProfile)
+    activeSyncTarget?.let { profile ->
         ProfileSyncDialog(
+            show = syncShow,
             profile = profile,
             isActive = profile.id == activeProfileId,
             syncStatus = activeSyncStatus,
@@ -914,13 +930,16 @@ fun ConfigProfilesPage(
                 onSyncProfile(profile, syncParams, syncShortcuts, preserveSoftGlass)
             },
             onDismiss = { syncTargetProfile = null },
+            onDismissFinished = syncDismissFinished,
         )
     }
 
     // 导入预览确认弹窗
-    pendingImportPreview?.let { preview ->
+    val (activeImportPreview, importShow, importDismissFinished) = rememberAnimatedOverlayTarget(pendingImportPreview)
+    activeImportPreview?.let { preview ->
         val needsBackupSuggestion = activeProfileId.isEmpty() || activeSyncStatus.isModified()
         ImportPreviewDialog(
+            show = importShow,
             preview = preview,
             existingNames = profiles.map { it.name }.toSet(),
             softGlassSupported = softGlassSupported,
@@ -929,75 +948,49 @@ fun ConfigProfilesPage(
                 onCommitImport(preview, singleNameOverride, includeShortcuts, applyImmediately, backupCurrentFirst)
             },
             onDismiss = onDismissImportPreview,
+            onDismissFinished = importDismissFinished,
         )
     }
 
     // 配置库文件损坏恢复提示弹窗
-    if (showCorruptRecoveryDialog) {
-        Dialog(
-            onDismissRequest = { showCorruptRecoveryDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .padding(vertical = 16.dp),
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        text = "配置库文件已损坏并备份",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "检测到本地配置方案列表存储文件已损坏，系统已自动将其备份为 config_profiles.json.corrupt 并重置为空列表。当前正在生效的面板设置不受影响，您可点击「新建配置」将当前设置重新保存为方案。",
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            text = "我知道了",
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = { showCorruptRecoveryDialog = false },
-                        )
-                    }
-                }
-            }
-        }
+    MiuixDialogHost(
+        show = showCorruptRecoveryDialog,
+        title = "配置库文件已损坏并备份",
+        summary = "检测到本地配置方案列表存储文件已损坏，系统已自动将其备份为 config_profiles.json.corrupt 并重置为空列表。当前正在生效的面板设置不受影响，您可点击「新建配置」将当前设置重新保存为方案。",
+        onDismissRequest = { showCorruptRecoveryDialog = false },
+    ) {
+        TextButton(
+            text = "我知道了",
+            colors = ButtonDefaults.textButtonColorsPrimary(),
+            onClick = { showCorruptRecoveryDialog = false },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     // 导出弹窗
-    if (showExportDialog) {
-        var includeShortcuts by remember(exportTargetIds, profiles.size) { mutableStateOf(true) }
-        val exportLiveCurrent = profiles.isEmpty() && exportTargetIds == null
-        val dialogText = when {
-            exportLiveCurrent -> "当前列表为空，将直接导出正在生效的面板配置。"
-            exportTargetIds?.size == 1 -> "将导出配置「${exportSingleName ?: "所选配置"}」。"
-            exportTargetIds != null -> "将导出选中的 ${exportTargetIds!!.size} 份配置。"
-            else -> "将导出全部 ${profiles.size} 份配置。"
-        }
-        ConfigOptionDialog(
-            title = "导出配置",
-            text = dialogText,
-            optionTitle = "包含快捷项目",
-            optionSummary = "关闭后文件仅包含配置参数，不包含任何快捷项目。",
-            includeShortcuts = includeShortcuts,
-            onIncludeShortcutsChange = { includeShortcuts = it },
-            confirmText = "选择位置",
-            onConfirm = {
-                showExportDialog = false
-                onRequestExport(exportTargetIds, includeShortcuts, exportLiveCurrent)
-            },
-            onDismiss = { showExportDialog = false },
-        )
+    var exportIncludeShortcuts by remember(exportTargetIds, profiles.size) { mutableStateOf(true) }
+    val exportLiveCurrent = profiles.isEmpty() && exportTargetIds == null
+    val exportDialogText = when {
+        exportLiveCurrent -> "当前列表为空，将直接导出正在生效的面板配置。"
+        exportTargetIds?.size == 1 -> "将导出配置「${exportSingleName ?: "所选配置"}」。"
+        exportTargetIds != null -> "将导出选中的 ${exportTargetIds!!.size} 份配置。"
+        else -> "将导出全部 ${profiles.size} 份配置。"
     }
+    ConfigOptionDialog(
+        show = showExportDialog,
+        title = "导出配置",
+        text = exportDialogText,
+        optionTitle = "包含快捷项目",
+        optionSummary = "关闭后文件仅包含配置参数，不包含任何快捷项目。",
+        includeShortcuts = exportIncludeShortcuts,
+        onIncludeShortcutsChange = { exportIncludeShortcuts = it },
+        confirmText = "选择位置",
+        onConfirm = {
+            showExportDialog = false
+            onRequestExport(exportTargetIds, exportIncludeShortcuts, exportLiveCurrent)
+        },
+        onDismiss = { showExportDialog = false },
+    )
 
     // 删除确认弹窗（兼容单卡与多选）
     val pendingDeleteIds = deleteSingleIds
@@ -1006,74 +999,57 @@ fun ConfigProfilesPage(
         } else {
             null
         }
-    if (pendingDeleteIds != null) {
+    val (activeDeleteIds, deleteShow, deleteDismissFinished) = rememberAnimatedOverlayTarget(pendingDeleteIds)
+    activeDeleteIds?.let { ids ->
         val fromMultiSelect = deleteSingleIds == null
-        val includesActive = activeProfileId in pendingDeleteIds
-        val targetSingleName = if (pendingDeleteIds.size == 1) {
-            profiles.firstOrNull { it.id == pendingDeleteIds.first() }?.name
+        val includesActive = activeProfileId in ids
+        val targetSingleName = if (ids.size == 1) {
+            profiles.firstOrNull { it.id == ids.first() }?.name
         } else {
             null
         }
-        Dialog(
+        val baseText = if (targetSingleName != null) {
+            "将删除配置「$targetSingleName」，此操作不可撤销。"
+        } else {
+            "将删除 ${ids.size} 份配置，此操作不可撤销。"
+        }
+        val fullText = if (includesActive) {
+            "$baseText\n当前正在生效的面板设置不会被清空，仅从配置列表中移除。"
+        } else {
+            baseText
+        }
+        WindowDialog(
+            show = deleteShow,
+            title = if (targetSingleName != null) "删除配置？" else "删除所选配置？",
+            summary = fullText,
             onDismissRequest = {
                 deleteSingleIds = null
                 if (fromMultiSelect) selectionState.showDeleteRequest = false
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onDismissFinished = deleteDismissFinished,
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .padding(vertical = 16.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        text = if (targetSingleName != null) "删除配置？" else "删除所选配置？",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    val baseText = if (targetSingleName != null) {
-                        "将删除配置「$targetSingleName」，此操作不可撤销。"
-                    } else {
-                        "将删除 ${pendingDeleteIds.size} 份配置，此操作不可撤销。"
-                    }
-                    val fullText = if (includesActive) {
-                        "$baseText\n当前正在生效的面板设置不会被清空，仅从配置列表中移除。"
-                    } else {
-                        baseText
-                    }
-                    Text(
-                        text = fullText,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = {
-                                deleteSingleIds = null
-                                if (fromMultiSelect) selectionState.showDeleteRequest = false
-                            },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        TextButton(
-                            text = "删除",
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = {
-                                deleteSingleIds = null
-                                if (fromMultiSelect) selectionState.showDeleteRequest = false
-                                onDeleteProfiles(pendingDeleteIds)
-                            },
-                        )
-                    }
-                }
+                TextButton(
+                    text = "取消",
+                    onClick = {
+                        deleteSingleIds = null
+                        if (fromMultiSelect) selectionState.showDeleteRequest = false
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "删除",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        deleteSingleIds = null
+                        if (fromMultiSelect) selectionState.showDeleteRequest = false
+                        onDeleteProfiles(ids)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -1298,6 +1274,7 @@ private fun StatusActionChip(
 @Composable
 fun ConfigProfileMultiSelectBottomBar(
     floating: Boolean,
+    backdrop: LayerBackdrop? = null,
     profiles: List<ConfigProfile>,
     selectionState: ConfigProfileSelectionState,
     onCopy: () -> Unit,
@@ -1307,7 +1284,16 @@ fun ConfigProfileMultiSelectBottomBar(
     val hasSelection = selectionState.selectedIds.isNotEmpty()
     val renameEnabled = selectionState.selectedIds.size == 1
     if (floating) {
-        FloatingNavigationBar(showDivider = true) {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer
+        FloatingNavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(FloatingToolbarDefaults.CornerRadius),
+                tintColor = MiuixTheme.colorScheme.surfaceContainer,
+            ),
+            color = barColor,
+            showDivider = true,
+        ) {
             FloatingNavigationBarItem(
                 selected = false,
                 onClick = { selectionState.toggleAll(profiles) },
@@ -1343,7 +1329,16 @@ fun ConfigProfileMultiSelectBottomBar(
             )
         }
     } else {
-        NavigationBar(showDivider = true) {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface
+        NavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RectangleShape,
+                tintColor = MiuixTheme.colorScheme.surface,
+            ),
+            color = barColor,
+            showDivider = true,
+        ) {
             NavigationBarItem(
                 selected = false,
                 onClick = { selectionState.toggleAll(profiles) },
@@ -1383,11 +1378,13 @@ fun ConfigProfileMultiSelectBottomBar(
 
 @Composable
 private fun ProfileActionDialog(
+    show: Boolean = true,
     profile: ConfigProfile,
     isActive: Boolean,
     isModifiedActive: Boolean,
     softGlassSupported: Boolean,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onApply: () -> Unit,
     onSync: () -> Unit,
     onRename: () -> Unit,
@@ -1412,156 +1409,140 @@ private fun ProfileActionDialog(
     val expandedFolders = remember(profile.id, profile.updatedAt) {
         mutableStateMapOf<String, Boolean>()
     }
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = profile.name,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 580.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 16.dp),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (isActive) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = profile.name,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        ProfileBadge(
+                            text = if (isModifiedActive) "已修改" else "当前使用",
+                            textColor = if (isModifiedActive) Color(0xFFFAAD14) else MiuixTheme.colorScheme.primary,
+                            bgColor = if (isModifiedActive) Color(0x1FFAAD14) else MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
                         )
-                        if (isActive) {
-                            Spacer(Modifier.width(8.dp))
-                            ProfileBadge(
-                                text = if (isModifiedActive) "已修改" else "当前使用",
-                                textColor = if (isModifiedActive) Color(0xFFFAAD14) else MiuixTheme.colorScheme.primary,
-                                bgColor = if (isModifiedActive) Color(0x1FFAAD14) else MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            )
-                        }
                     }
                     Spacer(Modifier.height(6.dp))
-                    val shortcutMeta = if (profile.hasShortcuts) "${profile.shortcutCount} 个快捷项目" else "仅包含参数（不替换快捷项目）"
-                    val materialMeta = displayMaterialLabel(profile.materialLabel(), profile.materialStyle, softGlassSupported)
-                    Text(
-                        text = "${profile.layoutLabel()} · $materialMeta · ${profile.keyCount} 项参数 · $shortcutMeta",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Text(
-                        text = "创建于 ${formatProfileFullTime(profile.createdAt)} · 更新于 ${formatProfileFullTime(profile.updatedAt)}",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    if (!softGlassSupported && profile.materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS) {
-                        Spacer(Modifier.height(10.dp))
-                        SoftGlassNoticeBanner(
-                            "此配置原为柔光玻璃材质，当前设备不支持柔光玻璃；应用时将保留原档案并在本机转为高斯模糊+模糊半径补偿。",
-                        )
-                    }
                 }
-
-                if (profile.hasShortcuts && profile.shortcutCount > 0) {
+                val shortcutMeta = if (profile.hasShortcuts) "${profile.shortcutCount} 个快捷项目" else "仅包含参数（不替换快捷项目）"
+                val materialMeta = displayMaterialLabel(profile.materialLabel(), profile.materialStyle, softGlassSupported)
+                Text(
+                    text = "${profile.layoutLabel()} · $materialMeta · ${profile.keyCount} 项参数 · $shortcutMeta",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = "创建于 ${formatProfileFullTime(profile.createdAt)} · 更新于 ${formatProfileFullTime(profile.updatedAt)}",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                if (!softGlassSupported && profile.materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS) {
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showShortcuts = !showShortcuts }
-                            .padding(horizontal = 22.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "快捷项目清单 (${profile.shortcutCount})",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = if (showShortcuts) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (showShortcuts) {
-                        ProfileShortcutListPreview(
-                            shortcutItems = shortcutItems,
-                            folderChildrenByKey = folderChildrenByKey,
-                            expandedFolders = expandedFolders,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    }
+                    SoftGlassNoticeBanner(
+                        "此配置原为柔光玻璃材质，当前设备不支持柔光玻璃；应用时将保留原档案并在本机转为高斯模糊+模糊半径补偿。",
+                    )
                 }
+            }
 
-                Spacer(Modifier.height(6.dp))
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                Spacer(Modifier.height(4.dp))
-
-                ProfileMenuRow(
-                    icon = if (isModifiedActive) MiuixIcons.Undo else MiuixIcons.Ok,
-                    title = if (isModifiedActive) "还原为此配置" else "应用此配置",
-                    summary = if (isModifiedActive) "放弃未保存的改动，恢复到此方案状态" else "将此配置的参数或快捷项目设为当前生效",
-                    onClick = onApply,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.Update,
-                    title = "用当前配置覆盖更新",
-                    summary = "选择将当前参数和/或快捷项目写入此配置",
-                    onClick = onSync,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.Edit,
-                    title = "重命名",
-                    summary = "修改此配置在列表中的名称",
-                    onClick = onRename,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.Copy,
-                    title = "创建副本",
-                    summary = "在当前配置下方复制一份独立方案",
-                    onClick = onDuplicate,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.Share,
-                    title = "导出此配置",
-                    summary = "单独将此配置保存为 JSON 文件",
-                    onClick = onExport,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.UploadCloud,
-                    title = "上传到配置市场",
-                    summary = "脱敏校验后分享此配置到在线配置市场",
-                    onClick = onUploadToMarket,
-                )
-                ProfileMenuRow(
-                    icon = MiuixIcons.Delete,
-                    title = "删除配置",
-                    summary = "从配置列表中移除此方案",
-                    tint = Color(0xFFE94634),
-                    onClick = onDelete,
-                )
-
+            if (profile.hasShortcuts && profile.shortcutCount > 0) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.End,
+                        .clickable { showShortcuts = !showShortcuts }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(text = "关闭", onClick = onDismiss)
+                    Text(
+                        text = "快捷项目清单 (${profile.shortcutCount})",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (showShortcuts) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (showShortcuts) {
+                    ProfileShortcutListPreview(
+                        shortcutItems = shortcutItems,
+                        folderChildrenByKey = folderChildrenByKey,
+                        expandedFolders = expandedFolders,
+                    )
+                    Spacer(Modifier.height(6.dp))
                 }
             }
+
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(4.dp))
+
+            ProfileMenuRow(
+                icon = if (isModifiedActive) MiuixIcons.Undo else MiuixIcons.Ok,
+                title = if (isModifiedActive) "还原为此配置" else "应用此配置",
+                summary = if (isModifiedActive) "放弃未保存的改动，恢复到此方案状态" else "将此配置的参数或快捷项目设为当前生效",
+                onClick = onApply,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.Update,
+                title = "用当前配置覆盖更新",
+                summary = "选择将当前参数和/或快捷项目写入此配置",
+                onClick = onSync,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.Edit,
+                title = "重命名",
+                summary = "修改此配置在列表中的名称",
+                onClick = onRename,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.Copy,
+                title = "创建副本",
+                summary = "在当前配置下方复制一份独立方案",
+                onClick = onDuplicate,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.Share,
+                title = "导出此配置",
+                summary = "单独将此配置保存为 JSON 文件",
+                onClick = onExport,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.UploadCloud,
+                title = "上传到配置市场",
+                summary = "脱敏校验后分享此配置到在线配置市场",
+                onClick = onUploadToMarket,
+            )
+            ProfileMenuRow(
+                icon = MiuixIcons.Delete,
+                title = "删除配置",
+                summary = "从配置列表中移除此方案",
+                tint = Color(0xFFE94634),
+                onClick = onDelete,
+            )
+
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                text = "关闭",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1808,12 +1789,14 @@ private fun ProfileMenuRow(
 
 @Composable
 private fun ApplyProfileDialog(
+    show: Boolean = true,
     profile: ConfigProfile,
     isActiveRestore: Boolean,
     needsBackupSuggestion: Boolean,
     softGlassSupported: Boolean,
     onConfirm: (applyParams: Boolean, applyShortcuts: Boolean, backupCurrentFirst: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
     var applyParams by remember(profile.id) { mutableStateOf(true) }
     var applyShortcuts by remember(profile.id) { mutableStateOf(profile.hasShortcuts) }
@@ -1828,115 +1811,102 @@ private fun ApplyProfileDialog(
         softGlassSupported,
     )
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = if (isActiveRestore) "还原已保存配置" else "应用配置",
+        summary = if (isActiveRestore) {
+            "将当前面板恢复为「${profile.name}」上次保存时的状态，未保存的改动将被覆盖。"
+        } else {
+            "将「${profile.name}」应用到当前面板（${profile.layoutLabel()} · $materialDesc）。"
+        },
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = if (isActiveRestore) "还原已保存配置" else "应用配置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (isActiveRestore) {
-                        "将当前面板恢复为「${profile.name}」上次保存时的状态，未保存的改动将被覆盖。"
-                    } else {
-                        "将「${profile.name}」应用到当前面板（${profile.layoutLabel()} · $materialDesc）。"
+            if (profile.hasShortcuts) {
+                BasicComponent(
+                    title = "应用配置参数",
+                    summary = "应用 ${profile.keyCount} 项外观、布局、动效与触感参数；关闭后仅替换快捷项目，不改变当前参数与激活方案。",
+                    endActions = {
+                        Switch(
+                            checked = applyParams,
+                            onCheckedChange = { applyParams = it },
+                        )
                     },
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-                Spacer(Modifier.height(14.dp))
+                BasicComponent(
+                    title = "应用快捷项目",
+                    summary = "用此配置中的 ${profile.shortcutCount} 个快捷项目替换当前列表；关闭后保留当前快捷项目。",
+                    endActions = {
+                        Switch(
+                            checked = applyShortcuts,
+                            onCheckedChange = { applyShortcuts = it },
+                        )
+                    },
+                )
+            } else {
+                Text(
+                    text = "此配置仅包含 ${profile.keyCount} 项参数（不含快捷项目），应用时将保留当前快捷项目列表。",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(12.dp),
+                )
+            }
 
-                if (profile.hasShortcuts) {
-                    BasicComponent(
-                        title = "应用配置参数",
-                        summary = "应用 ${profile.keyCount} 项外观、布局、动效与触感参数；关闭后仅替换快捷项目，不改变当前参数与激活方案。",
-                        endActions = {
-                            Switch(
-                                checked = applyParams,
-                                onCheckedChange = { applyParams = it },
-                            )
-                        },
-                    )
-                    BasicComponent(
-                        title = "应用快捷项目",
-                        summary = "用此配置中的 ${profile.shortcutCount} 个快捷项目替换当前列表；关闭后保留当前快捷项目。",
-                        endActions = {
-                            Switch(
-                                checked = applyShortcuts,
-                                onCheckedChange = { applyShortcuts = it },
-                            )
-                        },
-                    )
-                } else {
-                    Text(
-                        text = "此配置仅包含 ${profile.keyCount} 项参数（不含快捷项目），应用时将保留当前快捷项目列表。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                            .padding(12.dp),
-                    )
-                }
+            if (softGlassDowngraded && applyParams) {
+                Spacer(Modifier.height(10.dp))
+                SoftGlassNoticeBanner(
+                    "此配置为柔光玻璃材质，当前设备不支持；应用参数时将自动转为高斯模糊并按磨砂浓度补偿模糊半径（原配置档案保持不变）。",
+                )
+            }
 
-                if (softGlassDowngraded && applyParams) {
-                    Spacer(Modifier.height(10.dp))
-                    SoftGlassNoticeBanner(
-                        "此配置为柔光玻璃材质，当前设备不支持；应用参数时将自动转为高斯模糊并按磨砂浓度补偿模糊半径（原配置档案保持不变）。",
-                    )
-                }
+            if (needsBackupSuggestion && (applyParams || finalApplyShortcuts)) {
+                Spacer(Modifier.height(10.dp))
+                BasicComponent(
+                    title = "切换前备份当前配置",
+                    summary = "当前生效设置尚未归档或有未保存改动，开启后先另存为新备份再应用。",
+                    endActions = {
+                        Switch(
+                            checked = backupCurrentFirst,
+                            onCheckedChange = { backupCurrentFirst = it },
+                        )
+                    },
+                )
+            }
 
-                if (needsBackupSuggestion && (applyParams || finalApplyShortcuts)) {
-                    Spacer(Modifier.height(10.dp))
-                    BasicComponent(
-                        title = "切换前备份当前配置",
-                        summary = "当前生效设置尚未归档或有未保存改动，开启后先另存为新备份再应用。",
-                        endActions = {
-                            Switch(
-                                checked = backupCurrentFirst,
-                                onCheckedChange = { backupCurrentFirst = it },
-                            )
-                        },
-                    )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val confirmEnabled = applyParams || finalApplyShortcuts
+                val confirmLabel = when {
+                    isActiveRestore && applyParams && finalApplyShortcuts -> "还原"
+                    isActiveRestore -> "部分还原"
+                    else -> "应用"
                 }
-
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    val confirmEnabled = applyParams || finalApplyShortcuts
-                    val confirmLabel = when {
-                        isActiveRestore && applyParams && finalApplyShortcuts -> "还原"
-                        isActiveRestore -> "部分还原"
-                        else -> "应用"
-                    }
-                    TextButton(text = "取消", onClick = onDismiss)
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = confirmLabel,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        enabled = confirmEnabled,
-                        onClick = { onConfirm(applyParams, finalApplyShortcuts, backupCurrentFirst) },
-                    )
-                }
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = confirmLabel,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = confirmEnabled,
+                    onClick = { onConfirm(applyParams, finalApplyShortcuts, backupCurrentFirst) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -1944,12 +1914,14 @@ private fun ApplyProfileDialog(
 
 @Composable
 private fun ProfileSyncDialog(
+    show: Boolean = true,
     profile: ConfigProfile,
     isActive: Boolean,
     syncStatus: ConfigProfileStore.ProfileSyncStatus,
     softGlassSupported: Boolean,
     onConfirm: (syncParams: Boolean, syncShortcuts: Boolean, preserveSoftGlassMetadata: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
     var syncParams by remember(profile.id) {
         mutableStateOf(
@@ -1973,80 +1945,68 @@ private fun ProfileSyncDialog(
     val showPreserveSoftGlass =
         !softGlassSupported && profile.materialStyle == HyperOpenConfig.MATERIAL_SOFT_GLASS && syncParams
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "更新配置",
+        summary = "选择要覆盖写入「${profile.name}」的当前设置内容：",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
+            BasicComponent(
+                title = "同步配置参数",
+                summary = "用当前调整好的外观、布局、动效与触感参数覆盖此配置。",
+                endActions = {
+                    Switch(
+                        checked = syncParams,
+                        onCheckedChange = { syncParams = it },
+                    )
+                },
+            )
+            if (showPreserveSoftGlass) {
+                BasicComponent(
+                    title = "保留原柔光玻璃材质标记",
+                    summary = "仅同步其余参数改动，保留原配置中的柔光玻璃材质与光学参数；关闭后将改写为高斯模糊。",
+                    endActions = {
+                        Switch(
+                            checked = preserveSoftGlass,
+                            onCheckedChange = { preserveSoftGlass = it },
+                        )
+                    },
+                )
+            }
+            BasicComponent(
+                title = "同步快捷项目",
+                summary = "用当前的快捷项目列表与顺序覆盖此配置。",
+                endActions = {
+                    Switch(
+                        checked = syncShortcuts,
+                        onCheckedChange = { syncShortcuts = it },
+                    )
+                },
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "更新配置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "选择要覆盖写入「${profile.name}」的当前设置内容：",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                TextButton(
+                    text = "更新覆盖",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = syncParams || syncShortcuts,
+                    onClick = { onConfirm(syncParams, syncShortcuts, showPreserveSoftGlass && preserveSoftGlass) },
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(14.dp))
-                BasicComponent(
-                    title = "同步配置参数",
-                    summary = "用当前调整好的外观、布局、动效与触感参数覆盖此配置。",
-                    endActions = {
-                        Switch(
-                            checked = syncParams,
-                            onCheckedChange = { syncParams = it },
-                        )
-                    },
-                )
-                if (showPreserveSoftGlass) {
-                    BasicComponent(
-                        title = "保留原柔光玻璃材质标记",
-                        summary = "仅同步其余参数改动，保留原配置中的柔光玻璃材质与光学参数；关闭后将改写为高斯模糊。",
-                        endActions = {
-                            Switch(
-                                checked = preserveSoftGlass,
-                                onCheckedChange = { preserveSoftGlass = it },
-                            )
-                        },
-                    )
-                }
-                BasicComponent(
-                    title = "同步快捷项目",
-                    summary = "用当前的快捷项目列表与顺序覆盖此配置。",
-                    endActions = {
-                        Switch(
-                            checked = syncShortcuts,
-                            onCheckedChange = { syncShortcuts = it },
-                        )
-                    },
-                )
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(text = "取消", onClick = onDismiss)
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = "更新覆盖",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        enabled = syncParams || syncShortcuts,
-                        onClick = { onConfirm(syncParams, syncShortcuts, showPreserveSoftGlass && preserveSoftGlass) },
-                    )
-                }
             }
         }
     }
@@ -2054,12 +2014,14 @@ private fun ProfileSyncDialog(
 
 @Composable
 private fun ImportPreviewDialog(
+    show: Boolean = true,
     preview: ConfigProfileStore.ImportPreview,
     existingNames: Set<String>,
     softGlassSupported: Boolean,
     needsBackupSuggestion: Boolean,
     onConfirm: (singleNameOverride: String, includeShortcuts: Boolean, applyImmediately: Boolean, backupCurrentFirst: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
     val firstCandidate = preview.candidates.firstOrNull()
     var singleName by remember(preview) { mutableStateOf(firstCandidate?.name.orEmpty()) }
@@ -2072,27 +2034,18 @@ private fun ImportPreviewDialog(
     val skippedKeyCount = remember(preview) { preview.totalSkippedKeyCount() }
     val highRiskShortcuts = remember(preview) { preview.collectHighRiskShortcuts() }
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = if (preview.isBundle) "确认导入配置包" else "确认导入配置",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 540.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = if (preview.isBundle) "确认导入配置包" else "确认导入配置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
 
                 if (!preview.isBundle && firstCandidate != null) {
                     val shortcutDesc = if (firstCandidate.hasShortcuts) {
@@ -2316,10 +2269,13 @@ private fun ImportPreviewDialog(
                 Spacer(Modifier.height(20.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(text = "取消", onClick = onDismiss)
-                    Spacer(Modifier.width(10.dp))
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
                     val confirmEnabled = preview.isBundle || singleName.isNotBlank()
                     TextButton(
                         text = "确认导入",
@@ -2330,15 +2286,16 @@ private fun ImportPreviewDialog(
                             val finalBackup = finalApply && needsBackupSuggestion && backupCurrentFirst
                             onConfirm(singleName.trim(), includeShortcuts, finalApply, finalBackup)
                         },
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
         }
     }
 }
 
 @Composable
 private fun ProfileNameDialog(
+    show: Boolean = true,
     title: String,
     text: String,
     confirmText: String,
@@ -2346,70 +2303,67 @@ private fun ProfileNameDialog(
     existingNames: Set<String> = emptySet(),
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     var name by remember(initialName) { mutableStateOf(initialName.take(ConfigProfileStore.MAX_NAME_LENGTH)) }
     val trimmed = name.trim()
     val isDuplicate = trimmed.isNotEmpty() && trimmed in existingNames
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = title,
+        summary = text,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = {
+            if (!show) {
+                mounted = false
+                onDismissFinished()
+            }
+        },
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .padding(vertical = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = name,
+                onValueChange = { name = it.take(ConfigProfileStore.MAX_NAME_LENGTH) },
+                label = "配置名称（最多 ${ConfigProfileStore.MAX_NAME_LENGTH} 字）",
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (name.isNotBlank()) onConfirm(name.trim())
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (isDuplicate) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    text = "列表中已有同名配置，建议区分命名",
+                    fontSize = 12.sp,
+                    color = Color(0xFFFAAD14),
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = text,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(18.dp))
-                TextField(
-                    value = name,
-                    onValueChange = { name = it.take(ConfigProfileStore.MAX_NAME_LENGTH) },
-                    label = "配置名称（最多 ${ConfigProfileStore.MAX_NAME_LENGTH} 字）",
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (name.isNotBlank()) onConfirm(name.trim())
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                TextButton(
+                    text = confirmText,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = name.isNotBlank(),
+                    onClick = { onConfirm(name.trim()) },
+                    modifier = Modifier.weight(1f),
                 )
-                if (isDuplicate) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "列表中已有同名配置，建议区分命名",
-                        fontSize = 12.sp,
-                        color = Color(0xFFFAAD14),
-                    )
-                }
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(text = "取消", onClick = onDismiss)
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = confirmText,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        enabled = name.isNotBlank(),
-                        onClick = { onConfirm(name.trim()) },
-                    )
-                }
             }
         }
     }
@@ -2417,6 +2371,7 @@ private fun ProfileNameDialog(
 
 @Composable
 private fun ConfigOptionDialog(
+    show: Boolean = true,
     title: String,
     text: String,
     optionTitle: String,
@@ -2426,54 +2381,51 @@ private fun ConfigOptionDialog(
     confirmText: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
 ) {
-    Dialog(
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
+    WindowDialog(
+        show = show,
+        title = title,
+        summary = text,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = {
+            if (!show) {
+                mounted = false
+                onDismissFinished()
+            }
+        },
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .padding(vertical = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = text,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(14.dp))
-                BasicComponent(
-                    title = optionTitle,
-                    summary = optionSummary,
-                    endActions = {
-                        Switch(
-                            checked = includeShortcuts,
-                            onCheckedChange = onIncludeShortcutsChange,
-                        )
-                    },
-                )
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(text = "取消", onClick = onDismiss)
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = confirmText,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = onConfirm,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            BasicComponent(
+                title = optionTitle,
+                summary = optionSummary,
+                endActions = {
+                    Switch(
+                        checked = includeShortcuts,
+                        onCheckedChange = onIncludeShortcutsChange,
                     )
-                }
+                },
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = confirmText,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

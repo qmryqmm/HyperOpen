@@ -61,8 +61,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.MiuixIconRegistry
 import io.github.qmryqmm.hyperopen.ui.RemixIconRegistry
@@ -74,7 +72,6 @@ import io.github.qmryqmm.hyperopen.view.IconGlyphFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -87,6 +84,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
  * 快捷方式动作与图标选择弹窗集合：
@@ -495,44 +493,40 @@ val PRESET_ACTIONS = listOf(
 /** 常用快捷方式预设选择弹窗（支持可选过滤器）。 */
 @Composable
 fun PresetActionPickerDialog(
+    show: Boolean = true,
     onDismiss: () -> Unit,
     onSelect: (PresetAction) -> Unit,
     /** 可选过滤器（如添加文件夹子项时排除 FOLDER，避免嵌套） */
     filter: ((PresetAction) -> Boolean)? = null,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val presets = if (filter == null) PRESET_ACTIONS else PRESET_ACTIONS.filter(filter)
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = "新建快捷方式",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { if (!show) mounted = false },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            Column(
+            Text(
+                text = "提供丰富预选常用动作，轻触即可自动填充配置",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "新建快捷方式",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "提供丰富预选常用动作，轻触即可自动填充配置",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 480.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
                     items(presets) { action ->
                         val vector = remember(action.iconGlyph) {
                             if (RemixIconRegistry.isRemixIcon(action.iconGlyph)) {
@@ -614,17 +608,12 @@ fun PresetActionPickerDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = onDismiss,
-                    )
-                }
-            }
+            Spacer(Modifier.height(12.dp))
+            TextButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -852,10 +841,16 @@ private fun AppPickerRowIcon(
 /** 已安装应用选择弹窗（支持按用户/系统/双开分组筛选与搜索）。 */
 @Composable
 fun AppListPickerDialog(
+    show: Boolean = true,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     includeSecondaryUsers: Boolean = false,
     onSelectApp: (pkg: String, name: String, userId: Int) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val ctx = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var filterTab by remember { mutableIntStateOf(0) } // 0=全部, 1=用户应用, 2=系统应用, 3=双开/分身
@@ -904,36 +899,32 @@ fun AppListPickerDialog(
         base
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = "选择应用程序",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = {
+            if (!show) {
+                mounted = false
+                onDismissFinished()
+            }
+        },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                Text(
-                    text = "选择应用程序",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = if (includeSecondaryUsers) {
-                        "选取应用作为启动目标（含双开 / 工作资料应用）"
-                    } else {
-                        "选取应用作为快捷图标"
-                    },
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+            Text(
+                text = if (includeSecondaryUsers) {
+                    "选取应用作为启动目标（含双开 / 工作资料应用）"
+                } else {
+                    "选取应用作为快捷图标"
+                },
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
                 TabRow(
                     tabs = tabs,
                     selectedTabIndex = activeTab,
@@ -1042,7 +1033,6 @@ fun AppListPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
         }
     }
 }
@@ -1056,9 +1046,14 @@ data class ActivityInfoItem(
 /** 应用 → 活动列表两级选择器：点活动直接填入 目标组件/目标包名（含次级空间回退） */
 @Composable
 fun ActivityPickerDialog(
+    show: Boolean = true,
     onDismiss: () -> Unit,
     onPick: (pkg: String, cls: String, appName: String, userId: Int) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val ctx = LocalContext.current
     var selectedApp by remember { mutableStateOf<AppInfoItem?>(null) }
     var appSearch by remember { mutableStateOf("") }
@@ -1176,34 +1171,52 @@ fun ActivityPickerDialog(
         base
     }
 
-    Dialog(
+    val app = selectedApp
+    val sheetTitle = if (app == null) {
+        "选择应用程序"
+    } else if (app.userId > 0 && app.userLabel.isNotBlank()) {
+        "${app.appName} (${app.userLabel})"
+    } else {
+        app.appName
+    }
+    WindowBottomSheet(
+        show = show,
+        title = sheetTitle,
+        startAction = if (app != null) {
+            {
+                IconButton(
+                    onClick = {
+                        selectedApp = null
+                        activities = emptyList()
+                        isFallbackLauncherActs = false
+                        actSearch = ""
+                    },
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Back,
+                        contentDescription = "返回应用列表",
+                        tint = MiuixTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+        } else {
+            null
+        },
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { if (!show) mounted = false },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                val app = selectedApp
-                if (app == null) {
-                    Text(
-                        text = "选择应用程序",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "点击应用查看其活动列表，点活动直接填入组件参数",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+            if (app == null) {
+                Text(
+                    text = "点击应用查看其活动列表，点活动直接填入组件参数",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
                     TabRow(
                         tabs = appTabs,
                         selectedTabIndex = activeAppTab,
@@ -1307,31 +1320,6 @@ fun ActivityPickerDialog(
                         }
                     }
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            text = "← 返回",
-                            onClick = {
-                                selectedApp = null
-                                activities = emptyList()
-                                isFallbackLauncherActs = false
-                                actSearch = ""
-                            },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (app.userId > 0 && app.userLabel.isNotBlank()) {
-                                "${app.appName} (${app.userLabel})"
-                            } else {
-                                app.appName
-                            },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                     Text(
                         text = if (isFallbackLauncherActs) {
                             "该空间仅列出公开入口活动（共 ${activities.size} 个）；内部类名可返回手动填写"
@@ -1431,7 +1419,6 @@ fun ActivityPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
         }
     }
 }
@@ -1441,10 +1428,15 @@ fun ActivityPickerDialog(
 /** Miuix 与 Glass 精选矢量图标选择弹窗。 */
 @Composable
 fun MiuixIconPickerDialog(
+    show: Boolean = true,
     currentIconWithWeight: String,
     onDismiss: () -> Unit,
     onSelectIcon: (String) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val initialWeight = remember(currentIconWithWeight) {
         MiuixIconRegistry.iconWeightFromKey(currentIconWithWeight)
     }
@@ -1470,32 +1462,23 @@ fun MiuixIconPickerDialog(
         else sourceNames.filter { it.contains(searchQuery, ignoreCase = true) }
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = "选择矢量图标",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { if (!show) mounted = false },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                Text(
-                    text = "选择矢量图标",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "支持 Miuix 完整库与 Glass 精选，并可调节线条粗细",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+            Text(
+                text = "支持 Miuix 完整库与 Glass 精选，并可调节线条粗细",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
 
                 Text(
                     text = "图标风格",
@@ -1606,7 +1589,6 @@ fun MiuixIconPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
         }
     }
 }
@@ -1616,10 +1598,15 @@ fun MiuixIconPickerDialog(
 /** Remix Icon 快捷矢量图标选择弹窗。 */
 @Composable
 fun RemixIconPickerDialog(
+    show: Boolean = true,
     currentIconKey: String,
     onDismiss: () -> Unit,
     onSelectIcon: (String) -> Unit,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("全部") }
 
@@ -1646,32 +1633,23 @@ fun RemixIconPickerDialog(
         }
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = "选择 Remix Icon 快捷图标",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { if (!show) mounted = false },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                Text(
-                    text = "选择 Remix Icon 快捷图标",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "精选 128 款最高频锁屏动作与硬件开关图标，支持纯白与底垫交融渲染",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+            Text(
+                text = "精选 128 款最高频锁屏动作与硬件开关图标，支持纯白与底垫交融渲染",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
 
                 // 分类切换标签
                 TabRow(
@@ -1755,7 +1733,6 @@ fun RemixIconPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
         }
     }
 }

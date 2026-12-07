@@ -2,6 +2,7 @@ package io.github.qmryqmm.hyperopen.ui.pages
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,16 +10,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutListInteractionState
 import io.github.qmryqmm.hyperopen.ui.components.ShortcutRowNode
 import io.github.qmryqmm.hyperopen.ui.components.duplicateShortcut
+import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
 import io.github.qmryqmm.hyperopen.ui.components.rememberShortcutListInteractionState
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.FloatingToolbarDefaults
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Copy
@@ -26,6 +32,7 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.MoveFile
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.UUID
 
 /**
@@ -644,6 +651,7 @@ fun rememberShortcutsTreeState(
 @Composable
 fun ShortcutMultiSelectBottomBar(
     floating: Boolean,
+    backdrop: LayerBackdrop? = null,
     isAllSelected: Boolean,
     hasSelection: Boolean,
     onSelectAll: () -> Unit,
@@ -654,7 +662,14 @@ fun ShortcutMultiSelectBottomBar(
     onCancel: () -> Unit,
 ) {
     if (floating) {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer
         FloatingNavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(FloatingToolbarDefaults.CornerRadius),
+                tintColor = MiuixTheme.colorScheme.surfaceContainer,
+            ),
+            color = barColor,
             showDivider = true,
         ) {
             FloatingNavigationBarItem(
@@ -699,7 +714,14 @@ fun ShortcutMultiSelectBottomBar(
             )
         }
     } else {
+        val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface
         NavigationBar(
+            modifier = rememberBarBlurModifier(
+                backdrop = backdrop,
+                shape = RectangleShape,
+                tintColor = MiuixTheme.colorScheme.surface,
+            ),
+            color = barColor,
             showDivider = true,
         ) {
             NavigationBarItem(

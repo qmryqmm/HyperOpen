@@ -41,12 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
@@ -58,6 +55,7 @@ import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.UploadCloud
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -388,10 +386,15 @@ fun MarketRiskWarningBox(
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun MarketServerSettingsDialog(
+    show: Boolean = true,
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit = {},
     onAuthorUpdated: () -> Unit = {},
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show && !mounted) mounted = true
+    if (!mounted) return
+
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var testing by remember { mutableStateOf(false) }
@@ -436,34 +439,24 @@ fun MarketServerSettingsDialog(
         }
     }
 
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "创作者身份与市场设置",
         onDismissRequest = { if (!testing && !isUpdatingAuthor) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { if (!show) mounted = false },
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 650.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = "创作者身份与市场设置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "仅影响模块设置页内的在线市场请求，绝不写入系统配置或传递给 SystemUI。",
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+            Text(
+                text = "仅影响模块设置页内的在线市场请求，绝不写入系统配置或传递给 SystemUI。",
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
                 Spacer(Modifier.height(16.dp))
 
                 Text(
@@ -652,7 +645,6 @@ fun MarketServerSettingsDialog(
                         onClick = onDismiss,
                     )
                 }
-            }
         }
     }
 }
@@ -660,70 +652,56 @@ fun MarketServerSettingsDialog(
 /** 举报条目弹窗（Stage 2/3 共用）。 */
 @Composable
 fun MarketReportDialog(
+    show: Boolean = true,
     itemName: String,
     isSubmitting: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onSubmit: (reason: String) -> Unit,
 ) {
     var reason by remember(itemName) { mutableStateOf("") }
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "举报条目",
+        summary = "若「$itemName」包含恶意脚本、失效内容或违规信息，可提交举报说明。",
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .padding(vertical = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = "举报条目",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = reason,
+                onValueChange = { reason = it.take(300) },
+                label = "举报原因（可选，最多 300 字）",
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (!errorMessage.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                MarketBannerBox(
+                    text = errorMessage,
+                    textColor = MARKET_COLOR_RED,
+                    bgColor = MARKET_COLOR_RED_BG,
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "若「$itemName」包含恶意脚本、失效内容或违规信息，可提交举报说明。",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "取消",
+                    enabled = !isSubmitting,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(12.dp))
-                TextField(
-                    value = reason,
-                    onValueChange = { reason = it.take(300) },
-                    label = "举报原因（可选，最多 300 字）",
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
+                TextButton(
+                    text = if (isSubmitting) "提交中..." else "提交举报",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = !isSubmitting,
+                    onClick = { onSubmit(reason.trim()) },
+                    modifier = Modifier.weight(1f),
                 )
-                if (!errorMessage.isNullOrBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    MarketBannerBox(
-                        text = errorMessage,
-                        textColor = MARKET_COLOR_RED,
-                        bgColor = MARKET_COLOR_RED_BG,
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        text = "取消",
-                        enabled = !isSubmitting,
-                        onClick = onDismiss,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = if (isSubmitting) "提交中..." else "提交举报",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        enabled = !isSubmitting,
-                        onClick = { onSubmit(reason.trim()) },
-                    )
-                }
             }
         }
     }
@@ -732,61 +710,47 @@ fun MarketReportDialog(
 /** 作者使用本机 manageToken 撤回删除确认弹窗（Stage 2/3 共用）。 */
 @Composable
 fun MarketDeleteConfirmDialog(
+    show: Boolean = true,
     itemName: String,
     isDeleting: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onConfirm: () -> Unit,
 ) {
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "撤回并删除已上传条目？",
+        summary = "将使用本机保存的管理凭证从市场中永久移除「$itemName」，此操作不可撤销。",
         onDismissRequest = { if (!isDeleting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .padding(vertical = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = "撤回并删除已上传条目？",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (!errorMessage.isNullOrBlank()) {
+                MarketBannerBox(
+                    text = errorMessage,
+                    textColor = MARKET_COLOR_RED,
+                    bgColor = MARKET_COLOR_RED_BG,
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "将使用本机保存的管理凭证从市场中永久移除「$itemName」，此操作不可撤销。",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                if (!errorMessage.isNullOrBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    MarketBannerBox(
-                        text = errorMessage,
-                        textColor = MARKET_COLOR_RED,
-                        bgColor = MARKET_COLOR_RED_BG,
-                    )
-                }
                 Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        text = "取消",
-                        enabled = !isDeleting,
-                        onClick = onDismiss,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    TextButton(
-                        text = if (isDeleting) "删除中..." else "确认删除",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        enabled = !isDeleting,
-                        onClick = onConfirm,
-                    )
-                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "取消",
+                    enabled = !isDeleting,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = if (isDeleting) "删除中..." else "确认删除",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = !isDeleting,
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

@@ -47,14 +47,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.qmryqmm.hyperopen.BuildConfig
 import io.github.qmryqmm.hyperopen.config.ConfigBackup
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.ui.components.APP_PULL_TO_REFRESH_TEXTS
 import io.github.qmryqmm.hyperopen.ui.components.MiuixLoadingRow
+import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -80,6 +79,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * 配置市场页面状态持有者：提升到 HyperOpenApp 顶层后，
@@ -516,22 +517,24 @@ fun ConfigMarketPage(
         }
     }
 
-    if (showServerSettings) {
-        MarketServerSettingsDialog(
-            onDismiss = { showServerSettings = false },
-            onAuthorUpdated = {
-                onAuthorUpdated()
-            },
-        )
-    }
+    MarketServerSettingsDialog(
+        show = showServerSettings,
+        onDismiss = { showServerSettings = false },
+        onAuthorUpdated = {
+            onAuthorUpdated()
+        },
+    )
 
-    selectedDetailItem?.let { item ->
+    val (activeDetailItem, showDetailSheet, finishDetailSheet) = rememberAnimatedOverlayTarget(selectedDetailItem)
+    activeDetailItem?.let { item ->
         ConfigMarketDetailDialog(
+            show = showDetailSheet,
             item = item,
             softGlassSupported = softGlassSupported,
             isOwnedLocally = isOwnedLocally(item),
             currentShortcuts = currentShortcuts,
             onDismiss = { selectedDetailItem = null },
+            onDismissFinished = finishDetailSheet,
             onEnterSandbox = { preview ->
                 selectedDetailItem = null
                 onEnterSandboxPreview(preview)
@@ -591,14 +594,17 @@ fun ConfigMarketPage(
         },
     )
 
-    importRequest?.let { req ->
+    val (activeImportReq, showImportDialog, finishImportDialog) = rememberAnimatedOverlayTarget(importRequest)
+    activeImportReq?.let { req ->
         ConfigMarketImportDialog(
+            show = showImportDialog,
             request = req,
             existingProfileNames = existingProfileNames,
             localOffsetY = localOffsetY,
             softGlassSupported = softGlassSupported,
             needsBackupSuggestion = needsBackupSuggestion,
             onDismiss = { importRequest = null },
+            onDismissFinished = finishImportDialog,
             onLinkedPackUnavailable = { loadFirstPage() },
             onConfirmSaveToLibrary = { profileName, keepLocalOffsetY, applyImmediately, backupCurrentFirst, linkedShortcuts, linkedPackId ->
                 importRequest = null
@@ -627,12 +633,15 @@ fun ConfigMarketPage(
         )
     }
 
-    reportTarget?.let { target ->
+    val (activeReportTarget, showReportDialog, finishReportDialog) = rememberAnimatedOverlayTarget(reportTarget)
+    activeReportTarget?.let { target ->
         MarketReportDialog(
+            show = showReportDialog,
             itemName = target.name,
             isSubmitting = isReporting,
             errorMessage = reportError,
             onDismiss = { if (!isReporting) reportTarget = null },
+            onDismissFinished = finishReportDialog,
             onSubmit = { reason ->
                 isReporting = true
                 reportError = null
@@ -660,12 +669,15 @@ fun ConfigMarketPage(
         )
     }
 
-    deleteTarget?.let { target ->
+    val (activeDeleteTarget, showDeleteDialog, finishDeleteDialog) = rememberAnimatedOverlayTarget(deleteTarget)
+    activeDeleteTarget?.let { target ->
         MarketDeleteConfirmDialog(
+            show = showDeleteDialog,
             itemName = target.name,
             isDeleting = isDeleting,
             errorMessage = deleteError,
             onDismiss = { if (!isDeleting) deleteTarget = null },
+            onDismissFinished = finishDeleteDialog,
             onConfirm = {
                 val token = MarketSettings.getManageToken(ctx, MarketSettings.KIND_CONFIG, target.id)
                 val canDeleteByAuthor = localAuthorId != null && target.authorId == localAuthorId
@@ -995,11 +1007,13 @@ private fun ConfigMarketItemCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConfigMarketDetailDialog(
+    show: Boolean = true,
     item: MarketConfigSummary,
     softGlassSupported: Boolean,
     isOwnedLocally: Boolean,
     currentShortcuts: List<ShortcutItem>,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit = {},
     onEnterSandbox: (MarketSandboxPreview) -> Unit,
     onOpenImport: (ConfigMarketImportMode, MarketConfigDetail) -> Unit,
     onOpenLinkedShortcutPack: (MarketShortcutPackDetail) -> Unit,
@@ -1150,45 +1164,30 @@ private fun ConfigMarketDetailDialog(
         }
     }
 
-    Dialog(
+    WindowBottomSheet(
+        show = show,
+        title = item.name,
+        allowDismiss = !busy,
+        endAction = if (isOwnedLocally) {
+            {
+                MarketBadgePill(
+                    text = "本机上传",
+                    textColor = primary,
+                    bgColor = primary.copy(alpha = 0.14f),
+                )
+            }
+        } else null,
         onDismissRequest = { if (!busy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = onDismissFinished,
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 640.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = item.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (isOwnedLocally) {
-                        Spacer(Modifier.width(8.dp))
-                        MarketBadgePill(
-                            text = "本机上传",
-                            textColor = primary,
-                            bgColor = primary.copy(alpha = 0.14f),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                MarketAuthorBadgeRow(
+            MarketAuthorBadgeRow(
                     author = item.author,
                     isOfficial = item.authorIsOfficial,
                     badgeLabel = item.authorBadgeLabel,
@@ -1461,13 +1460,13 @@ private fun ConfigMarketDetailDialog(
                         onClick = onDismiss,
                     )
                 }
-            }
         }
     }
 
     val linkedPack = item.linkedShortcutPack
-    if (showPreviewModeDialog && linkedPack != null) {
+    if (linkedPack != null) {
         ConfigPreviewModeDialog(
+            show = showPreviewModeDialog,
             linkedPack = linkedPack,
             onDismiss = { showPreviewModeDialog = false },
             onSelectConfigOnly = {
@@ -1487,6 +1486,7 @@ private class LinkedPackPreviewException(cause: Throwable) : Exception(cause)
 /** 关联配套快捷包时的沙箱预览模式选择弹窗。 */
 @Composable
 private fun ConfigPreviewModeDialog(
+    show: Boolean = true,
     linkedPack: MarketLinkedShortcutPack,
     onDismiss: () -> Unit,
     onSelectConfigOnly: () -> Unit,
@@ -1494,30 +1494,13 @@ private fun ConfigPreviewModeDialog(
 ) {
     val primary = MiuixTheme.colorScheme.primary
     val packName = linkedPack.name.ifBlank { "配套快捷方式" }
-    Dialog(
+    WindowDialog(
+        show = show,
+        title = "选择预览方式",
+        summary = "该配置关联了配套快捷包，请选择纯内存沙箱预览使用的快捷方式：",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = "选择预览方式",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "该配置关联了配套快捷包，请选择纯内存沙箱预览使用的快捷方式：",
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(14.dp))
+        Column {
 
                 Column(
                     modifier = Modifier
@@ -1589,7 +1572,6 @@ private fun ConfigPreviewModeDialog(
                         onClick = onDismiss,
                     )
                 }
-            }
         }
     }
 }
