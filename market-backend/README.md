@@ -12,7 +12,7 @@
 - `src/cache.js`：Cloudflare `caches.default` 公开列表/详情边缘缓存与管理写操作主动失效
 - `src/formatters.js`：作者、配置与快捷项 D1 行序列化格式化
 - `src/routes/`：`authors.js`、`configs.js`、`shortcuts.js`、`common.js`（自删与举报）与 `admin.js`
-- `src/validator.js`：配置白名单（120 键，纯外观化校验并剥离快捷方式）、快捷项规范化、`base64:` 图片魔数校验与高危动作检测
+- `src/validator.js`：配置白名单（123 键，纯外观化校验并剥离快捷方式）、快捷项规范化、`base64:` 图片魔数校验与高危动作检测
 - `src/admin.js`：`/admin` 单页审核台与作者管理 HTML/CSS/JS
 - `test/validator.test.mjs` & `test/worker.test.mjs`：前后端一致性校验及端到端内存 SQLite Worker 集成测试
 
@@ -75,7 +75,7 @@
 - **自动审核分流规则**：
   - **配置市场纯外观化**：服务端强制剥离顶层 `shortcuts` 与 `values.shortcuts_json`，仅校验保存纯外观白名单参数 JSON，校验通过后一律直接设为 `approved` 上架。
   - **快捷方式包**：所有上传均由服务端全权解析与重算，**不信任客户端自报标签**。
-    - 若递归检测到任意高危动作（`SHELL`、`BROADCAST`、`ACTIVITY` 且 `useRoot=true`、`userId > 0`、或高风险 `INTENT_URI`）→ 标记 `reviewReasons` 含 `root_action`，状态进入 `pending`。
+    - 若递归检测到任意高危动作或受限项（`SHELL`、`BROADCAST`、`ACTIVITY` 且 `useRoot=true`、`userId > 0`、高风险 `INTENT_URI`，或 `SHORTCUT` 且 `kind="pinned"` 桌面固定快捷方式）→ 标记 `reviewReasons` 含 `root_action`，状态进入 `pending`。
     - 若递归检测到任意有效 `base64:` 自定义图片（`iconPackage` / `iconGlyph`）→ 标记 `reviewReasons` 含 `custom_image`，状态进入 `pending`。
     - 未命中上述两类风险 → 自动设为 `approved` 直接公开上架。
 - **审核视图与操作**：
@@ -115,7 +115,7 @@
 ### 服务端校验与限额
 
 - **单次请求体上限**：`512 KB`（超出返回 `413`）
-- **配置白名单**：严格对齐客户端 `ConfigBackup.ALLOWED_KEY_TYPES` 120 键，强制剥离顶层 `shortcuts`、`values.shortcuts_json`、`safety_*`、`hook_*`、`last_real_fod_*`、`__de_migrated_v1` 及本机 App 界面偏好键，拒绝 `NaN`/`Infinity` 并按客户端边界钳制数值
+- **配置白名单**：严格对齐客户端 `ConfigBackup.ALLOWED_KEY_TYPES` 123 键，强制剥离顶层 `shortcuts`、`values.shortcuts_json`、`safety_*`、`hook_*`、`last_real_fod_*`、`__de_migrated_v1` 及本机 App 界面偏好键，拒绝 `NaN`/`Infinity` 并按客户端边界钳制数值
 - **作者唯一绑定与防重名**：
   - 每台设备通过 `X-Author-Secret`（SHA-256 存为 `secret_hash`）唯一绑定 1 个作者记录
   - 昵称去除首尾空格后 `1..40` 字，禁止控制字符/换行，不做保留词屏蔽，`normalized_name = displayName.toLowerCase()` 全站唯一（撞名返回 `409 Conflict`）
