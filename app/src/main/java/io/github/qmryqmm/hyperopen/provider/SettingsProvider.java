@@ -10,17 +10,23 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.util.List;
+
 import io.github.qmryqmm.hyperopen.BuildConfig;
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
 import io.github.qmryqmm.hyperopen.log.ShortcutLaunchLogStore;
 import io.github.qmryqmm.hyperopen.safety.SafetyStore;
 import io.github.qmryqmm.hyperopen.util.DePrefs;
+import io.github.qmryqmm.hyperopen.util.FodIconStore;
 
 /**
  * 模块核心跨进程 ContentProvider：仅允许自身进程及 SystemUI 调用，
@@ -346,6 +352,36 @@ public class SettingsProvider extends ContentProvider {
 
     private static int getAppId(int uid) {
         return uid >= 0 ? uid % PER_USER_RANGE : -1;
+    }
+
+    @Nullable
+    @Override
+    public ParcelFileDescriptor openFile(@NonNull Uri uri, @NonNull String mode) throws FileNotFoundException {
+        if (!isCallerAuthorized()) {
+            Log.w(TAG, "拒绝未授权 openFile 调用: uri=" + uri + ", uid=" + Binder.getCallingUid());
+            throw new SecurityException("Unauthorized caller");
+        }
+        if (mode == null || !"r".equals(mode)) {
+            throw new SecurityException("Only read-only mode is supported");
+        }
+        Context ctx = getContext();
+        if (ctx == null) {
+            throw new FileNotFoundException("Provider context unavailable");
+        }
+        List<String> segments = uri.getPathSegments();
+        if (segments == null || segments.size() != 2
+                || !FodIconStore.PROVIDER_PATH_SEGMENT.equals(segments.get(0))) {
+            throw new FileNotFoundException("Unsupported uri: " + uri);
+        }
+        String assetId = segments.get(1);
+        if (!FodIconStore.isValidAssetId(assetId)) {
+            throw new FileNotFoundException("Invalid asset id");
+        }
+        File file = FodIconStore.resolveAssetFile(ctx, assetId);
+        if (file == null || !file.exists() || !file.isFile()) {
+            throw new FileNotFoundException("Asset not found: " + assetId);
+        }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Nullable

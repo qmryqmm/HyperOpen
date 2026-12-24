@@ -403,6 +403,8 @@ fun ParamsPage(
     fingerprintUnlockAppLock: Boolean, onFingerprintUnlockAppLock: (Boolean) -> Unit,
     faceUnlockAppLock: Boolean, onFaceUnlockAppLock: (Boolean) -> Unit,
     bleUnlockAppLock: Boolean, onBleUnlockAppLock: (Boolean) -> Unit,
+    fodIconSummary: String = "息屏与亮屏锁屏分别自定义图片或 GIF",
+    onOpenFodIconPage: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -1581,6 +1583,21 @@ fun ParamsPage(
 
         // Tab 3：图标
         if (selectedTab == 3) {
+            // 指纹图标自定义独立子页入口
+            item(key = "fod_icon_entry_card") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .fillMaxWidth(),
+                ) {
+                    ArrowPreference(
+                        title = "指纹图标自定义",
+                        summary = fodIconSummary,
+                        onClick = onOpenFodIconPage,
+                    )
+                }
+            }
+
             // 图标与物理动力学
             item(key = "icon_title") {
                 CollapsibleSectionTitle(

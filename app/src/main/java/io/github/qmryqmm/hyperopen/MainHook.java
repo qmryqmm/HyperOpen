@@ -152,6 +152,7 @@ public class MainHook implements IXposedHookLoadPackage {
                             HyperOpenHook.ensureProcessReceivers(resolvedCtx);
                             HyperOpenConfig.refreshAsync(resolvedCtx);
                             HyperOpenHook.attachExistingQuickOpenView(lpparam.classLoader);
+                            io.github.qmryqmm.hyperopen.hook.FodIconHook.attachExistingAnimView(lpparam.classLoader);
                             HyperOpenHook.reportInjectedStatus(resolvedCtx);
                             Log.i(TAG, "Hook 部署流程结束");
                         } catch (Throwable t) {

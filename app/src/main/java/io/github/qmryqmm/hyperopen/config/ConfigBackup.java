@@ -54,6 +54,7 @@ public final class ConfigBackup {
     /** 运行时状态：既不出现在导出文件里，也不会被导入覆盖或清理。 */
     private static final String SKIP_PREFIX_SAFETY = "safety_";
     private static final String SKIP_PREFIX_HOOK = "hook_";
+    private static final String SKIP_PREFIX_FOD_ICON = "fod_icon_";
     private static final Set<String> RUNTIME_SKIP_KEYS = new HashSet<>(Arrays.asList(
             "last_real_fod_x",
             "last_real_fod_y",
@@ -595,6 +596,7 @@ public final class ConfigBackup {
                 SharedPreferences sp = DePrefs.get(ctx, HyperOpenConfig.PREF_NAME);
                 config.lastRealFodX = sp.getFloat("last_real_fod_x", 0f);
                 config.lastRealFodY = sp.getFloat("last_real_fod_y", 0f);
+                HyperOpenConfig.populateFodIconFromPrefs(config, sp);
             } catch (Throwable ignored) {
             }
         }
@@ -916,6 +918,7 @@ public final class ConfigBackup {
         return key == null
                 || key.startsWith(SKIP_PREFIX_SAFETY)
                 || key.startsWith(SKIP_PREFIX_HOOK)
+                || key.startsWith(SKIP_PREFIX_FOD_ICON)
                 || RUNTIME_SKIP_KEYS.contains(key)
                 || APP_UI_SKIP_KEYS.contains(key);
     }

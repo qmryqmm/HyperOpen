@@ -81,6 +81,7 @@ public class HyperOpenHook {
         HANDLES.clear();
         SystemUiCompat.resetTransientState();
         BleUnlockToastHook.reset();
+        FodIconHook.uninstall();
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         sFinishPosted = false;
         active = true;
@@ -90,6 +91,7 @@ public class HyperOpenHook {
             @Override
             public void onConfigUpdated(HyperOpenConfig config) {
                 if (!active) return;
+                FodIconHook.onConfigUpdated(receiverContext, config);
                 for (FrameLayout host : snapshotHosts()) {
                     try {
                         CustomHyperOpenContainer c = getContainer(host);
@@ -286,6 +288,13 @@ public class HyperOpenHook {
 
         } catch (Throwable t) {
             Log.e(TAG, "Hook MiuiGxzwQuickOpenView 异常", t);
+        }
+
+        // 安装息屏/亮屏自定义指纹图标 Hook
+        try {
+            FodIconHook.hook(cl);
+        } catch (Throwable t) {
+            Log.e(TAG, "Hook 自定义指纹图标异常", t);
         }
 
         // Hook 指纹图标触摸监听，拦截手势并驱动鱼眼交互
@@ -782,6 +791,7 @@ public class HyperOpenHook {
         active = false;
         SystemUiCompat.resetTransientState();
         BleUnlockToastHook.reset();
+        FodIconHook.uninstall();
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         sFinishPosted = false;
 

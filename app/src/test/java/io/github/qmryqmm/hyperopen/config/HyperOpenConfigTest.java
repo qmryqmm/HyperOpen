@@ -376,4 +376,66 @@ public class HyperOpenConfigTest {
         assertFalse(HyperOpenConfig.parseShortcutsJson("").isEmpty());
         assertFalse(HyperOpenConfig.parseShortcutsJson("{not-valid-json").isEmpty());
     }
+
+    @Test
+    public void fodIconFieldsRespectIncludeRuntimeFlagClampingAndBackupSkip() throws Exception {
+        MapValueSource src = new MapValueSource()
+                .put("fod_icon_aod_enabled", true)
+                .put("fod_icon_aod_asset_id", "aod_123.gif")
+                .put("fod_icon_aod_is_animated", true)
+                .put("fod_icon_aod_scale", 9.0f)       // clamp -> 2.50f
+                .put("fod_icon_aod_alpha", 0.01f)      // clamp -> 0.10f
+                .put("fod_icon_aod_crop_shape", 9)     // clamp -> 1
+                .put("fod_icon_aod_gif_play_mode", -2) // clamp -> 0
+                .put("fod_icon_aod_gif_speed", 5.0f)   // clamp -> 2.00f
+                .put("fod_icon_aod_gif_max_fps", 2)    // clamp -> 8
+                .put("fod_icon_lock_enabled", true)
+                .put("fod_icon_lock_asset_id", "lock_456.png")
+                .put("fod_icon_lock_is_animated", false)
+                .put("fod_icon_lock_scale", 0.1f)      // clamp -> 0.50f
+                .put("fod_icon_lock_alpha", 2.0f)      // clamp -> 1.00f
+                .put("fod_icon_lock_crop_shape", 1)
+                .put("fod_icon_lock_gif_play_mode", 1)
+                .put("fod_icon_lock_gif_speed", 0.1f)  // clamp -> 0.50f
+                .put("fod_icon_lock_gif_max_fps", 99); // clamp -> 30
+
+        HyperOpenConfig runtimeCfg = HyperOpenConfig.fromValueSource(src, true, true);
+        assertTrue(runtimeCfg.fodIconAodEnabled);
+        assertEquals("aod_123.gif", runtimeCfg.fodIconAodAssetId);
+        assertTrue(runtimeCfg.fodIconAodIsAnimated);
+        assertEquals(2.50f, runtimeCfg.fodIconAodScale, 1e-4f);
+        assertEquals(0.10f, runtimeCfg.fodIconAodAlpha, 1e-4f);
+        assertEquals(1, runtimeCfg.fodIconAodCropShape);
+        assertEquals(0, runtimeCfg.fodIconAodGifPlayMode);
+        assertEquals(2.00f, runtimeCfg.fodIconAodGifSpeed, 1e-4f);
+        assertEquals(8, runtimeCfg.fodIconAodGifMaxFps);
+
+        assertTrue(runtimeCfg.fodIconLockEnabled);
+        assertEquals("lock_456.png", runtimeCfg.fodIconLockAssetId);
+        assertFalse(runtimeCfg.fodIconLockIsAnimated);
+        assertEquals(0.50f, runtimeCfg.fodIconLockScale, 1e-4f);
+        assertEquals(1.00f, runtimeCfg.fodIconLockAlpha, 1e-4f);
+        assertEquals(1, runtimeCfg.fodIconLockCropShape);
+        assertEquals(1, runtimeCfg.fodIconLockGifPlayMode);
+        assertEquals(0.50f, runtimeCfg.fodIconLockGifSpeed, 1e-4f);
+        assertEquals(30, runtimeCfg.fodIconLockGifMaxFps);
+
+        // 备份解析（includeRuntimeFod = false）必须保持默认，不污染配置差异对比
+        JSONObject backup = new JSONObject();
+        putBackup(backup, "global_blur_radius", "i", 25);
+        putBackup(backup, "blur_baseline_healed", "b", true);
+        putBackup(backup, "fod_icon_aod_enabled", "b", true);
+        putBackup(backup, "fod_icon_aod_asset_id", "s", "aod_999.gif");
+        putBackup(backup, "fod_icon_lock_enabled", "b", true);
+        HyperOpenConfig backupCfg = HyperOpenConfig.fromBackupValues(backup, true);
+        assertFalse(backupCfg.fodIconAodEnabled);
+        assertEquals("", backupCfg.fodIconAodAssetId);
+        assertFalse(backupCfg.fodIconLockEnabled);
+        assertTrue(backupCfg.panelParamsEquals(new HyperOpenConfig()));
+
+        // ConfigBackup 必须跳过所有 fod_icon_* 键
+        assertTrue(ConfigBackup.isSkipped("fod_icon_aod_enabled"));
+        assertTrue(ConfigBackup.isSkipped("fod_icon_lock_asset_id"));
+        assertTrue(ConfigBackup.isSkipped("fod_icon_aod_gif_play_mode"));
+    }
 }

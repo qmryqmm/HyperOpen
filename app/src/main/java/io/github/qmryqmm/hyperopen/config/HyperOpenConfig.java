@@ -291,6 +291,35 @@ public class HyperOpenConfig {
     public float lastRealFodX = 0f;
     public float lastRealFodY = 0f;
 
+    /** 自定义指纹图标裁切形状：0=原图比例, 1=圆形裁切 */
+    public static final int FOD_ICON_CROP_ORIGINAL = 0;
+    public static final int FOD_ICON_CROP_CIRCLE = 1;
+    /** 自定义指纹图标动图播放模式：0=每次亮出播 1 轮后定格, 1=可见期间循环播放 */
+    public static final int FOD_ICON_GIF_PLAY_ONCE = 0;
+    public static final int FOD_ICON_GIF_PLAY_LOOP = 1;
+
+    // 息屏 (AOD) 自定义指纹图标配置（独立本机设置，不随配置档案导出/导入）
+    public boolean fodIconAodEnabled = false;
+    public String fodIconAodAssetId = "";
+    public boolean fodIconAodIsAnimated = false;
+    public float fodIconAodScale = 1.0f;
+    public float fodIconAodAlpha = 0.80f;
+    public int fodIconAodCropShape = FOD_ICON_CROP_ORIGINAL;
+    public int fodIconAodGifPlayMode = FOD_ICON_GIF_PLAY_ONCE;
+    public float fodIconAodGifSpeed = 1.0f;
+    public int fodIconAodGifMaxFps = 20;
+
+    // 亮屏锁屏自定义指纹图标配置（独立本机设置，不随配置档案导出/导入）
+    public boolean fodIconLockEnabled = false;
+    public String fodIconLockAssetId = "";
+    public boolean fodIconLockIsAnimated = false;
+    public float fodIconLockScale = 1.0f;
+    public float fodIconLockAlpha = 1.00f;
+    public int fodIconLockCropShape = FOD_ICON_CROP_ORIGINAL;
+    public int fodIconLockGifPlayMode = FOD_ICON_GIF_PLAY_ONCE;
+    public float fodIconLockGifSpeed = 1.0f;
+    public int fodIconLockGifMaxFps = 24;
+
     /** 图标的圆形视界区域背景高斯模糊半径 (0 ~ 50 dp，默认 25 dp，0 为关闭) */
     public int regionBlurRadius = 25;
 
@@ -861,6 +890,7 @@ public class HyperOpenConfig {
         if (includeRuntimeFod) {
             config.lastRealFodX = src.getFloat("last_real_fod_x", 0f);
             config.lastRealFodY = src.getFloat("last_real_fod_y", 0f);
+            populateFodIconFields(config, src);
         }
         config.regionBlurRadius = src.getInt("region_blur_radius", 25);
         config.iconSpacingOffset = src.getInt("icon_spacing_offset", 5);
@@ -921,6 +951,46 @@ public class HyperOpenConfig {
         config.predictiveBack = src.getBoolean("predictive_back", true);
         config.edgeBack = src.getBoolean("edge_back", true);
         config.pageSwitchGesture = src.getInt("page_switch_gesture", PAGE_GESTURE_HORIZONTAL);
+    }
+
+    /** 读取并钳制息屏/亮屏两套自定义指纹图标配置字段。 */
+    private static void populateFodIconFields(HyperOpenConfig config, ValueSource src) {
+        config.fodIconAodEnabled = src.getBoolean("fod_icon_aod_enabled", false);
+        String aodAsset = src.getString("fod_icon_aod_asset_id", "");
+        config.fodIconAodAssetId = aodAsset != null ? aodAsset : "";
+        config.fodIconAodIsAnimated = src.getBoolean("fod_icon_aod_is_animated", false);
+        config.fodIconAodScale = clampFloat(src.getFloat("fod_icon_aod_scale", 1.0f), 0.50f, 2.50f);
+        config.fodIconAodAlpha = clampFloat(src.getFloat("fod_icon_aod_alpha", 0.80f), 0.10f, 1.00f);
+        config.fodIconAodCropShape = clampInt(src.getInt("fod_icon_aod_crop_shape", FOD_ICON_CROP_ORIGINAL), 0, 1);
+        config.fodIconAodGifPlayMode = clampInt(src.getInt("fod_icon_aod_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1);
+        config.fodIconAodGifSpeed = clampFloat(src.getFloat("fod_icon_aod_gif_speed", 1.0f), 0.50f, 2.00f);
+        config.fodIconAodGifMaxFps = clampInt(src.getInt("fod_icon_aod_gif_max_fps", 20), 8, 30);
+
+        config.fodIconLockEnabled = src.getBoolean("fod_icon_lock_enabled", false);
+        String lockAsset = src.getString("fod_icon_lock_asset_id", "");
+        config.fodIconLockAssetId = lockAsset != null ? lockAsset : "";
+        config.fodIconLockIsAnimated = src.getBoolean("fod_icon_lock_is_animated", false);
+        config.fodIconLockScale = clampFloat(src.getFloat("fod_icon_lock_scale", 1.0f), 0.50f, 2.50f);
+        config.fodIconLockAlpha = clampFloat(src.getFloat("fod_icon_lock_alpha", 1.00f), 0.10f, 1.00f);
+        config.fodIconLockCropShape = clampInt(src.getInt("fod_icon_lock_crop_shape", FOD_ICON_CROP_ORIGINAL), 0, 1);
+        config.fodIconLockGifPlayMode = clampInt(src.getInt("fod_icon_lock_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1);
+        config.fodIconLockGifSpeed = clampFloat(src.getFloat("fod_icon_lock_gif_speed", 1.0f), 0.50f, 2.00f);
+        config.fodIconLockGifMaxFps = clampInt(src.getInt("fod_icon_lock_gif_max_fps", 24), 8, 30);
+    }
+
+    /** 仅从本机 SharedPreferences 填充运行时自定义指纹图标字段（供沙箱预览复用本机图标）。 */
+    static void populateFodIconFromPrefs(HyperOpenConfig config, SharedPreferences sp) {
+        if (config == null || sp == null) return;
+        populateFodIconFields(config, fromSharedPreferences(sp));
+    }
+
+    private static float clampFloat(float v, float min, float max) {
+        if (Float.isNaN(v) || Float.isInfinite(v)) return min;
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static int clampInt(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
     }
 
     /** 将 SharedPreferences 打包为跨进程 Bundle，供 SettingsProvider 读取。 */
@@ -1022,6 +1092,24 @@ public class HyperOpenConfig {
         bundle.putInt("haptic_slide_double_gap_ms", src.getInt("haptic_slide_double_gap_ms", 28));
         bundle.putFloat("last_real_fod_x", src.getFloat("last_real_fod_x", 0f));
         bundle.putFloat("last_real_fod_y", src.getFloat("last_real_fod_y", 0f));
+        bundle.putBoolean("fod_icon_aod_enabled", src.getBoolean("fod_icon_aod_enabled", false));
+        bundle.putString("fod_icon_aod_asset_id", src.getString("fod_icon_aod_asset_id", ""));
+        bundle.putBoolean("fod_icon_aod_is_animated", src.getBoolean("fod_icon_aod_is_animated", false));
+        bundle.putFloat("fod_icon_aod_scale", clampFloat(src.getFloat("fod_icon_aod_scale", 1.0f), 0.50f, 2.50f));
+        bundle.putFloat("fod_icon_aod_alpha", clampFloat(src.getFloat("fod_icon_aod_alpha", 0.80f), 0.10f, 1.00f));
+        bundle.putInt("fod_icon_aod_crop_shape", clampInt(src.getInt("fod_icon_aod_crop_shape", FOD_ICON_CROP_ORIGINAL), 0, 1));
+        bundle.putInt("fod_icon_aod_gif_play_mode", clampInt(src.getInt("fod_icon_aod_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1));
+        bundle.putFloat("fod_icon_aod_gif_speed", clampFloat(src.getFloat("fod_icon_aod_gif_speed", 1.0f), 0.50f, 2.00f));
+        bundle.putInt("fod_icon_aod_gif_max_fps", clampInt(src.getInt("fod_icon_aod_gif_max_fps", 20), 8, 30));
+        bundle.putBoolean("fod_icon_lock_enabled", src.getBoolean("fod_icon_lock_enabled", false));
+        bundle.putString("fod_icon_lock_asset_id", src.getString("fod_icon_lock_asset_id", ""));
+        bundle.putBoolean("fod_icon_lock_is_animated", src.getBoolean("fod_icon_lock_is_animated", false));
+        bundle.putFloat("fod_icon_lock_scale", clampFloat(src.getFloat("fod_icon_lock_scale", 1.0f), 0.50f, 2.50f));
+        bundle.putFloat("fod_icon_lock_alpha", clampFloat(src.getFloat("fod_icon_lock_alpha", 1.00f), 0.10f, 1.00f));
+        bundle.putInt("fod_icon_lock_crop_shape", clampInt(src.getInt("fod_icon_lock_crop_shape", FOD_ICON_CROP_ORIGINAL), 0, 1));
+        bundle.putInt("fod_icon_lock_gif_play_mode", clampInt(src.getInt("fod_icon_lock_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1));
+        bundle.putFloat("fod_icon_lock_gif_speed", clampFloat(src.getFloat("fod_icon_lock_gif_speed", 1.0f), 0.50f, 2.00f));
+        bundle.putInt("fod_icon_lock_gif_max_fps", clampInt(src.getInt("fod_icon_lock_gif_max_fps", 24), 8, 30));
         bundle.putInt("region_blur_radius", src.getInt("region_blur_radius", 25));
         bundle.putInt("icon_spacing_offset", src.getInt("icon_spacing_offset", 5));
         int bubblePad = src.getInt("bubble_padding_percent", 0);
@@ -1536,7 +1624,25 @@ public class HyperOpenConfig {
             .putBoolean("header_material_follow_global", headerMaterialFollowGlobal)
             .putFloat("bubble_glass_matte_alpha", bubbleGlassMatteAlpha)
             .putFloat("region_glass_matte_alpha", regionGlassMatteAlpha)
-            .putFloat("header_glass_matte_alpha", headerGlassMatteAlpha);
+            .putFloat("header_glass_matte_alpha", headerGlassMatteAlpha)
+            .putBoolean("fod_icon_aod_enabled", fodIconAodEnabled)
+            .putString("fod_icon_aod_asset_id", fodIconAodAssetId != null ? fodIconAodAssetId : "")
+            .putBoolean("fod_icon_aod_is_animated", fodIconAodIsAnimated)
+            .putFloat("fod_icon_aod_scale", clampFloat(fodIconAodScale, 0.50f, 2.50f))
+            .putFloat("fod_icon_aod_alpha", clampFloat(fodIconAodAlpha, 0.10f, 1.00f))
+            .putInt("fod_icon_aod_crop_shape", clampInt(fodIconAodCropShape, 0, 1))
+            .putInt("fod_icon_aod_gif_play_mode", clampInt(fodIconAodGifPlayMode, 0, 1))
+            .putFloat("fod_icon_aod_gif_speed", clampFloat(fodIconAodGifSpeed, 0.50f, 2.00f))
+            .putInt("fod_icon_aod_gif_max_fps", clampInt(fodIconAodGifMaxFps, 8, 30))
+            .putBoolean("fod_icon_lock_enabled", fodIconLockEnabled)
+            .putString("fod_icon_lock_asset_id", fodIconLockAssetId != null ? fodIconLockAssetId : "")
+            .putBoolean("fod_icon_lock_is_animated", fodIconLockIsAnimated)
+            .putFloat("fod_icon_lock_scale", clampFloat(fodIconLockScale, 0.50f, 2.50f))
+            .putFloat("fod_icon_lock_alpha", clampFloat(fodIconLockAlpha, 0.10f, 1.00f))
+            .putInt("fod_icon_lock_crop_shape", clampInt(fodIconLockCropShape, 0, 1))
+            .putInt("fod_icon_lock_gif_play_mode", clampInt(fodIconLockGifPlayMode, 0, 1))
+            .putFloat("fod_icon_lock_gif_speed", clampFloat(fodIconLockGifSpeed, 0.50f, 2.00f))
+            .putInt("fod_icon_lock_gif_max_fps", clampInt(fodIconLockGifMaxFps, 8, 30));
         if (writeShortcuts) {
             editor.putString("shortcuts_json", serializeShortcutsJson(shortcuts));
         } else if (!sp.contains("shortcuts_json")) {

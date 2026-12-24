@@ -35,6 +35,7 @@ import io.github.qmryqmm.hyperopen.util.FolderChildAnimator
 import io.github.qmryqmm.hyperopen.view.BubbleInteractionHelper
 import io.github.qmryqmm.hyperopen.view.CircularBubbleView
 import io.github.qmryqmm.hyperopen.view.CircularRegionBackdropView
+import io.github.qmryqmm.hyperopen.view.FodCustomIconView
 import io.github.qmryqmm.hyperopen.view.SectorOverlayView
 import io.github.qmryqmm.hyperopen.view.CustomHyperOpenContainer
 import io.github.qmryqmm.hyperopen.view.HintTextStyler
@@ -125,8 +126,16 @@ class HyperOpenPreviewView(
             handleFingerHover(pendingHoverX, pendingHoverY)
         }
     }
-    /** 指纹按钮（位于 FOD 指纹中心，隐藏态时可见） */
-    private var fingerprintButton: View? = null
+    /** 指纹按钮容器（位于 FOD 指纹中心，隐藏态时可见；自身保持透明不挂材质） */
+    private var fingerprintButton: FrameLayout? = null
+    /** 原生兜底锁形图标与毛玻璃圆底 */
+    private var fingerprintStockBackdrop: FrameLayout? = null
+    /** 自定义指纹图标（静态图 / GIF / 动态 WebP） */
+    private var fingerprintCustomView: FodCustomIconView? = null
+    /** 当前是否处于自定义指纹图标模式（LOADING 或 READY） */
+    private var fingerprintCustomActive: Boolean = false
+    /** 缓存的物理指纹图标基准尺寸（px） */
+    private var cachedFodBaseSizePx: Int = 0
     /** 退场动画期间的标记，避免重复触发 */
     private var isDismissing: Boolean = false
     private var dismissGeneration: Int = 0
@@ -512,10 +521,14 @@ class HyperOpenPreviewView(
 
     /** 隐藏态下显示在 FOD 指纹中心的按压按钮：按住 showDelayMs 后展开，松手收起。 */
     private fun buildFingerprintButton() {
-        val size = dpToPx(72f).toInt()
+        val defaultSize = dpToPx(72f).toInt()
         val btn = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             isClickable = true
             isFocusable = true
+        }
+        val stockBackdrop = FrameLayout(context).apply {
             alpha = 0.92f
         }
         val iconView = android.widget.ImageView(context).apply {
@@ -525,24 +538,137 @@ class HyperOpenPreviewView(
             val p = dpToPx(16f).toInt()
             setPadding(p, p, p, p)
         }
-        btn.addView(iconView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        stockBackdrop.addView(iconView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        btn.addView(
+            stockBackdrop,
+            LayoutParams(defaultSize, defaultSize, Gravity.CENTER)
+        )
+
+        val customSize = dpToPx(64f).toInt()
+        val customView = FodCustomIconView(context).apply {
+            visibility = View.GONE
+            onVisualStateChanged = { state, targetSizePx ->
+                applyFingerprintVisualState(state, targetSizePx)
+            }
+        }
+        btn.addView(
+            customView,
+            LayoutParams(customSize, customSize, Gravity.CENTER)
+        )
 
         // 精确的 FOD 位置需等首次测量后由 calculateFodCoordinates 写入；此处先给屏幕底部兜底
-        val lp = LayoutParams(size, size).apply {
-            leftMargin = (resources.displayMetrics.widthPixels / 2f - size / 2f).toInt()
-            topMargin = (resources.displayMetrics.heightPixels * 0.795f - size / 2f).toInt()
+        val lp = LayoutParams(defaultSize, defaultSize).apply {
+            leftMargin = (resources.displayMetrics.widthPixels / 2f - defaultSize / 2f).toInt()
+            topMargin = (resources.displayMetrics.heightPixels * BubbleBlurSpec.FOD_CENTER_Y_RATIO - defaultSize / 2f).toInt()
         }
         addView(btn, lp)
         fingerprintButton = btn
+        fingerprintStockBackdrop = stockBackdrop
+        fingerprintCustomView = customView
+        syncCustomFingerprintIcon()
+    }
+
+    /** 读取设备物理指纹图标基准边长（px），依次回退 SystemProperties / MiuiGxzwUtils / 64dp。 */
+    private fun resolveFodIconBaseSizePx(): Int {
+        if (cachedFodBaseSizePx > 0) return cachedFodBaseSizePx
+        var resolved = 0
+        try {
+            val spClass = Class.forName("android.os.SystemProperties")
+            val getMethod = spClass.getMethod("get", String::class.java, String::class.java)
+            val sizeStr = (getMethod.invoke(null, "persist.vendor.sys.fp.fod.size.width_height", "") as? String)?.trim().orEmpty()
+            if (sizeStr.contains(",")) {
+                val parts = sizeStr.split(",")
+                val fw = parts[0].trim().toFloat()
+                val fh = parts[1].trim().toFloat()
+                val maxEdge = Math.round(Math.max(fw, fh))
+                if (maxEdge > 0) {
+                    resolved = maxEdge
+                }
+            }
+        } catch (_: Throwable) {}
+        if (resolved <= 0) {
+            try {
+                val utilsClass = Class.forName("com.miui.keyguard.biometrics.fod.MiuiGxzwUtils")
+                val calcMethod = utilsClass.getMethod("caculateGxzwIconSize", Context::class.java)
+                calcMethod.invoke(null, context)
+                val iconW = utilsClass.getField("GXZW_ICON_WIDTH").getInt(null)
+                val iconH = utilsClass.getField("GXZW_ICON_HEIGHT").getInt(null)
+                val maxEdge = Math.max(iconW, iconH)
+                if (maxEdge > 0) {
+                    resolved = maxEdge
+                }
+            } catch (_: Throwable) {}
+        }
+        if (resolved <= 0) {
+            resolved = dpToPx(64f).toInt()
+        }
+        cachedFodBaseSizePx = resolved
+        return resolved
+    }
+
+    private fun syncCustomFingerprintIcon() {
+        val customView = fingerprintCustomView ?: return
+        val spec = FodCustomIconView.resolveSlotSpec(config)
+        val basePx = resolveFodIconBaseSizePx()
+        val dm = resources.displayMetrics
+        val maxAllowedPx = (Math.min(dm.widthPixels, dm.heightPixels) * 0.67f).toInt()
+            .coerceAtLeast(dpToPx(120f).toInt())
+        customView.updateSpec(spec, basePx, maxAllowedPx)
+    }
+
+    private fun applyFingerprintVisualState(
+        state: FodCustomIconView.VisualState,
+        targetSizePx: Int,
+    ) {
+        val useCustom = state == FodCustomIconView.VisualState.LOADING ||
+            state == FodCustomIconView.VisualState.READY
+        fingerprintCustomActive = useCustom
+
+        fingerprintStockBackdrop?.let { stock ->
+            if (useCustom) {
+                stock.visibility = View.GONE
+                previewMaterialControllers.remove(stock)?.release()
+                stock.background = null
+                stock.foreground = null
+            } else {
+                stock.visibility = View.VISIBLE
+                applyPreviewMaterial(stock, HyperOSMaterialFactory.SHAPE_CIRCLE, HyperOpenConfig.COMPONENT_BUBBLE)
+            }
+        }
+
+        fingerprintCustomView?.let { custom ->
+            custom.visibility = if (state == FodCustomIconView.VisualState.READY) View.VISIBLE else View.GONE
+            val lp = custom.layoutParams as? LayoutParams
+            if (lp != null && (lp.width != targetSizePx || lp.height != targetSizePx || lp.gravity != Gravity.CENTER)) {
+                lp.width = targetSizePx
+                lp.height = targetSizePx
+                lp.gravity = Gravity.CENTER
+                custom.layoutParams = lp
+            }
+        }
+
+        fingerprintButton?.let { btn ->
+            val minTouchSize = dpToPx(72f).toInt()
+            val containerSize = if (useCustom) Math.max(minTouchSize, targetSizePx) else minTouchSize
+            val lp = btn.layoutParams as? LayoutParams
+            if (lp != null && (lp.width != containerSize || lp.height != containerSize)) {
+                lp.width = containerSize
+                lp.height = containerSize
+                btn.layoutParams = lp
+                repositionFingerprintButton()
+            }
+        }
     }
 
     /** 首次测量 / FOD 坐标变化时把指纹按钮摆到与真实一致的指纹中心。 */
     private fun repositionFingerprintButton() {
         val btn = fingerprintButton ?: return
-        val size = (btn.layoutParams as? LayoutParams)?.width ?: dpToPx(72f).toInt()
-        val lp = btn.layoutParams as LayoutParams
-        lp.leftMargin = (lastFodX - size / 2f).toInt()
-        lp.topMargin = (lastFodY - size / 2f).toInt()
+        val lp = btn.layoutParams as? LayoutParams ?: return
+        val size = if (lp.width > 0) lp.width else dpToPx(72f).toInt()
+        val cx = if (lastFodX > 0f) lastFodX else resources.displayMetrics.widthPixels / 2f
+        val cy = if (lastFodY > 0f) lastFodY else resources.displayMetrics.heightPixels * BubbleBlurSpec.FOD_CENTER_Y_RATIO
+        lp.leftMargin = (cx - size / 2f).toInt()
+        lp.topMargin = (cy - size / 2f).toInt()
         btn.layoutParams = lp
     }
 
@@ -566,6 +692,7 @@ class HyperOpenPreviewView(
                 btn.alpha = 1f
             }
         }
+        fingerprintCustomView?.setPlaybackAllowed(!alwaysShowPanel && !panelVisible)
     }
 
     /** 两阶段退场第一阶段：仅取消悬停/长按任务并立即清理子气泡，保留主气泡选中放大态与模糊。 */
@@ -859,9 +986,13 @@ class HyperOpenPreviewView(
         floatingBackButton?.let { btn ->
             applyPreviewMaterial(btn, HyperOSMaterialFactory.SHAPE_CIRCLE, HyperOpenConfig.COMPONENT_BUBBLE)
         }
-        fingerprintButton?.let { btn ->
-            (btn as? android.widget.FrameLayout)?.let { fb ->
-                applyPreviewMaterial(fb, HyperOSMaterialFactory.SHAPE_CIRCLE, HyperOpenConfig.COMPONENT_BUBBLE)
+        fingerprintStockBackdrop?.let { stock ->
+            if (fingerprintCustomActive) {
+                previewMaterialControllers.remove(stock)?.release()
+                stock.background = null
+                stock.foreground = null
+            } else {
+                applyPreviewMaterial(stock, HyperOSMaterialFactory.SHAPE_CIRCLE, HyperOpenConfig.COMPONENT_BUBBLE)
             }
         }
         snapToggleButton?.let { btn ->
@@ -1047,6 +1178,7 @@ class HyperOpenPreviewView(
         }
         previewMaterialControllers.values.forEach { it.release() }
         previewMaterialControllers.clear()
+        fingerprintCustomView?.release()
         headerPillBackdrop?.release()
         fingerprintHolding = false
         panelExpandAnimating = false
@@ -1211,6 +1343,7 @@ class HyperOpenPreviewView(
             }
         }
         applyHeaderPillStyleAndLayout()
+        syncCustomFingerprintIcon()
         refreshFloatingBackButtonBackground()
         val bubbleBlurDp = stackedBlurDp(HyperOpenConfig.COMPONENT_BUBBLE)
         for (b in bubbleViews) {
@@ -1320,6 +1453,7 @@ class HyperOpenPreviewView(
 
         // 确保顶部提示胶囊与悬浮返回按钮样式即时更新
         applyHeaderPillStyleAndLayout()
+        syncCustomFingerprintIcon()
         refreshFloatingBackButtonBackground()
 
         // 计算布局坐标（图标紧凑程度对蜂窝、空心圆环与弧形扇面通用）

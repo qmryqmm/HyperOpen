@@ -166,6 +166,27 @@ internal class HyperOpenConfigState(
     var folderChildStartScale by mutableFloatStateOf(initialConfig.folderChildStartScale)
     var folderChildOvershoot by mutableFloatStateOf(initialConfig.folderChildOvershoot)
 
+    // 息屏 (AOD) 与亮屏锁屏独立自定义指纹图标状态
+    var fodIconAodEnabled by mutableStateOf(initialConfig.fodIconAodEnabled)
+    var fodIconAodAssetId by mutableStateOf(initialConfig.fodIconAodAssetId.orEmpty())
+    var fodIconAodIsAnimated by mutableStateOf(initialConfig.fodIconAodIsAnimated)
+    var fodIconAodScale by mutableFloatStateOf(initialConfig.fodIconAodScale)
+    var fodIconAodAlpha by mutableFloatStateOf(initialConfig.fodIconAodAlpha)
+    var fodIconAodCropShape by mutableIntStateOf(initialConfig.fodIconAodCropShape)
+    var fodIconAodGifPlayMode by mutableIntStateOf(initialConfig.fodIconAodGifPlayMode)
+    var fodIconAodGifSpeed by mutableFloatStateOf(initialConfig.fodIconAodGifSpeed)
+    var fodIconAodGifMaxFps by mutableFloatStateOf(initialConfig.fodIconAodGifMaxFps.toFloat())
+
+    var fodIconLockEnabled by mutableStateOf(initialConfig.fodIconLockEnabled)
+    var fodIconLockAssetId by mutableStateOf(initialConfig.fodIconLockAssetId.orEmpty())
+    var fodIconLockIsAnimated by mutableStateOf(initialConfig.fodIconLockIsAnimated)
+    var fodIconLockScale by mutableFloatStateOf(initialConfig.fodIconLockScale)
+    var fodIconLockAlpha by mutableFloatStateOf(initialConfig.fodIconLockAlpha)
+    var fodIconLockCropShape by mutableIntStateOf(initialConfig.fodIconLockCropShape)
+    var fodIconLockGifPlayMode by mutableIntStateOf(initialConfig.fodIconLockGifPlayMode)
+    var fodIconLockGifSpeed by mutableFloatStateOf(initialConfig.fodIconLockGifSpeed)
+    var fodIconLockGifMaxFps by mutableFloatStateOf(initialConfig.fodIconLockGifMaxFps.toFloat())
+
     val shortcuts: SnapshotStateList<ShortcutItem> =
         mutableStateListOf<ShortcutItem>().apply { addAll(initialConfig.shortcuts) }
 
@@ -288,6 +309,24 @@ internal class HyperOpenConfigState(
         target.bubbleGlassMatteAlpha = bubbleGlassMatteAlpha
         target.regionGlassMatteAlpha = regionGlassMatteAlpha
         target.headerGlassMatteAlpha = headerGlassMatteAlpha
+        target.fodIconAodEnabled = fodIconAodEnabled
+        target.fodIconAodAssetId = fodIconAodAssetId
+        target.fodIconAodIsAnimated = fodIconAodIsAnimated
+        target.fodIconAodScale = fodIconAodScale.coerceIn(0.50f, 2.50f)
+        target.fodIconAodAlpha = fodIconAodAlpha.coerceIn(0.10f, 1.00f)
+        target.fodIconAodCropShape = fodIconAodCropShape.coerceIn(0, 1)
+        target.fodIconAodGifPlayMode = fodIconAodGifPlayMode.coerceIn(0, 1)
+        target.fodIconAodGifSpeed = fodIconAodGifSpeed.coerceIn(0.50f, 2.00f)
+        target.fodIconAodGifMaxFps = fodIconAodGifMaxFps.toInt().coerceIn(8, 30)
+        target.fodIconLockEnabled = fodIconLockEnabled
+        target.fodIconLockAssetId = fodIconLockAssetId
+        target.fodIconLockIsAnimated = fodIconLockIsAnimated
+        target.fodIconLockScale = fodIconLockScale.coerceIn(0.50f, 2.50f)
+        target.fodIconLockAlpha = fodIconLockAlpha.coerceIn(0.10f, 1.00f)
+        target.fodIconLockCropShape = fodIconLockCropShape.coerceIn(0, 1)
+        target.fodIconLockGifPlayMode = fodIconLockGifPlayMode.coerceIn(0, 1)
+        target.fodIconLockGifSpeed = fodIconLockGifSpeed.coerceIn(0.50f, 2.00f)
+        target.fodIconLockGifMaxFps = fodIconLockGifMaxFps.toInt().coerceIn(8, 30)
     }
 
     /** 将 App 界面偏好写回目标配置对象。 */
@@ -305,6 +344,7 @@ internal class HyperOpenConfigState(
         applyShortcuts: Boolean,
         applyAppUiPrefs: Boolean,
         applyParams: Boolean = true,
+        applyFodIcon: Boolean = false,
         onShortcutsReplaced: () -> Unit = {},
     ) {
         if (applyParams) {
@@ -442,6 +482,88 @@ internal class HyperOpenConfigState(
             shortcuts.addAll(config.shortcuts)
             onShortcutsReplaced()
         }
+        if (applyFodIcon) {
+            fodIconAodEnabled = config.fodIconAodEnabled
+            fodIconAodAssetId = config.fodIconAodAssetId.orEmpty()
+            fodIconAodIsAnimated = config.fodIconAodIsAnimated
+            fodIconAodScale = config.fodIconAodScale
+            fodIconAodAlpha = config.fodIconAodAlpha
+            fodIconAodCropShape = config.fodIconAodCropShape
+            fodIconAodGifPlayMode = config.fodIconAodGifPlayMode
+            fodIconAodGifSpeed = config.fodIconAodGifSpeed
+            fodIconAodGifMaxFps = config.fodIconAodGifMaxFps.toFloat()
+            fodIconLockEnabled = config.fodIconLockEnabled
+            fodIconLockAssetId = config.fodIconLockAssetId.orEmpty()
+            fodIconLockIsAnimated = config.fodIconLockIsAnimated
+            fodIconLockScale = config.fodIconLockScale
+            fodIconLockAlpha = config.fodIconLockAlpha
+            fodIconLockCropShape = config.fodIconLockCropShape
+            fodIconLockGifPlayMode = config.fodIconLockGifPlayMode
+            fodIconLockGifSpeed = config.fodIconLockGifSpeed
+            fodIconLockGifMaxFps = config.fodIconLockGifMaxFps.toFloat()
+        }
+    }
+
+    /** 重置指定槽位的自定义指纹图标参数为默认值。 */
+    fun resetFodIconSlot(isAod: Boolean) {
+        if (isAod) {
+            fodIconAodEnabled = false
+            fodIconAodAssetId = ""
+            fodIconAodIsAnimated = false
+            fodIconAodScale = 1.0f
+            fodIconAodAlpha = 0.80f
+            fodIconAodCropShape = HyperOpenConfig.FOD_ICON_CROP_ORIGINAL
+            fodIconAodGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE
+            fodIconAodGifSpeed = 1.0f
+            fodIconAodGifMaxFps = 20f
+        } else {
+            fodIconLockEnabled = false
+            fodIconLockAssetId = ""
+            fodIconLockIsAnimated = false
+            fodIconLockScale = 1.0f
+            fodIconLockAlpha = 1.00f
+            fodIconLockCropShape = HyperOpenConfig.FOD_ICON_CROP_ORIGINAL
+            fodIconLockGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE
+            fodIconLockGifSpeed = 1.0f
+            fodIconLockGifMaxFps = 24f
+        }
+    }
+
+    /** 将一侧槽位的外观、播放参数及复制后的资产 ID 同步到另一侧槽位。 */
+    fun copyFodIconSlotParams(fromAod: Boolean, copiedAssetId: String) {
+        if (fromAod) {
+            fodIconLockEnabled = fodIconAodEnabled || copiedAssetId.isNotEmpty()
+            fodIconLockAssetId = copiedAssetId
+            fodIconLockIsAnimated = fodIconAodIsAnimated
+            fodIconLockScale = fodIconAodScale
+            fodIconLockAlpha = fodIconAodAlpha
+            fodIconLockCropShape = fodIconAodCropShape
+            fodIconLockGifPlayMode = fodIconAodGifPlayMode
+            fodIconLockGifSpeed = fodIconAodGifSpeed
+            fodIconLockGifMaxFps = fodIconAodGifMaxFps
+        } else {
+            fodIconAodEnabled = fodIconLockEnabled || copiedAssetId.isNotEmpty()
+            fodIconAodAssetId = copiedAssetId
+            fodIconAodIsAnimated = fodIconLockIsAnimated
+            fodIconAodScale = fodIconLockScale
+            fodIconAodAlpha = fodIconLockAlpha
+            fodIconAodCropShape = fodIconLockCropShape
+            fodIconAodGifPlayMode = fodIconLockGifPlayMode
+            fodIconAodGifSpeed = fodIconLockGifSpeed
+            fodIconAodGifMaxFps = fodIconLockGifMaxFps
+        }
+    }
+
+    /** 生成参数页入口摘要文案。 */
+    fun buildFodIconSummary(): String {
+        val aodActive = fodIconAodEnabled && fodIconAodAssetId.isNotEmpty()
+        val lockActive = fodIconLockEnabled && fodIconLockAssetId.isNotEmpty()
+        if (!aodActive && !lockActive) {
+            return "息屏与亮屏锁屏分别自定义图片或 GIF"
+        }
+        val aodLabel = if (!aodActive) "原生" else if (fodIconAodIsAnimated) "动图" else "图片"
+        val lockLabel = if (!lockActive) "原生" else if (fodIconLockIsAnimated) "动图" else "图片"
+        return "息屏: $aodLabel · 亮屏: $lockLabel"
     }
 
     /** 构建当前实时预览配置（不落盘），并按设备能力自动回退柔光玻璃。 */

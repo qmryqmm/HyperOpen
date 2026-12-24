@@ -19,6 +19,8 @@
 -keepnames class io.github.qmryqmm.hyperopen.view.CustomHyperOpenContainer
 -keepnames class io.github.qmryqmm.hyperopen.view.CircularBubbleView
 -keepnames class io.github.qmryqmm.hyperopen.view.CircularRegionBackdropView
+-keepnames class io.github.qmryqmm.hyperopen.hook.FodIconHook
+-keepnames class io.github.qmryqmm.hyperopen.hook.FodIconHook$*
 
 # 3. MiuixIconRegistry 反射加载的 Miuix 扩展图标（5 档字重）
 # 仅保留已注册图标，用 Th?Kt / Th??Kt 排除未使用的日历日期图标 Th1Kt..Th31Kt（不影响 ThemeKt）

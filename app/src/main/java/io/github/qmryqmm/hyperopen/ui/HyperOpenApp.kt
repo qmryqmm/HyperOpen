@@ -66,6 +66,7 @@ import io.github.qmryqmm.hyperopen.ui.edit.PresetActionPickerDialog
 import io.github.qmryqmm.hyperopen.ui.edit.SystemShortcutPickerDialog
 import io.github.qmryqmm.hyperopen.ui.pages.BlurMaterialSettingsPage
 import io.github.qmryqmm.hyperopen.ui.pages.ConfigProfilesPage
+import io.github.qmryqmm.hyperopen.ui.pages.FodIconSettingsPage
 import io.github.qmryqmm.hyperopen.ui.pages.ParamsPage
 import io.github.qmryqmm.hyperopen.ui.pages.PermissionCheckPage
 import io.github.qmryqmm.hyperopen.ui.pages.SettingsPage
@@ -316,8 +317,9 @@ fun HyperOpenApp(
     val blurMaterialListState = rememberLazyListState()
     val permissionListState = rememberLazyListState()
     val launchLogListState = rememberLazyListState()
+    val fodIconListState = rememberLazyListState()
 
-    // 导航路由：0=主界面, 1=主题设置页, 2=快捷方式编辑页, 3=整体预览页, 4=权限检测页, 5=柔光玻璃设置页, 6=全局模糊材质, 7=快捷方式启动日志
+    // 导航路由：0=主界面, 1=主题设置页, 2=快捷方式编辑页, 3=整体预览页, 4=权限检测页, 5=柔光玻璃设置页, 6=全局模糊材质, 7=快捷方式启动日志, 8=指纹图标自定义
     var subPage by remember { mutableStateOf(0) }
     LaunchedEffect(subPage, page) {
         if (subPage == 0 && page == 3) {
@@ -1278,6 +1280,7 @@ fun HyperOpenApp(
             5 -> "柔光玻璃设置"
             6 -> "全局模糊材质"
             7 -> "快捷方式启动日志"
+            8 -> "指纹图标自定义"
             else -> when (page) {
                 0 -> "参数配置"
                 1 -> if (shortcutsTreeState.multiSelect) "已选择 ${shortcutsTreeState.selectedCount} 项" else "快捷项目"
@@ -1639,6 +1642,15 @@ fun HyperOpenApp(
                             topAppBarScrollBehavior = topAppBarScrollBehavior,
                         )
                     }
+                    8 -> {
+                        FodIconSettingsPage(
+                            contentPadding = pagePadding,
+                            lazyListState = fodIconListState,
+                            state = state,
+                            onPersistImmediate = ::persistParamsImmediate,
+                            onPersistDebounced = ::persistParamsDebounced,
+                        )
+                    }
                     else -> {
                         // 拆分为局部组合 lambda 以控制单方法体大小
                         val paramsPageContent: @Composable () -> Unit = {
@@ -1732,6 +1744,8 @@ fun HyperOpenApp(
                                 onFaceUnlockAppLock = { state.faceUnlockAppLock = it; persistParamsImmediate() },
                                 bleUnlockAppLock = state.bleUnlockAppLock,
                                 onBleUnlockAppLock = { state.bleUnlockAppLock = it; persistParamsImmediate() },
+                                fodIconSummary = state.buildFodIconSummary(),
+                                onOpenFodIconPage = { flushPendingPersist(); subPage = 8 },
                             )
                         }
                         val pagesContent: @Composable () -> Unit = {
