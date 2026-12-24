@@ -1680,7 +1680,7 @@ fun ParamsPage(
                         summary = "手指命中图标的最终放大倍率，所有布局统一生效，不再叠加其他倍率",
                         valueText = "%.2f x".format(maxScale),
                         value = maxScale,
-                        valueRange = 1.10f..2.00f,
+                        valueRange = 1.00f..2.00f,
                         onValueChange = onMaxScale,
                     )
                     SliderPreference(
