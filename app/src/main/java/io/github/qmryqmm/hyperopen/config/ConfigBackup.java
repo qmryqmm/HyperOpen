@@ -92,6 +92,8 @@ public final class ConfigBackup {
         m.put("icon_size", "i");
         m.put("max_icon_count", "i");
         m.put("layout_style", "i");
+        m.put("honeycomb_pan_mode", "b");
+        m.put("selected_icon_ring_enabled", "b");
         m.put("stock_system_region", "b");
         m.put("ring_sector_mode", "b");
         m.put("sector_line_color", "i");

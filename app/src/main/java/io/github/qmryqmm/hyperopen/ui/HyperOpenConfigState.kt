@@ -126,6 +126,8 @@ internal class HyperOpenConfigState(
     // 布局、扇区与动效参数
     var maxIconCount by mutableStateOf(initialConfig.maxIconCount.toFloat())
     var layoutStyle by mutableStateOf(initialConfig.layoutStyle)
+    var honeycombPanMode by mutableStateOf(initialConfig.honeycombPanMode)
+    var selectedIconRingEnabled by mutableStateOf(initialConfig.selectedIconRingEnabled)
     var stockSystemRegion by mutableStateOf(initialConfig.stockSystemRegion)
     var ringSectorMode by mutableStateOf(initialConfig.ringSectorMode)
     var sectorLineColor by mutableIntStateOf(initialConfig.sectorLineColor)
@@ -206,6 +208,8 @@ internal class HyperOpenConfigState(
         target.iconSize = iconSize.toInt()
         target.maxIconCount = maxIconCount.toInt()
         target.layoutStyle = layoutStyle
+        target.honeycombPanMode = honeycombPanMode
+        target.selectedIconRingEnabled = selectedIconRingEnabled
         target.stockSystemRegion = stockSystemRegion
         target.ringSectorMode = ringSectorMode
         target.sectorLineColor = sectorLineColor
@@ -366,6 +370,8 @@ internal class HyperOpenConfigState(
             iconSize = config.iconSize.toFloat()
             maxIconCount = config.maxIconCount.toFloat()
             layoutStyle = config.layoutStyle
+            honeycombPanMode = config.honeycombPanMode
+            selectedIconRingEnabled = config.selectedIconRingEnabled
             stockSystemRegion = config.stockSystemRegion
             ringSectorMode = config.ringSectorMode
             sectorLineColor = config.sectorLineColor
@@ -627,6 +633,7 @@ internal class HyperOpenConfigState(
     /** 按当前几何参数计算布局容量上限。 */
     fun computeLayoutCapacity(density: Float): Int = LayoutCapacity.maxFeasibleCount(
         layoutStyle,
+        honeycombPanMode,
         (regionDiameter / 2f) * density,
         iconSize * density,
         iconSpacingOffset * density,

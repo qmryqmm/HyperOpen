@@ -763,6 +763,16 @@ public class CircularBubbleView extends FrameLayout {
         this.fisheyeTookOverScale = false;
     }
 
+    /** 取消外部属性动画但不重置 translation/alpha，供球面透镜等直接变换路径接管。 */
+    public void cancelExternalAnimationForDirectTransform() {
+        if (externalScaleAnimating) {
+            fisheyeTookOverScale = true;
+            externalScaleAnimating = false;
+            externalScaleIncludesExpandTransform = false;
+            animate().setListener(null).setUpdateListener(null).cancel();
+        }
+    }
+
     public void applyScale(float scale) {
         boolean scaleChanged = Math.abs(this.fisheyeScale - scale) > 0.0005f;
         if (externalScaleAnimating) {

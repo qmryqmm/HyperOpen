@@ -381,6 +381,8 @@ fun ParamsPage(
     maxIconCount: Float, onMaxIconCount: (Float) -> Unit,
     iconCapacity: Int, enabledShortcutsCount: Int,
     layoutStyle: Int, onLayoutStyle: (Int) -> Unit,
+    honeycombPanMode: Boolean, onHoneycombPanMode: (Boolean) -> Unit,
+    selectedIconRingEnabled: Boolean, onSelectedIconRingEnabled: (Boolean) -> Unit,
     stockSystemRegion: Boolean, onStockSystemRegion: (Boolean) -> Unit,
     ringSectorMode: Boolean, onRingSectorMode: (Boolean) -> Unit,
     sectorLineColor: Int, onSectorLineColor: (Int) -> Unit,
@@ -677,6 +679,7 @@ fun ParamsPage(
                         title = "图标数量",
                         summary = when {
                             layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK -> "系统经典扇形建议 3~5 项（最多支持 $iconCapacity 项）；已启用 $enabledShortcutsCount 项"
+                            layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB && honeycombPanMode -> "Apple Watch 平移模式不设几何上限（0=显示全部启用项）；已启用 $enabledShortcutsCount 项"
                             layoutStyle == HyperOpenConfig.LAYOUT_ARC -> "弧形扇面布局不设几何上限；已启用 $enabledShortcutsCount 项"
                             layoutStyle == HyperOpenConfig.LAYOUT_RING && ringSectorMode -> "扇区触发模式支持 1~6 个，7 个及以上自动回退常规圆环；当前参数最多容纳 $iconCapacity 个，已启用 $enabledShortcutsCount 项"
                             else -> "当前参数下最多容纳 $iconCapacity 个；已启用 $enabledShortcutsCount 项，超出上限的启用项不显示"
@@ -688,6 +691,14 @@ fun ParamsPage(
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         onValueChange = { onMaxIconCount(kotlin.math.round(it).coerceIn(0f, maxIconCap.toFloat())) },
                     )
+                    if (layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB) {
+                        SwitchPreference(
+                            title = "Apple Watch 平移模式",
+                            summary = "不固定图标位置：手指移动即可平移整个蜂窝面板与文件夹子项，位于中心的图标自动放大并作为选中项，边缘球面缩小渐隐且不限蜂窝容量",
+                            checked = honeycombPanMode,
+                            onCheckedChange = onHoneycombPanMode,
+                        )
+                    }
                     if (layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
                         SwitchPreference(
                             title = "复用系统几何扇区判定",
@@ -714,6 +725,12 @@ fun ParamsPage(
                             onCheckedChange = onRingSectorMode,
                         )
                     }
+                    SwitchPreference(
+                        title = "图标选中指示器",
+                        summary = "开启后在当前选中的图标外沿显示一圈灰白色轮廓，对所有布局样式生效",
+                        checked = selectedIconRingEnabled,
+                        onCheckedChange = onSelectedIconRingEnabled,
+                    )
                     if (layoutStyle != HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
                         SliderPreference(
                             title = "整体垂直高度偏移",

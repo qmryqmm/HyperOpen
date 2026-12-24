@@ -26,16 +26,19 @@ import io.github.qmryqmm.hyperopen.layout.ArcFanPacking;
 import io.github.qmryqmm.hyperopen.layout.FolderChildPacking;
 import io.github.qmryqmm.hyperopen.layout.FolderKeepAliveZone;
 import io.github.qmryqmm.hyperopen.layout.HollowRingPacking;
+import io.github.qmryqmm.hyperopen.layout.HoneycombWatchLens;
 import io.github.qmryqmm.hyperopen.layout.RingSectorPacking;
 import io.github.qmryqmm.hyperopen.layout.StockFanPacking;
 import io.github.qmryqmm.hyperopen.model.ShortcutItem;
 import io.github.qmryqmm.hyperopen.util.BubblePanelAnimator;
+import io.github.qmryqmm.hyperopen.util.FisheyeScale;
 import io.github.qmryqmm.hyperopen.util.FolderChildAnimator;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 锁屏快捷面板主容器：负责布局计算（蜂窝/圆环/扇形/弧形）、240Hz 触摸采样折叠、
@@ -63,12 +66,41 @@ public class CustomHyperOpenContainer extends FrameLayout {
     /** 全屏扇区分隔虚线覆盖层（独立于圆形底衬，虚线可延伸出屏幕） */
     private SectorOverlayView sectorOverlay;
     private FrameLayout bubblesContainer;
+    /** Apple Watch 平移模式顶层选中外高光环覆盖层（位于气泡容器上方，避免改根裁切引发闪烁） */
+    private WatchSelectionRingView watchSelectionRing;
     private final List<CircularBubbleView> bubbles = new ArrayList<>();
     /** 图标幻影层：气泡互相压盖时在玻璃内显示邻居的磨砂虚影（除自身录制，见 IconGhostLayer） */
     private IconGhostLayer ghostLayer;
     private final List<StockFanPacking.StockItemSpec> stockSpecs = new ArrayList<>();
     /** 空心圆环扇区触发模式的几何规格（非扇区模式时为 null） */
     private RingSectorPacking.Result ringSectorSpec = null;
+    // Apple Watch 蜂窝平移模式状态
+    private final HoneycombWatchLens.BubblePose watchPoseTmp = new HoneycombWatchLens.BubblePose();
+    private HoneycombWatchLens.PanBounds rootPanBounds = null;
+    private float rootPanX = 0f;
+    private float rootPanY = 0f;
+    private boolean hasPanAnchor = false;
+    private float panAnchorTouchX = 0f;
+    private float panAnchorTouchY = 0f;
+    private boolean panSelectionActivated = false;
+    private HoneycombWatchLens.PanBounds folderPanBounds = null;
+    private float folderPanX = 0f;
+    private float folderPanY = 0f;
+    private float folderPanAnchorTouchX = 0f;
+    private float folderPanAnchorTouchY = 0f;
+    // Apple Watch 文件夹两阶段动画状态（吸入 -> 弹出；收拢 -> 弹出）
+    private int watchFolderTransitionGen = 0;
+    private boolean watchFolderAbsorbing = false;
+    private float watchAbsorbStartTouchX = 0f;
+    private float watchAbsorbStartTouchY = 0f;
+    private boolean watchFolderChildExpanding = false;
+    private boolean watchFolderCollapsing = false;
+    private android.animation.ValueAnimator rootEmergeAnimator = null;
+    private float rootEmergeProgress = 1f;
+    private float rootEmergeOriginX = 0f;
+    private float rootEmergeOriginY = 0f;
+    private CircularBubbleView rootEmergeAnchorBubble = null;
+    private float rootEmergeAnchorStartScale = 1f;
     private CircularBubbleView currentSelectedBubble = null;
     private CircularBubbleView pendingFolderBubble = null;
     private CircularBubbleView activeFolderBubble = null;
@@ -143,6 +175,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
         setClipToPadding(false);
         addView(bubblesContainer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        watchSelectionRing = new WatchSelectionRingView(getContext());
+        addView(watchSelectionRing, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         // 图标幻影层（持有 bubbles / folderSubBubbles 活引用，内容变化自动可见）
         ghostLayer = new IconGhostLayer(bubbles, folderSubBubbles,
                 config != null ? Math.max(1f, config.maxScale) : 1.5f);
@@ -192,6 +227,64 @@ public class CustomHyperOpenContainer extends FrameLayout {
         applyHeaderPillStyleAndLayout();
     }
 
+    private boolean isHoneycombWatchMode() {
+        return config != null
+                && config.layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB
+                && config.honeycombPanMode;
+    }
+
+    private boolean isSelectionRingEnabled() {
+        return config != null && config.selectedIconRingEnabled;
+    }
+
+    private String defaultHeaderTitle() {
+        return isHoneycombWatchMode() ? "拖动面板选择快捷方式" : "滑动选择快捷方式";
+    }
+
+    private String defaultHeaderSubtitle() {
+        return isHoneycombWatchMode() ? "将目标移至中心后松手直接打开" : "移至目标图标后松手直接打开";
+    }
+
+    private void cancelWatchFolderTransitions() {
+        watchFolderTransitionGen++;
+        watchFolderAbsorbing = false;
+        watchFolderChildExpanding = false;
+        watchFolderCollapsing = false;
+        android.animation.ValueAnimator anim = rootEmergeAnimator;
+        rootEmergeAnimator = null;
+        if (anim != null) {
+            anim.cancel();
+        }
+        rootEmergeProgress = 1f;
+        rootEmergeAnchorBubble = null;
+        rootEmergeAnchorStartScale = 1f;
+    }
+
+    private void resetWatchPanState() {
+        cancelWatchFolderTransitions();
+        rootPanX = 0f;
+        rootPanY = 0f;
+        hasPanAnchor = false;
+        panAnchorTouchX = 0f;
+        panAnchorTouchY = 0f;
+        panSelectionActivated = false;
+        folderPanX = 0f;
+        folderPanY = 0f;
+        folderPanAnchorTouchX = 0f;
+        folderPanAnchorTouchY = 0f;
+        folderPanBounds = null;
+    }
+
+    private void recomputeRootPanBounds(float regionCenterY, float iconSizePx, float spacingPx) {
+        List<PointF> pts = new ArrayList<>(bubbles.size());
+        for (int i = 0, n = bubbles.size(); i < n; i++) {
+            CircularBubbleView b = bubbles.get(i);
+            pts.add(new PointF(b.targetX, b.targetY));
+        }
+        float cancelMargin = Math.max(iconSizePx * 1.10f, spacingPx * 0.95f);
+        rootPanBounds = HoneycombWatchLens.computePanBounds(pts, fodCenterX, regionCenterY, cancelMargin);
+    }
+
     public void updateConfig(HyperOpenConfig newConfig) {
         if (newConfig != null) {
             this.config = newConfig;
@@ -200,6 +293,13 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
             if (config.layoutStyle != HyperOpenConfig.LAYOUT_RING || !config.ringSectorMode) {
                 ringSectorSpec = null;
+            }
+            if (!isHoneycombWatchMode()) {
+                resetWatchPanState();
+                rootPanBounds = null;
+            }
+            if (!isSelectionRingEnabled() && watchSelectionRing != null) {
+                watchSelectionRing.clear();
             }
             this.resolvedStyle = HyperOSMaterialFactory.resolveActiveStyle(getContext(), config.materialStyle);
             if (regionBackdrop != null) {
@@ -654,6 +754,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         hasLastTouch = false;
         lastTouchX = fodX;
         lastTouchY = fodY;
+        resetWatchPanState();
         removeCallbacks(folderHoverRunnable);
         pendingFolderBubble = null;
         dismissFolderSubBubbles(false);
@@ -664,6 +765,10 @@ public class CustomHyperOpenContainer extends FrameLayout {
             b.animate().setListener(null).setUpdateListener(null).cancel();
             b.endExternalScaleAnimation();
             b.clearFisheyeTakeover();
+            b.setVisibility(View.VISIBLE);
+            b.setTranslationX(0f);
+            b.setTranslationY(0f);
+            b.setAlpha(1.0f);
             b.setSelectedState(false);
             b.applyScale(1.0f);
             b.resetFolderDim();
@@ -673,6 +778,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
             interruptedAction.run();
         }
 
+        if (watchSelectionRing != null) {
+            watchSelectionRing.clear();
+        }
         this.fodCenterX = fodX;
         this.fodCenterY = fodY;
         this.currentSelectedBubble = null;
@@ -681,8 +789,8 @@ public class CustomHyperOpenContainer extends FrameLayout {
         if (headerTitle != null && headerSubtitle != null) {
             HintTextStyler.reset(headerTitle, true, config);
             HintTextStyler.reset(headerSubtitle, false, config);
-            headerTitle.setText("滑动选择快捷方式");
-            headerSubtitle.setText("移至目标图标后松手直接打开");
+            headerTitle.setText(defaultHeaderTitle());
+            headerSubtitle.setText(defaultHeaderSubtitle());
         }
 
         // 胶囊头部自愈：确保每次展开时胶囊背景都是胶囊形且在最上层
@@ -796,6 +904,15 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 spacingOffsetPx,
                 density
             );
+        } else if (isHoneycombWatchMode()) {
+            points = CircularHoneycombPacking.calculateUnboundedPoints(
+                activeItems.size(),
+                fodCenterX,
+                regionCenterY,
+                iconSizePx,
+                spacingOffsetPx,
+                density
+            );
         } else {
             points = CircularHoneycombPacking.calculatePoints(
                 activeItems.size(),
@@ -886,6 +1003,13 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
         }
 
+        if (isHoneycombWatchMode()) {
+            float spacingPx = CircularHoneycombPacking.spacingPx(iconSizePx, spacingOffsetPx, density);
+            recomputeRootPanBounds(regionCenterY, iconSizePx, spacingPx);
+        } else {
+            rootPanBounds = null;
+        }
+
         setAlpha(1.0f);
         playExpandAnimation();
 
@@ -895,7 +1019,18 @@ public class CustomHyperOpenContainer extends FrameLayout {
 
     private void playExpandAnimation() {
         // 与应用内整体预览同源（BubblePanelAnimator 单一数据源）
-        BubblePanelAnimator.playExpand(bubbles, fodCenterX, fodCenterY, config);
+        if (isHoneycombWatchMode()) {
+            float regionCenterY = fodCenterY - dpToPx(config.offsetY);
+            float regionRadiusPx = dpToPx(config.regionDiameter) / 2f;
+            float iconSizePx = dpToPx(config.iconSize);
+            float influenceRadiusPx = dpToPx(config.influenceRadius);
+            BubblePanelAnimator.playWatchExpand(
+                bubbles, fodCenterX, fodCenterY,
+                fodCenterX, regionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+            );
+        } else {
+            BubblePanelAnimator.playExpand(bubbles, fodCenterX, fodCenterY, config);
+        }
     }
 
     /** 当前是否正处于退场动画收尾阶段（供 SystemUI Hook 在退场期放行 ACTION_DOWN 并吞掉残余事件）。 */
@@ -924,6 +1059,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
 
     /** 两阶段退场第一阶段：取消悬停与移动任务并清理子气泡，保留主气泡选中态与模糊 */
     public void prepareForDismiss() {
+        cancelWatchFolderTransitions();
         removeCallbacks(folderHoverRunnable);
         pendingFolderBubble = null;
         movePending.set(false);
@@ -955,6 +1091,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
         prepareForDismiss();
 
         isDismissing = true;
+        if (watchSelectionRing != null) {
+            watchSelectionRing.clear();
+        }
         final int gen = ++dismissGeneration;
         final boolean masterEnabled = (config == null || config.fingerprintUnlockAppLock);
         final boolean faceEnabled = (config == null || config.faceUnlockAppLock);
@@ -1065,7 +1204,11 @@ public class CustomHyperOpenContainer extends FrameLayout {
 
         // 如果当前处于文件夹子气泡展开状态，优先处理子菜单选中判定
         if (activeFolderBubble != null && !folderSubBubbles.isEmpty()) {
-            handleFolderSubBubbleMove(touchX, touchY);
+            if (isHoneycombWatchMode()) {
+                handleWatchFolderSubBubbleMove(touchX, touchY);
+            } else {
+                handleFolderSubBubbleMove(touchX, touchY);
+            }
             return;
         }
 
@@ -1074,13 +1217,86 @@ public class CustomHyperOpenContainer extends FrameLayout {
         float hitDistanceThreshold = iconSizePx * 0.95f;
         float regionCenterY = fodCenterY - dpToPx(config.offsetY);
 
+        if (isHoneycombWatchMode()) {
+            if (watchFolderAbsorbing) {
+                if (Math.hypot(touchX - watchAbsorbStartTouchX, touchY - watchAbsorbStartTouchY) > iconSizePx * 1.2f) {
+                    cancelWatchFolderTransitions();
+                } else {
+                    return;
+                }
+            }
+            if (watchFolderCollapsing) {
+                return;
+            }
+            CircularBubbleView selected = applyLiveRootWatchPan(touchX, touchY);
+            applyRootSelectionChange(selected);
+            return;
+        }
+
         CircularBubbleView selected = BubbleInteractionHelper.evaluateRootHover(
             bubbles, touchX, touchY,
             fodCenterX, fodCenterY, regionCenterY,
             influenceRadiusPx, hitDistanceThreshold,
             config, ringSectorSpec, stockSpecs, sectorOverlay
         );
+        applyRootSelectionChange(selected);
+    }
 
+    private CircularBubbleView applyLiveRootWatchPan(float touchX, float touchY) {
+        float influenceRadiusPx = dpToPx(config.influenceRadius);
+        float iconSizePx = dpToPx(config.iconSize);
+        float regionCenterY = fodCenterY - dpToPx(config.offsetY);
+        if (!hasPanAnchor) {
+            panAnchorTouchX = touchX;
+            panAnchorTouchY = touchY;
+            hasPanAnchor = true;
+        }
+        float rawFingerDx = touchX - panAnchorTouchX;
+        float rawFingerDy = touchY - panAnchorTouchY;
+        if (!panSelectionActivated
+                && Math.hypot(rawFingerDx, rawFingerDy) >= dpToPx(HoneycombWatchLens.ACTIVATION_SLOP_DP)) {
+            panSelectionActivated = true;
+        }
+        float regionRadiusPx = dpToPx(config.regionDiameter) / 2f;
+        float density = getResources().getDisplayMetrics().density;
+        float spacingPx = CircularHoneycombPacking.spacingPx(iconSizePx, dpToPx((float) config.iconSpacingOffset), density);
+        if (rootPanBounds == null) {
+            recomputeRootPanBounds(regionCenterY, iconSizePx, spacingPx);
+        }
+        float dampSpan = Math.max(iconSizePx * 0.75f, regionRadiusPx) * HoneycombWatchLens.DAMPING_SPAN_RATIO;
+        rootPanX = HoneycombWatchLens.softClamp(
+            rawFingerDx * HoneycombWatchLens.PAN_GAIN,
+            rootPanBounds.minPanX, rootPanBounds.maxPanX, dampSpan
+        );
+        rootPanY = HoneycombWatchLens.softClamp(
+            rawFingerDy * HoneycombWatchLens.PAN_GAIN,
+            rootPanBounds.minPanY, rootPanBounds.maxPanY, dampSpan
+        );
+        if (sectorOverlay != null) {
+            sectorOverlay.setHighlight(-1, 0, false);
+        }
+        CircularBubbleView selected = BubbleInteractionHelper.applyWatchLens(
+            bubbles, rootPanX, rootPanY,
+            fodCenterX, regionCenterY,
+            regionRadiusPx, iconSizePx, spacingPx, influenceRadiusPx,
+            config, panSelectionActivated, watchPoseTmp,
+            rootEmergeProgress, rootEmergeOriginX, rootEmergeOriginY,
+            rootEmergeAnchorBubble, rootEmergeAnchorStartScale
+        );
+        if (watchSelectionRing != null) {
+            watchSelectionRing.syncPosition();
+        }
+        return selected;
+    }
+
+    private void applyRootSelectionChange(CircularBubbleView selected) {
+        if (watchSelectionRing != null) {
+            if (isSelectionRingEnabled()) {
+                watchSelectionRing.setTarget(selected);
+            } else {
+                watchSelectionRing.clear();
+            }
+        }
         // 判定选中项
         if (selected != null) {
             if (currentSelectedBubble != selected) {
@@ -1092,7 +1308,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 selected.bringToFront();
                 currentSelectedBubble = selected;
 
-                // 文件夹二级菜单检测：若当前选中项是文件夹气泡，启动 250ms 悬停展开计时器
+                // 文件夹二级菜单检测：若当前选中项是文件夹气泡，启动悬停展开计时器
                 removeCallbacks(folderHoverRunnable);
                 if (ShortcutItem.ACTION_FOLDER.equals(selected.item.actionType)) {
                     pendingFolderBubble = selected;
@@ -1116,8 +1332,8 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 currentSelectedBubble = null;
                 HintTextStyler.reset(headerTitle, true, config);
                 HintTextStyler.reset(headerSubtitle, false, config);
-                headerTitle.setText("滑动选择快捷方式");
-                headerSubtitle.setText("移至目标图标后松手直接打开");
+                headerTitle.setText(defaultHeaderTitle());
+                headerSubtitle.setText(defaultHeaderSubtitle());
             }
         }
     }
@@ -1157,6 +1373,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
         isDismissing = false;
         dismissGeneration++;
         hasLastTouch = false;
+        resetWatchPanState();
 
         removeCallbacks(folderHoverRunnable);
         pendingFolderBubble = null;
@@ -1169,6 +1386,10 @@ public class CustomHyperOpenContainer extends FrameLayout {
             b.animate().setListener(null).setUpdateListener(null).cancel();
             b.endExternalScaleAnimation();
             b.clearFisheyeTakeover();
+            b.setVisibility(View.VISIBLE);
+            b.setTranslationX(0f);
+            b.setTranslationY(0f);
+            b.setAlpha(1.0f);
             b.setSelectedState(false);
             b.applyScale(1.0f);
             b.resetFolderDim();
@@ -1190,6 +1411,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
         }
         if (sectorOverlay != null) {
             sectorOverlay.setHighlight(-1, 0, false);
+        }
+        if (watchSelectionRing != null) {
+            watchSelectionRing.clear();
         }
         if (interruptedAction != null) {
             interruptedAction.run();
@@ -1215,7 +1439,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 ? folderBubble.item.title
                 : "文件夹";
         headerTitle.setText(folderTitle);
-        headerSubtitle.setText("移出关闭文件夹");
+        headerSubtitle.setText(isHoneycombWatchMode() ? "拖动图标至中心选择，拖远关闭文件夹" : "移出关闭文件夹");
     }
 
     /**
@@ -1233,7 +1457,45 @@ public class CustomHyperOpenContainer extends FrameLayout {
         if (children.isEmpty()) return;
 
         pendingFolderBubble = null;
-        final float targetZoom = config != null ? config.maxScale : 1.5f;
+        if (watchSelectionRing != null) {
+            watchSelectionRing.setTarget(null);
+        }
+        final float targetZoom = config != null ? FisheyeScale.peakScale(config.maxScale) : 1.5f;
+        final boolean watchMode = isHoneycombWatchMode();
+
+        if (watchMode) {
+            // 平移模式阶段一：其余根气泡吸入归中的文件夹并隐藏，完成后再弹出子项
+            if (rootEmergeAnimator != null) {
+                rootEmergeAnimator.cancel();
+                rootEmergeAnimator = null;
+            }
+            rootEmergeProgress = 1f;
+            rootEmergeAnchorBubble = null;
+            watchFolderCollapsing = false;
+            watchFolderChildExpanding = false;
+            final int gen = ++watchFolderTransitionGen;
+            watchFolderAbsorbing = true;
+            watchAbsorbStartTouchX = lastTouchX;
+            watchAbsorbStartTouchY = lastTouchY;
+            float regionCenterY = fodCenterY - dpToPx(config.offsetY);
+            FolderChildAnimator.playWatchRootsAbsorbIntoFolder(
+                bubbles, folderBubble, fodCenterX, regionCenterY, targetZoom, config,
+                () -> {
+                    if (gen != watchFolderTransitionGen
+                            || isDismissing
+                            || currentSelectedBubble != folderBubble
+                            || activeFolderBubble != null) {
+                        if (gen == watchFolderTransitionGen) {
+                            watchFolderAbsorbing = false;
+                        }
+                        return;
+                    }
+                    watchFolderAbsorbing = false;
+                    performFolderExpansion(folderBubble, children);
+                }
+            );
+            return;
+        }
 
         // 先将文件夹图标放大到 maxScale 峰值后再展开子项，避免展开起点错位
         folderBubble.animate().setListener(null).setUpdateListener(null).cancel();
@@ -1243,7 +1505,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
             .scaleY(targetZoom)
             .setDuration(120)
             .setInterpolator(new android.view.animation.DecelerateInterpolator())
-            .setUpdateListener(anim -> {
+            .setUpdateListener(a -> {
                 folderBubble.syncBlurCornerRadiusWithViewScale();
                 folderBubble.syncGhost();
             })
@@ -1276,13 +1538,117 @@ public class CustomHyperOpenContainer extends FrameLayout {
     /** 文件夹图标完全放大后的实际展开：其余普通图标线性恢复原大小（保持变暗），子项从文件夹中心扇形展开 */
     private void performFolderExpansion(CircularBubbleView folderBubble, List<ShortcutItem> children) {
         dismissFolderSubBubbles(false);
+        if (watchSelectionRing != null) {
+            watchSelectionRing.clear();
+        }
         activeFolderBubble = folderBubble;
         ghostLayer.setExcludedSource(folderBubble);
         showFolderEmptyHeader(folderBubble);
         triggerSlideHaptic();
 
-        // 其余一级气泡：线性恢复原本大小（鱼眼放大收回 1.0），并在子项展开时长内同步渐变弱化
         long dimDuration = Math.max(0L, config != null ? config.folderChildExpandDurationMs : 180L);
+        HyperOpenConfig cfg = config != null ? config : new HyperOpenConfig();
+        int count = children.size();
+        float childIconSizePx = dpToPx(cfg.iconSize * cfg.folderChildSizeScale);
+        int iconSizeInt = Math.max(1, (int) childIconSizePx);
+        float density = getResources().getDisplayMetrics().density;
+
+        if (isHoneycombWatchMode()) {
+            float regionCenterY = fodCenterY - dpToPx(cfg.offsetY);
+            float regionRadiusPx = dpToPx(cfg.regionDiameter) / 2f;
+            float influenceRadiusPx = dpToPx(cfg.influenceRadius);
+            float parentIconSizePx = dpToPx((float) cfg.iconSize);
+
+            // 阶段二：其他根气泡已吸入隐藏；文件夹图标不压暗，从阶段一蓄力收缩态弹性回弹至正常球面透镜中心放大倍率
+            for (final CircularBubbleView b : bubbles) {
+                if (b != folderBubble) {
+                    b.setAlpha(0f);
+                    b.setVisibility(View.INVISIBLE);
+                }
+            }
+            HoneycombWatchLens.computePose(
+                fodCenterX, regionCenterY, 0f, 0f,
+                fodCenterX, regionCenterY,
+                regionRadiusPx, parentIconSizePx, influenceRadiusPx, cfg.maxScale,
+                watchPoseTmp
+            );
+            final float folderTargetScale = watchPoseTmp.scale;
+            folderBubble.cancelExternalAnimationForDirectTransform();
+            folderBubble.setSelectedState(false);
+            folderBubble.resetFolderDim();
+            folderBubble.setVisibility(View.VISIBLE);
+            folderBubble.setTranslationX(watchPoseTmp.visualX - folderBubble.targetX);
+            folderBubble.setTranslationY(watchPoseTmp.visualY - folderBubble.targetY);
+            folderBubble.setAlpha(watchPoseTmp.edgeAlpha);
+            folderBubble.setIconAlpha(cfg.fisheyeZoomAlpha);
+
+            List<PointF> packPoints = CircularHoneycombPacking.calculateFolderHoneycombPoints(
+                count, fodCenterX, regionCenterY, childIconSizePx, dpToPx((float) cfg.folderChildMinGapDp), density
+            );
+            List<Integer> animOrder = FolderChildPacking.buildOrder(
+                packPoints, fodCenterX, regionCenterY, -90f, cfg.folderChildOrderMode
+            );
+            activeFolderKeepAlive = new FolderKeepAliveZone(
+                fodCenterX, regionCenterY, packPoints,
+                parentIconSizePx, childIconSizePx,
+                false, false, 0f, 0f
+            );
+            float extraMargin = Math.max(childIconSizePx * 2.2f, parentIconSizePx * 2.0f);
+            folderPanBounds = HoneycombWatchLens.computePanBounds(packPoints, fodCenterX, regionCenterY, extraMargin);
+            folderPanAnchorTouchX = lastTouchX;
+            folderPanAnchorTouchY = lastTouchY;
+            folderPanX = 0f;
+            folderPanY = 0f;
+
+            int take = Math.min(count, packPoints.size());
+            List<CircularBubbleView> createdSubs = new ArrayList<>(take);
+            for (int i = 0; i < take; i++) {
+                ShortcutItem childItem = children.get(i);
+                PointF target = packPoints.get(i);
+                CircularBubbleView sub = new CircularBubbleView(
+                    getContext(), childItem, resolvedStyle, iconSizeInt, systemuiClassLoader, config
+                );
+                sub.setIsSubBubble(true);
+                sub.setGhostLayer(ghostLayer);
+                sub.setBlurRadius(componentBlurRadiusDp(HyperOpenConfig.COMPONENT_BUBBLE));
+                sub.targetX = target.x;
+                sub.targetY = target.y;
+
+                LayoutParams lp = new LayoutParams(iconSizeInt, iconSizeInt);
+                lp.leftMargin = (int) (target.x - childIconSizePx / 2f);
+                lp.topMargin = (int) (target.y - childIconSizePx / 2f);
+                sub.setLayoutParams(lp);
+                sub.setTranslationX(fodCenterX - target.x);
+                sub.setTranslationY(regionCenterY - target.y);
+                sub.setScaleX(Math.max(0.05f, cfg.folderChildStartScale));
+                sub.setScaleY(Math.max(0.05f, cfg.folderChildStartScale));
+                sub.setAlpha(0f);
+
+                bubblesContainer.addView(sub);
+                folderSubBubbles.add(sub);
+                createdSubs.add(sub);
+                sub.ensureBlurAndRefreshBackground();
+            }
+            watchFolderChildExpanding = true;
+            final int expandGen = watchFolderTransitionGen;
+            final AtomicInteger stage2Remaining = new AtomicInteger(2);
+            final Runnable finishStage2Part = () -> {
+                if (stage2Remaining.decrementAndGet() <= 0 && expandGen == watchFolderTransitionGen) {
+                    watchFolderChildExpanding = false;
+                }
+            };
+            FolderChildAnimator.playWatchFolderBounceToScale(
+                folderBubble, folderTargetScale, cfg, finishStage2Part
+            );
+            FolderChildAnimator.playWatchExpand(
+                createdSubs, fodCenterX, regionCenterY,
+                regionRadiusPx, childIconSizePx, influenceRadiusPx,
+                cfg, animOrder, finishStage2Part
+            );
+            return;
+        }
+
+        // 其余一级气泡：线性恢复原本大小（鱼眼放大收回 1.0），并在子项展开时长内同步渐变弱化
         for (final CircularBubbleView b : bubbles) {
             if (b != folderBubble) {
                 b.animate().setListener(null).setUpdateListener(null).cancel();
@@ -1320,13 +1686,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
         }
 
-        int count = children.size();
-        float childIconSizePx = dpToPx((config != null ? config.iconSize : 60) *
-                (config != null ? config.folderChildSizeScale : 1f));
-        int iconSizeInt = Math.max(1, (int) childIconSizePx);
-        HyperOpenConfig cfg = config != null ? config : new HyperOpenConfig();
         float[] safeBounds = folderSafeBounds();
-        float density = getResources().getDisplayMetrics().density;
         FolderChildPacking.Result pack = FolderChildPacking.calculate(
             count,
             folderBubble.targetX,
@@ -1393,6 +1753,125 @@ public class CustomHyperOpenContainer extends FrameLayout {
         FolderChildAnimator.playExpand(createdSubs, folderBubble, cfg, pack.animationOrder);
     }
 
+    /** Apple Watch 平移模式下的文件夹子气泡球面透镜平移与关闭判定 */
+    private void handleWatchFolderSubBubbleMove(float touchX, float touchY) {
+        if (watchFolderChildExpanding) {
+            if (Math.hypot(touchX - folderPanAnchorTouchX, touchY - folderPanAnchorTouchY) < dpToPx(8f)) {
+                return;
+            }
+            watchFolderChildExpanding = false;
+        }
+        HyperOpenConfig cfg = config != null ? config : new HyperOpenConfig();
+        float regionCenterY = fodCenterY - dpToPx(cfg.offsetY);
+        float regionRadiusPx = dpToPx(cfg.regionDiameter) / 2f;
+        float parentIconSizePx = dpToPx((float) cfg.iconSize);
+        float childIconSizePx = dpToPx(cfg.iconSize * cfg.folderChildSizeScale);
+        float influenceRadiusPx = dpToPx(cfg.influenceRadius);
+        float density = getResources().getDisplayMetrics().density;
+        float childSpacingPx = CircularHoneycombPacking.spacingPx(
+            childIconSizePx, dpToPx((float) cfg.folderChildMinGapDp), density
+        );
+        float dampSpan = Math.max(childIconSizePx * 0.75f, regionRadiusPx) * HoneycombWatchLens.DAMPING_SPAN_RATIO;
+        if (folderPanBounds == null) {
+            List<PointF> subPts = new ArrayList<>(folderSubBubbles.size());
+            for (CircularBubbleView sub : folderSubBubbles) {
+                subPts.add(new PointF(sub.targetX, sub.targetY));
+            }
+            float extraMargin = Math.max(childIconSizePx * 2.2f, parentIconSizePx * 2.0f);
+            folderPanBounds = HoneycombWatchLens.computePanBounds(subPts, fodCenterX, regionCenterY, extraMargin);
+        }
+        folderPanX = HoneycombWatchLens.softClamp(
+            (touchX - folderPanAnchorTouchX) * HoneycombWatchLens.PAN_GAIN,
+            folderPanBounds.minPanX, folderPanBounds.maxPanX, dampSpan
+        );
+        folderPanY = HoneycombWatchLens.softClamp(
+            (touchY - folderPanAnchorTouchY) * HoneycombWatchLens.PAN_GAIN,
+            folderPanBounds.minPanY, folderPanBounds.maxPanY, dampSpan
+        );
+
+        CircularBubbleView hitSub = BubbleInteractionHelper.applyWatchLens(
+            folderSubBubbles, folderPanX, folderPanY,
+            fodCenterX, regionCenterY,
+            regionRadiusPx, childIconSizePx, childSpacingPx, influenceRadiusPx,
+            cfg, true, watchPoseTmp
+        );
+
+        CircularBubbleView folder = activeFolderBubble;
+        if (folder != null) {
+            HoneycombWatchLens.computePose(
+                fodCenterX, regionCenterY,
+                folderPanX, folderPanY,
+                fodCenterX, regionCenterY,
+                regionRadiusPx, parentIconSizePx, influenceRadiusPx, cfg.maxScale,
+                watchPoseTmp
+            );
+            folder.cancelExternalAnimationForDirectTransform();
+            folder.resetFolderDim();
+            folder.setTranslationX(watchPoseTmp.visualX - folder.targetX);
+            folder.setTranslationY(watchPoseTmp.visualY - folder.targetY);
+            folder.applyScale(watchPoseTmp.scale);
+            float folderDist = (float) Math.hypot(folderPanX, folderPanY);
+            float folderFocus = FisheyeScale.cosineFactor(folderDist, Math.max(influenceRadiusPx, parentIconSizePx * 0.85f));
+            folder.setIconAlpha(cfg.iconAlpha + (cfg.fisheyeZoomAlpha - cfg.iconAlpha) * folderFocus);
+            folder.setAlpha(watchPoseTmp.edgeAlpha);
+            folder.setVisibility(watchPoseTmp.visible ? View.VISIBLE : View.INVISIBLE);
+        }
+
+        if (hitSub != null) {
+            if (activeFolderKeepAlive != null) {
+                activeFolderKeepAlive.onSubBubbleHit();
+            }
+            if (watchSelectionRing != null) {
+                if (isSelectionRingEnabled()) {
+                    watchSelectionRing.setTarget(hitSub);
+                } else {
+                    watchSelectionRing.clear();
+                }
+            }
+            if (currentSelectedSubBubble != hitSub) {
+                if (currentSelectedSubBubble != null) {
+                    currentSelectedSubBubble.setSelectedState(false);
+                }
+                hitSub.setSelectedState(true);
+                hitSub.bringToFront();
+                currentSelectedSubBubble = hitSub;
+                HintTextStyler.apply(headerTitle, hitSub.item, true, config);
+                HintTextStyler.apply(headerSubtitle, hitSub.item, false, config);
+                triggerSlideHaptic();
+            }
+        } else {
+            boolean clearedSub = currentSelectedSubBubble != null;
+            if (clearedSub) {
+                currentSelectedSubBubble.setSelectedState(false);
+                currentSelectedSubBubble = null;
+            }
+            boolean shouldDismiss = activeFolderKeepAlive != null
+                ? activeFolderKeepAlive.shouldDismiss(fodCenterX - folderPanX, regionCenterY - folderPanY)
+                : Math.hypot(folderPanX, folderPanY) > Math.max(childIconSizePx * 2.0f, parentIconSizePx * 1.8f);
+            if (shouldDismiss) {
+                if (watchSelectionRing != null) {
+                    watchSelectionRing.clear();
+                }
+                dismissFolderSubBubbles(true);
+                if (currentSelectedBubble != null) {
+                    currentSelectedBubble.setSelectedState(false);
+                    currentSelectedBubble = null;
+                }
+                HintTextStyler.reset(headerTitle, true, config);
+                HintTextStyler.reset(headerSubtitle, false, config);
+                headerTitle.setText(defaultHeaderTitle());
+                headerSubtitle.setText(defaultHeaderSubtitle());
+                return;
+            }
+            if (watchSelectionRing != null) {
+                watchSelectionRing.setTarget(null);
+            }
+            if (clearedSub) {
+                showFolderEmptyHeader(folder);
+            }
+        }
+    }
+
     /** 文件夹展开时的子气泡滑动命中与保活区裁决 */
     private void handleFolderSubBubbleMove(float touchX, float touchY) {
         HyperOpenConfig cfg = config != null ? config : new HyperOpenConfig();
@@ -1413,6 +1892,13 @@ public class CustomHyperOpenContainer extends FrameLayout {
         if (hitSub) {
             if (activeFolderKeepAlive != null) {
                 activeFolderKeepAlive.onSubBubbleHit();
+            }
+            if (watchSelectionRing != null) {
+                if (isSelectionRingEnabled()) {
+                    watchSelectionRing.setTarget(closestSub);
+                } else {
+                    watchSelectionRing.clear();
+                }
             }
             if (currentSelectedSubBubble != closestSub) {
                 if (currentSelectedSubBubble != null) {
@@ -1443,6 +1929,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 shouldDismiss = distFromFolder > iconSizePx * 1.55f;
             }
             if (shouldDismiss) {
+                if (watchSelectionRing != null) {
+                    watchSelectionRing.clear();
+                }
                 dismissFolderSubBubbles(true);
                 if (currentSelectedBubble != null) {
                     currentSelectedBubble.setSelectedState(false);
@@ -1454,6 +1943,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 headerSubtitle.setText("移至目标图标后松手直接打开");
                 onFingerMove(touchX, touchY);
                 return;
+            }
+            if (watchSelectionRing != null) {
+                watchSelectionRing.setTarget(null);
             }
             if (clearedSub) {
                 showFolderEmptyHeader(activeFolderBubble);
@@ -1474,13 +1966,70 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
         }
         if (folderSubBubbles.isEmpty()) return;
+        if (watchSelectionRing != null) {
+            watchSelectionRing.clear();
+        }
         CircularBubbleView folder = activeFolderBubble;
         final java.util.List<CircularBubbleView> subs = new java.util.ArrayList<>(folderSubBubbles);
         folderSubBubbles.clear();
         currentSelectedSubBubble = null;
         activeFolderBubble = null;
         activeFolderKeepAlive = null;
+        folderPanBounds = null;
+        folderPanX = 0f;
+        folderPanY = 0f;
         ghostLayer.setExcludedSource(null);
+        boolean watchMode = isHoneycombWatchMode();
+        float regionCenterY = config != null ? (fodCenterY - dpToPx(config.offsetY)) : fodCenterY;
+
+        if (watchMode) {
+            watchFolderChildExpanding = false;
+            final int gen = ++watchFolderTransitionGen;
+            if (!animated) {
+                for (CircularBubbleView sub : subs) {
+                    sub.animate().setListener(null).setUpdateListener(null).cancel();
+                    sub.endExternalScaleAnimation();
+                    sub.resetBlur();
+                    bubblesContainer.removeView(sub);
+                }
+                android.animation.ValueAnimator anim = rootEmergeAnimator;
+                rootEmergeAnimator = null;
+                if (anim != null) {
+                    anim.cancel();
+                }
+                rootEmergeProgress = 1f;
+                rootEmergeAnchorBubble = null;
+                watchFolderCollapsing = false;
+                if (folder != null) {
+                    folder.resetFolderDim();
+                }
+                return;
+            }
+            collapsingSubBubbles.addAll(subs);
+            final float collapseX = folder != null
+                ? (folder.getX() + folder.getWidth() / 2f)
+                : fodCenterX;
+            final float collapseY = folder != null
+                ? (folder.getY() + folder.getHeight() / 2f)
+                : regionCenterY;
+            watchFolderCollapsing = true;
+            FolderChildAnimator.playWatchFolderSqueezeOnCollapse(folder, config);
+            FolderChildAnimator.playCollapse(subs, collapseX, collapseY, config, () -> {
+                for (CircularBubbleView sub : subs) {
+                    sub.animate().setListener(null).setUpdateListener(null).cancel();
+                    sub.endExternalScaleAnimation();
+                    sub.resetBlur();
+                    bubblesContainer.removeView(sub);
+                    collapsingSubBubbles.remove(sub);
+                }
+                if (gen != watchFolderTransitionGen || isDismissing) {
+                    return;
+                }
+                watchFolderCollapsing = false;
+                startWatchRootEmerge(collapseX, collapseY, folder, gen);
+            });
+            return;
+        }
 
         if (!animated) {
             for (CircularBubbleView sub : subs) {
@@ -1491,8 +2040,9 @@ public class CustomHyperOpenContainer extends FrameLayout {
             }
         } else {
             collapsingSubBubbles.addAll(subs);
-            CircularBubbleView collapseTarget = folder != null ? folder : subs.get(0);
-            FolderChildAnimator.playCollapse(subs, collapseTarget, config, () -> {
+            float collapseX = folder != null ? folder.targetX : subs.get(0).targetX;
+            float collapseY = folder != null ? folder.targetY : subs.get(0).targetY;
+            FolderChildAnimator.playCollapse(subs, collapseX, collapseY, config, () -> {
                 for (CircularBubbleView sub : subs) {
                     sub.animate().setListener(null).setUpdateListener(null).cancel();
                     sub.endExternalScaleAnimation();
@@ -1503,8 +2053,7 @@ public class CustomHyperOpenContainer extends FrameLayout {
             });
         }
 
-        // 恢复一级气泡大小与透明度（含文件夹图标）：
-        // 有动画的关闭走平滑过渡（与收拢动画同步），立即关闭保持瞬态复位
+        // 恢复一级气泡大小与透明度（含文件夹图标）
         long collapseDuration = Math.max(0L, config != null ? config.folderChildCollapseDurationMs : 140L);
         float targetAlpha = config != null ? config.iconAlpha : 1.0f;
         for (final CircularBubbleView b : bubbles) {
@@ -1553,6 +2102,58 @@ public class CustomHyperOpenContainer extends FrameLayout {
                 b.setIconAlpha(targetAlpha);
             }
         }
+    }
+
+    /** 反向阶段二：子项收拢完成后，将根气泡从文件夹位置平滑弹出至实时平移的球面透镜位姿。 */
+    private void startWatchRootEmerge(float originX, float originY, CircularBubbleView folder, final int gen) {
+        float targetAlpha = config != null ? config.iconAlpha : 1.0f;
+        for (CircularBubbleView b : bubbles) {
+            if (b == folder) {
+                b.animateFolderRestore(targetAlpha, 160L);
+            } else {
+                b.resetFolderDim();
+                b.setIconAlpha(targetAlpha);
+            }
+        }
+        android.animation.ValueAnimator oldAnim = rootEmergeAnimator;
+        rootEmergeAnimator = null;
+        if (oldAnim != null) {
+            oldAnim.cancel();
+        }
+        rootEmergeOriginX = originX;
+        rootEmergeOriginY = originY;
+        rootEmergeAnchorBubble = folder;
+        rootEmergeAnchorStartScale = folder != null ? Math.max(0.1f, folder.getScaleX()) : 1f;
+        rootEmergeProgress = 0f;
+
+        final android.animation.ValueAnimator emergeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        emergeAnim.setDuration(260L);
+        emergeAnim.setInterpolator(FolderChildAnimator.createWatchSpringInterpolator(0.60f, 1.15f));
+        emergeAnim.addUpdateListener(anim -> {
+            if (gen != watchFolderTransitionGen || isDismissing) {
+                anim.cancel();
+                return;
+            }
+            rootEmergeProgress = (Float) anim.getAnimatedValue();
+            applyLiveRootWatchPan(lastTouchX, lastTouchY);
+        });
+        emergeAnim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (rootEmergeAnimator == emergeAnim) {
+                    rootEmergeAnimator = null;
+                    rootEmergeProgress = 1f;
+                    rootEmergeAnchorBubble = null;
+                    rootEmergeAnchorStartScale = 1f;
+                    if (gen == watchFolderTransitionGen && !isDismissing) {
+                        CircularBubbleView selected = applyLiveRootWatchPan(lastTouchX, lastTouchY);
+                        applyRootSelectionChange(selected);
+                    }
+                }
+            }
+        });
+        rootEmergeAnimator = emergeAnim;
+        emergeAnim.start();
     }
 
     private int dpToPx(int dp) {

@@ -166,6 +166,10 @@ public class HyperOpenConfig {
     public static final int LAYOUT_SYSTEM_STOCK = 3;
     /** 图标布局样式 (LAYOUT_HONEYCOMB / LAYOUT_RING / LAYOUT_ARC / LAYOUT_SYSTEM_STOCK，默认蜂窝) */
     public int layoutStyle = LAYOUT_HONEYCOMB;
+    /** 蜂窝阵列 Apple Watch 平移模式：不固定图标，手指平移整个面板，中心图标为选中项 */
+    public boolean honeycombPanMode = false;
+    /** 是否在当前选中的图标外沿显示一圈灰白色轮廓指示器（对所有布局样式生效） */
+    public boolean selectedIconRingEnabled = true;
     /** 系统经典布局：复用系统原生精准扇区多边形选中算法（关闭则走欧氏距离） */
     public boolean stockSystemRegion = true;
     /** 空心圆环扇区触发模式：快捷项少于 6 个时按扇形分区触发，并强制开启图标吸附 */
@@ -809,6 +813,8 @@ public class HyperOpenConfig {
         config.iconSize = src.getInt("icon_size", 60);
         config.maxIconCount = src.getInt("max_icon_count", 0);
         config.layoutStyle = src.getInt("layout_style", LAYOUT_HONEYCOMB);
+        config.honeycombPanMode = src.getBoolean("honeycomb_pan_mode", false);
+        config.selectedIconRingEnabled = src.getBoolean("selected_icon_ring_enabled", true);
         config.ringSectorMode = src.getBoolean("ring_sector_mode", true);
         config.sectorLineColor = src.getInt("sector_line_color", 0xFFBFBFBF);
         config.sectorLineAlpha = src.getFloat("sector_line_alpha", 0.4f);
@@ -1012,6 +1018,8 @@ public class HyperOpenConfig {
         bundle.putInt("max_icon_count", src.getInt("max_icon_count", 0));
         int layoutStyle = src.getInt("layout_style", LAYOUT_HONEYCOMB);
         bundle.putInt("layout_style", layoutStyle);
+        bundle.putBoolean("honeycomb_pan_mode", src.getBoolean("honeycomb_pan_mode", false));
+        bundle.putBoolean("selected_icon_ring_enabled", src.getBoolean("selected_icon_ring_enabled", true));
         bundle.putBoolean("stock_system_region", src.getBoolean("stock_system_region", true));
         bundle.putBoolean("ring_sector_mode", src.getBoolean("ring_sector_mode", true));
         bundle.putInt("sector_line_color", src.getInt("sector_line_color", 0xFFBFBFBF));
@@ -1307,6 +1315,8 @@ public class HyperOpenConfig {
                 && iconSize == other.iconSize
                 && maxIconCount == other.maxIconCount
                 && layoutStyle == other.layoutStyle
+                && honeycombPanMode == other.honeycombPanMode
+                && selectedIconRingEnabled == other.selectedIconRingEnabled
                 && ringSectorMode == other.ringSectorMode
                 && sectorLineColor == other.sectorLineColor
                 && floatEq(sectorLineAlpha, other.sectorLineAlpha)
@@ -1512,6 +1522,8 @@ public class HyperOpenConfig {
             .putInt("icon_size", iconSize)
             .putInt("max_icon_count", maxIconCount)
             .putInt("layout_style", layoutStyle)
+            .putBoolean("honeycomb_pan_mode", honeycombPanMode)
+            .putBoolean("selected_icon_ring_enabled", selectedIconRingEnabled)
             .putBoolean("stock_system_region", stockSystemRegion)
             .putBoolean("ring_sector_mode", ringSectorMode)
             .putInt("sector_line_color", sectorLineColor)

@@ -223,9 +223,9 @@ public final class FolderChildPacking {
         }
     }
 
-    private static List<Integer> buildOrder(List<PointF> points,
-                                            float folderX, float folderY,
-                                            float directionDeg, int orderMode) {
+    public static List<Integer> buildOrder(List<PointF> points,
+                                           float folderX, float folderY,
+                                           float directionDeg, int orderMode) {
         List<Integer> order = new ArrayList<>(points.size());
         for (int index = 0; index < points.size(); index++) {
             order.add(index);

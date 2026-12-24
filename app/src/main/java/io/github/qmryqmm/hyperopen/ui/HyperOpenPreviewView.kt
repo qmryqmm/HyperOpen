@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import io.github.qmryqmm.hyperopen.factory.HyperOSMaterialFactory
 import io.github.qmryqmm.hyperopen.layout.ArcFanPacking
@@ -26,17 +27,20 @@ import io.github.qmryqmm.hyperopen.layout.CircularHoneycombPacking
 import io.github.qmryqmm.hyperopen.layout.FolderChildPacking
 import io.github.qmryqmm.hyperopen.layout.FolderKeepAliveZone
 import io.github.qmryqmm.hyperopen.layout.HollowRingPacking
+import io.github.qmryqmm.hyperopen.layout.HoneycombWatchLens
 import io.github.qmryqmm.hyperopen.layout.RingSectorPacking
 import io.github.qmryqmm.hyperopen.layout.StockFanPacking
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
 import io.github.qmryqmm.hyperopen.util.BubbleBlurSpec
 import io.github.qmryqmm.hyperopen.util.BubblePanelAnimator
+import io.github.qmryqmm.hyperopen.util.FisheyeScale
 import io.github.qmryqmm.hyperopen.util.FolderChildAnimator
 import io.github.qmryqmm.hyperopen.view.BubbleInteractionHelper
 import io.github.qmryqmm.hyperopen.view.CircularBubbleView
 import io.github.qmryqmm.hyperopen.view.CircularRegionBackdropView
 import io.github.qmryqmm.hyperopen.view.FodCustomIconView
 import io.github.qmryqmm.hyperopen.view.SectorOverlayView
+import io.github.qmryqmm.hyperopen.view.WatchSelectionRingView
 import io.github.qmryqmm.hyperopen.view.CustomHyperOpenContainer
 import io.github.qmryqmm.hyperopen.view.HintTextStyler
 import io.github.qmryqmm.hyperopen.view.StrokeTextView
@@ -84,6 +88,8 @@ class HyperOpenPreviewView(
     /** 全屏扇区分隔虚线覆盖层（独立于圆形底衬，虚线可延伸到屏幕外） */
     private lateinit var sectorOverlay: SectorOverlayView
     private lateinit var bubblesContainer: FrameLayout
+    /** Apple Watch 平移模式顶层选中外高光环覆盖层（位于气泡容器上方，避免改根裁切引发闪烁） */
+    private lateinit var watchSelectionRing: WatchSelectionRingView
     private val bubbleViews = mutableListOf<CircularBubbleView>()
     private val stockSpecs = mutableListOf<StockFanPacking.StockItemSpec>()
     private val activeShortcuts = mutableListOf<ShortcutItem>()
@@ -162,6 +168,33 @@ class HyperOpenPreviewView(
     }
     /** 空心圆环扇区触发模式的几何规格（非扇区模式时为 null） */
     private var ringSectorSpec: RingSectorPacking.Result? = null
+    // Apple Watch 蜂窝平移模式状态
+    private val watchPoseTmp = HoneycombWatchLens.BubblePose()
+    private var rootPanBounds: HoneycombWatchLens.PanBounds? = null
+    private var rootPanX = 0f
+    private var rootPanY = 0f
+    private var hasPanAnchor = false
+    private var panAnchorTouchX = 0f
+    private var panAnchorTouchY = 0f
+    private var panSelectionActivated = false
+    private var folderPanBounds: HoneycombWatchLens.PanBounds? = null
+    private var folderPanX = 0f
+    private var folderPanY = 0f
+    private var folderPanAnchorTouchX = 0f
+    private var folderPanAnchorTouchY = 0f
+    // Apple Watch 文件夹两阶段动画状态（吸入 -> 弹出；收拢 -> 弹出）
+    private var watchFolderTransitionGen = 0
+    private var watchFolderAbsorbing = false
+    private var watchAbsorbStartTouchX = 0f
+    private var watchAbsorbStartTouchY = 0f
+    private var watchFolderChildExpanding = false
+    private var watchFolderCollapsing = false
+    private var rootEmergeAnimator: android.animation.ValueAnimator? = null
+    private var rootEmergeProgress = 1f
+    private var rootEmergeOriginX = 0f
+    private var rootEmergeOriginY = 0f
+    private var rootEmergeAnchorBubble: CircularBubbleView? = null
+    private var rootEmergeAnchorStartScale = 1f
 
     // 拖拽排版相关状态
     var isEditMode: Boolean = false
@@ -317,6 +350,9 @@ class HyperOpenPreviewView(
             clipToPadding = false
         }
         addView(bubblesContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        watchSelectionRing = WatchSelectionRingView(context)
+        addView(watchSelectionRing, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         // 左上角悬浮返回按钮
         buildFloatingBackButton()
@@ -697,6 +733,7 @@ class HyperOpenPreviewView(
 
     /** 两阶段退场第一阶段：仅取消悬停/长按任务并立即清理子气泡，保留主气泡选中放大态与模糊。 */
     fun prepareForDismiss() {
+        cancelWatchFolderTransitions()
         removeCallbacks(folderHoverRunnable)
         removeCallbacks(longPressRunnable)
         removeCallbacks(headerHeightLongPressRunnable)
@@ -707,6 +744,7 @@ class HyperOpenPreviewView(
 
     /** 立即结束正在进行的退场动画（清理面板并确保未执行动作最多执行一次）。 */
     private fun finishPendingDismissNow() {
+        cancelWatchFolderTransitions()
         val pending = pendingDismissComplete
         pendingDismissComplete = null
         isDismissing = false
@@ -732,24 +770,49 @@ class HyperOpenPreviewView(
         isDismissing = false
         dismissGeneration++
         hasLastTouch = false
+        resetWatchPanState()
+        if (isHoneycombWatchMode() && fingerprintHolding) {
+            panAnchorTouchX = dragTouchStartX
+            panAnchorTouchY = dragTouchStartY
+            hasPanAnchor = true
+        }
         panelVisible = true
         updateFingerprintButtonState()
         setPanelChromeVisible(true)
         removeCallbacks(finishExpandGateRunnable)
+        val iconSizePx = dpToPx(config.iconSize.toFloat())
+        val regionRadiusPx = lastRegionDiameterPx / 2f
+        val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
         if (animated) {
             // 与真机面板弹出时机对齐：展开瞬间触发一次配置触觉反馈
             triggerHaptic()
             val expandMs = Math.max(0, config.animDurationMs)
             panelExpandAnimating = expandMs > 0
             hasPendingHover = false
-            BubblePanelAnimator.playExpand(bubbleViews, lastFodX, lastFodY, config)
+            if (isHoneycombWatchMode()) {
+                BubblePanelAnimator.playWatchExpand(
+                    bubbleViews, lastFodX, lastFodY,
+                    lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+                )
+            } else {
+                BubblePanelAnimator.playExpand(bubbleViews, lastFodX, lastFodY, config)
+            }
             if (panelExpandAnimating) {
                 postDelayed(finishExpandGateRunnable, expandMs.toLong() + 100L)
             }
         } else {
             panelExpandAnimating = false
             hasPendingHover = false
-            BubblePanelAnimator.applyShownState(bubbleViews)
+            if (isHoneycombWatchMode()) {
+                BubblePanelAnimator.applyWatchShownState(
+                    bubbleViews, lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+                )
+            } else {
+                BubblePanelAnimator.applyShownState(bubbleViews)
+            }
         }
     }
 
@@ -775,6 +838,9 @@ class HyperOpenPreviewView(
             ?: if (resolveSelectedShortcut() != null) currentSelectedBubble else null
 
         prepareForDismiss()
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
         isDismissing = false
         val gen = ++dismissGeneration
         val executed = AtomicBoolean(false)
@@ -831,6 +897,10 @@ class HyperOpenPreviewView(
         if (::sectorOverlay.isInitialized) {
             sectorOverlay.visibility = if (visible) View.VISIBLE else View.GONE
         }
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.visibility = if (visible) View.VISIBLE else View.GONE
+            if (!visible) watchSelectionRing.clear()
+        }
         snapToggleButton?.let {
             if (!visible) {
                 it.animate().cancel()
@@ -885,9 +955,56 @@ class HyperOpenPreviewView(
     /** 当前面板是否可见（供 Compose 层读取，决定压暗层是否绘制）。 */
     fun isPanelVisible(): Boolean = panelVisible
 
+    private fun isHoneycombWatchMode(): Boolean =
+        config.layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB && config.honeycombPanMode
+
+    private fun isSelectionRingEnabled(): Boolean = config.selectedIconRingEnabled
+
+    private fun cancelWatchFolderTransitions() {
+        watchFolderTransitionGen++
+        watchFolderAbsorbing = false
+        watchFolderChildExpanding = false
+        watchFolderCollapsing = false
+        val anim = rootEmergeAnimator
+        rootEmergeAnimator = null
+        anim?.cancel()
+        rootEmergeProgress = 1f
+        rootEmergeAnchorBubble = null
+        rootEmergeAnchorStartScale = 1f
+    }
+
+    private fun resetWatchPanState() {
+        cancelWatchFolderTransitions()
+        rootPanX = 0f
+        rootPanY = 0f
+        hasPanAnchor = false
+        panAnchorTouchX = 0f
+        panAnchorTouchY = 0f
+        panSelectionActivated = false
+        folderPanX = 0f
+        folderPanY = 0f
+        folderPanAnchorTouchX = 0f
+        folderPanAnchorTouchY = 0f
+        folderPanBounds = null
+    }
+
+    private fun recomputeRootPanBounds(regionCenterY: Float, iconSizePx: Float, spacingPx: Float) {
+        val pts = bubbleViews.map { PointF(it.targetX, it.targetY) }
+        val cancelMargin = maxOf(iconSizePx * 1.10f, spacingPx * 0.95f)
+        rootPanBounds = HoneycombWatchLens.computePanBounds(pts, lastFodX, regionCenterY, cancelMargin)
+    }
+
+    private fun defaultHeaderTitle(): String =
+        if (isHoneycombWatchMode()) "拖动面板选择快捷方式" else "滑动选择快捷方式"
+
     private fun defaultHeaderSubtitle(): String = when {
-        sandboxMode && executeShortcutOnRelease -> "沙箱预览模式 · 移至目标图标后松手直接打开"
+        sandboxMode && executeShortcutOnRelease -> if (isHoneycombWatchMode()) {
+            "沙箱预览模式 · 将目标移至中心后松手直接打开"
+        } else {
+            "沙箱预览模式 · 移至目标图标后松手直接打开"
+        }
         sandboxMode -> "沙箱预览模式 · 松手仅收起不触发动作"
+        isHoneycombWatchMode() -> "将目标移至中心后松手直接打开"
         else -> "移至目标图标后松手直接打开"
     }
 
@@ -935,7 +1052,7 @@ class HyperOpenPreviewView(
         ) {
             HintTextStyler.reset(headerTitle, true, config)
             HintTextStyler.reset(headerSubtitle, false, config)
-            headerTitle.text = "滑动选择快捷方式"
+            headerTitle.text = defaultHeaderTitle()
             headerSubtitle.text = defaultHeaderSubtitle()
         }
     }
@@ -1161,6 +1278,7 @@ class HyperOpenPreviewView(
     }
 
     override fun onDetachedFromWindow() {
+        cancelWatchFolderTransitions()
         removeCallbacks(longPressRunnable)
         removeCallbacks(headerHeightLongPressRunnable)
         removeCallbacks(expandRunnable)
@@ -1276,6 +1394,7 @@ class HyperOpenPreviewView(
             old.iconCornerRadius != newConfig.iconCornerRadius ||
             old.maxIconCount != newConfig.maxIconCount ||
             old.layoutStyle != newConfig.layoutStyle ||
+            old.honeycombPanMode != newConfig.honeycombPanMode ||
             old.ringSectorMode != newConfig.ringSectorMode ||
             old.folderChildDisplayRangeScale != newConfig.folderChildDisplayRangeScale ||
             old.folderChildDirectionMode != newConfig.folderChildDirectionMode ||
@@ -1355,6 +1474,21 @@ class HyperOpenPreviewView(
         refreshGhostLayerParams()
         if (needRebuild || bubbleViews.isEmpty()) {
             setupLayout()
+        } else if (isHoneycombWatchMode()) {
+            if (panelVisible && !isTouching && !isEditMode) {
+                val iconSizePx = dpToPx(config.iconSize.toFloat())
+                val regionRadiusPx = lastRegionDiameterPx / 2f
+                val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+                BubblePanelAnimator.applyWatchShownState(
+                    bubbleViews, lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+                )
+            }
+        } else {
+            cancelWatchFolderTransitions()
+            rootPanBounds = null
+        }
+        if (!isSelectionRingEnabled() && ::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
         }
     }
 
@@ -1392,6 +1526,7 @@ class HyperOpenPreviewView(
         gridPoints.clear()
         currentSelectedBubble = null
         hasLastTouch = false
+        resetWatchPanState()
 
         val fod = calculateFodCoordinates(targetW.toFloat(), targetH.toFloat())
         val fodX = fod.x
@@ -1512,6 +1647,15 @@ class HyperOpenPreviewView(
                 spacingOffsetPx,
                 density
             )
+        } else if (isHoneycombWatchMode()) {
+            CircularHoneycombPacking.calculateUnboundedPoints(
+                activeShortcuts.size,
+                fodX,
+                regionCenterY,
+                iconSizePx,
+                spacingOffsetPx,
+                density
+            )
         } else {
             CircularHoneycombPacking.calculatePoints(
                 activeShortcuts.size,
@@ -1600,8 +1744,18 @@ class HyperOpenPreviewView(
             sectorOverlay.measure(wSpec, hSpec)
             sectorOverlay.layout(0, 0, targetW, targetH)
         }
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.measure(wSpec, hSpec)
+            watchSelectionRing.layout(0, 0, targetW, targetH)
+        }
 
         bubblesContainer.invalidate()
+        if (isHoneycombWatchMode()) {
+            val spacingPx = CircularHoneycombPacking.spacingPx(iconSizePx, spacingOffsetPx, density)
+            recomputeRootPanBounds(regionCenterY, iconSizePx, spacingPx)
+        } else {
+            rootPanBounds = null
+        }
         if (!hadUnsavedChanges) {
             // 首次建立/无待保存修改时捕获会话快照与原始偏移（供返回键「是否保存」判断与「放弃」还原）
             sessionSnapshot = captureLayoutSignature()
@@ -1621,7 +1775,14 @@ class HyperOpenPreviewView(
             isDismissing = false
             dismissGeneration++
             setPanelChromeVisible(true)
-            BubblePanelAnimator.applyShownState(bubbleViews)
+            if (isHoneycombWatchMode()) {
+                val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+                BubblePanelAnimator.applyWatchShownState(
+                    bubbleViews, fodX, regionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+                )
+            } else {
+                BubblePanelAnimator.applyShownState(bubbleViews)
+            }
         } else {
             isDismissing = false
             dismissGeneration++
@@ -1842,6 +2003,14 @@ class HyperOpenPreviewView(
                 isTouching = true
                 dragTouchStartX = x
                 dragTouchStartY = y
+                if (alwaysShowPanel && !isEditMode && isHoneycombWatchMode()) {
+                    panAnchorTouchX = x
+                    panAnchorTouchY = y
+                    hasPanAnchor = true
+                    panSelectionActivated = false
+                    rootPanX = 0f
+                    rootPanY = 0f
+                }
                 pendingPressBubble = findTouchedBubble(x, y)
 
                 if (pendingPressBubble != null) {
@@ -1926,11 +2095,24 @@ class HyperOpenPreviewView(
     }
 
     private fun findTouchedBubble(x: Float, y: Float): CircularBubbleView? {
-        val threshold = dpToPx(config.iconSize.toFloat()) * 0.75f
+        val iconSizePx = dpToPx(config.iconSize.toFloat())
+        val watchHit = isHoneycombWatchMode() && !isEditMode
+        val baseThreshold = iconSizePx * 0.75f
         var best: CircularBubbleView? = null
         var minDist = Float.MAX_VALUE
         for (b in bubbleViews) {
-            val dist = Math.hypot((x - b.targetX).toDouble(), (y - b.targetY).toDouble()).toFloat()
+            val dist: Float
+            val threshold: Float
+            if (watchHit) {
+                if (b.visibility != View.VISIBLE || b.alpha <= 0.05f) continue
+                val cx = b.x + b.width / 2f
+                val cy = b.y + b.height / 2f
+                dist = Math.hypot((x - cx).toDouble(), (y - cy).toDouble()).toFloat()
+                threshold = baseThreshold * maxOf(0.5f, b.scaleX)
+            } else {
+                dist = Math.hypot((x - b.targetX).toDouble(), (y - b.targetY).toDouble()).toFloat()
+                threshold = baseThreshold
+            }
             if (dist <= threshold && dist < minDist) {
                 minDist = dist
                 best = b
@@ -1984,8 +2166,17 @@ class HyperOpenPreviewView(
             "长按并拖动图标交换位置，点击空白完成"
         }
 
-        // 所有气泡进入统一排版微放状态，清除单点悬停缩放
+        // 所有气泡进入统一排版微放状态，清除单点悬停缩放与球面透镜位移
+        resetWatchPanState()
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
         for (b in bubbleViews) {
+            b.cancelExternalAnimationForDirectTransform()
+            b.visibility = View.VISIBLE
+            b.translationX = 0f
+            b.translationY = 0f
+            b.alpha = 1f
             b.setSelectedState(false)
             b.resetFolderDim()
             b.setIconAlpha(config.iconAlpha)
@@ -2022,12 +2213,25 @@ class HyperOpenPreviewView(
 
         HintTextStyler.reset(headerTitle, true, config)
         HintTextStyler.reset(headerSubtitle, false, config)
-        headerTitle.text = "滑动选择快捷方式"
+        headerTitle.text = defaultHeaderTitle()
         headerSubtitle.text = defaultHeaderSubtitle()
 
-        for (b in bubbleViews) {
-            b.setSelectedState(false)
-            b.applyScale(1.0f)
+        resetWatchPanState()
+        if (isHoneycombWatchMode() && panelVisible) {
+            val iconSizePx = dpToPx(config.iconSize.toFloat())
+            val regionRadiusPx = lastRegionDiameterPx / 2f
+            val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+            for (b in bubbleViews) {
+                b.setSelectedState(false)
+            }
+            BubblePanelAnimator.applyWatchShownState(
+                bubbleViews, lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+            )
+        } else {
+            for (b in bubbleViews) {
+                b.setSelectedState(false)
+                b.applyScale(1.0f)
+            }
         }
     }
 
@@ -2053,12 +2257,13 @@ class HyperOpenPreviewView(
     private fun flushOffsetsToItems() {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val iconSizePx = dpToPx(config.iconSize.toFloat())
+        val useLogicalTarget = isHoneycombWatchMode() && !isEditMode
         for (i in 0 until bubbleViews.size) {
             val b = bubbleViews[i]
             val pt = if (i < gridPoints.size) gridPoints[i] else PointF(b.targetX, b.targetY)
             val lp = b.layoutParams as? LayoutParams ?: continue
-            val curCenterX = lp.leftMargin + iconSizePx / 2f + b.translationX
-            val curCenterY = lp.topMargin + iconSizePx / 2f + b.translationY
+            val curCenterX = if (useLogicalTarget) b.targetX else (lp.leftMargin + iconSizePx / 2f + b.translationX)
+            val curCenterY = if (useLogicalTarget) b.targetY else (lp.topMargin + iconSizePx / 2f + b.translationY)
             b.item.customOffsetX = (curCenterX - pt.x) / density
             b.item.customOffsetY = (curCenterY - pt.y) / density
             b.targetX = curCenterX
@@ -2070,10 +2275,17 @@ class HyperOpenPreviewView(
     private fun captureLayoutSignature(): List<LayoutSig> {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val iconSizePx = dpToPx(config.iconSize.toFloat())
+        val useLogicalTarget = isHoneycombWatchMode() && !isEditMode
         return bubbleViews.mapIndexed { i, b ->
             val pt = if (i < gridPoints.size) gridPoints[i] else PointF(b.targetX, b.targetY)
             val lp = b.layoutParams as? LayoutParams
-            if (lp != null) {
+            if (useLogicalTarget) {
+                LayoutSig(
+                    b.item.id,
+                    (b.targetX - pt.x) / density,
+                    (b.targetY - pt.y) / density
+                )
+            } else if (lp != null) {
                 LayoutSig(
                     b.item.id,
                     (lp.leftMargin + iconSizePx / 2f + b.translationX - pt.x) / density,
@@ -2282,7 +2494,7 @@ class HyperOpenPreviewView(
         HintTextStyler.reset(headerSubtitle, false, config)
         val folderTitle = folderBubble?.item?.title?.takeIf { it.isNotEmpty() } ?: "文件夹"
         headerTitle.text = folderTitle
-        headerSubtitle.text = "移出关闭文件夹"
+        headerSubtitle.text = if (isHoneycombWatchMode()) "拖动图标至中心选择，拖远关闭文件夹" else "移出关闭文件夹"
     }
 
     /**
@@ -2295,7 +2507,11 @@ class HyperOpenPreviewView(
         hasLastTouch = true
 
         if (activeFolderBubble != null && folderSubBubbles.isNotEmpty()) {
-            handleFolderSubBubbleMove(touchX, touchY)
+            if (isHoneycombWatchMode()) {
+                handleWatchFolderSubBubbleMove(touchX, touchY)
+            } else {
+                handleFolderSubBubbleMove(touchX, touchY)
+            }
             return
         }
 
@@ -2304,13 +2520,85 @@ class HyperOpenPreviewView(
         val hitDistanceThreshold = iconSizePx * 0.95f
         val activeSectorSpec = if (isRingSectorActive()) ringSectorSpec else null
 
+        if (isHoneycombWatchMode()) {
+            if (watchFolderAbsorbing) {
+                if (Math.hypot((touchX - watchAbsorbStartTouchX).toDouble(), (touchY - watchAbsorbStartTouchY).toDouble()) > iconSizePx * 1.2f) {
+                    cancelWatchFolderTransitions()
+                } else {
+                    return
+                }
+            }
+            if (watchFolderCollapsing) {
+                return
+            }
+            val closest = applyLiveRootWatchPan(touchX, touchY)
+            applyRootSelectionChange(closest)
+            return
+        }
+
         val closest = BubbleInteractionHelper.evaluateRootHover(
             bubbleViews, touchX, touchY,
             lastFodX, lastFodY, lastRegionCenterY,
             influenceRadiusPx, hitDistanceThreshold,
             config, activeSectorSpec, stockSpecs, sectorOverlay
         )
+        applyRootSelectionChange(closest)
+    }
 
+    private fun applyLiveRootWatchPan(touchX: Float, touchY: Float): CircularBubbleView? {
+        val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+        val iconSizePx = dpToPx(config.iconSize.toFloat())
+        if (!hasPanAnchor) {
+            panAnchorTouchX = touchX
+            panAnchorTouchY = touchY
+            hasPanAnchor = true
+        }
+        val rawFingerDx = touchX - panAnchorTouchX
+        val rawFingerDy = touchY - panAnchorTouchY
+        if (!panSelectionActivated &&
+            Math.hypot(rawFingerDx.toDouble(), rawFingerDy.toDouble()) >= dpToPx(HoneycombWatchLens.ACTIVATION_SLOP_DP)
+        ) {
+            panSelectionActivated = true
+        }
+        val regionRadiusPx = lastRegionDiameterPx / 2f
+        val density = context.resources.displayMetrics.density
+        val spacingPx = CircularHoneycombPacking.spacingPx(iconSizePx, dpToPx(config.iconSpacingOffset.toFloat()), density)
+        val bounds = rootPanBounds ?: run {
+            recomputeRootPanBounds(lastRegionCenterY, iconSizePx, spacingPx)
+            rootPanBounds!!
+        }
+        val dampSpan = maxOf(iconSizePx * 0.75f, regionRadiusPx) * HoneycombWatchLens.DAMPING_SPAN_RATIO
+        rootPanX = HoneycombWatchLens.softClamp(
+            rawFingerDx * HoneycombWatchLens.PAN_GAIN,
+            bounds.minPanX, bounds.maxPanX, dampSpan
+        )
+        rootPanY = HoneycombWatchLens.softClamp(
+            rawFingerDy * HoneycombWatchLens.PAN_GAIN,
+            bounds.minPanY, bounds.maxPanY, dampSpan
+        )
+        sectorOverlay.setHighlight(-1, 0, false)
+        val hit = BubbleInteractionHelper.applyWatchLens(
+            bubbleViews, rootPanX, rootPanY,
+            lastFodX, lastRegionCenterY,
+            regionRadiusPx, iconSizePx, spacingPx, influenceRadiusPx,
+            config, panSelectionActivated, watchPoseTmp,
+            rootEmergeProgress, rootEmergeOriginX, rootEmergeOriginY,
+            rootEmergeAnchorBubble, rootEmergeAnchorStartScale
+        )
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.syncPosition()
+        }
+        return hit
+    }
+
+    private fun applyRootSelectionChange(closest: CircularBubbleView?) {
+        if (::watchSelectionRing.isInitialized) {
+            if (isSelectionRingEnabled()) {
+                watchSelectionRing.setTarget(closest)
+            } else {
+                watchSelectionRing.clear()
+            }
+        }
         if (closest != null) {
             if (currentSelectedBubble != closest) {
                 currentSelectedBubble?.setSelectedState(false)
@@ -2356,7 +2644,7 @@ class HyperOpenPreviewView(
                 currentSelectedBubble = null
                 HintTextStyler.reset(headerTitle, true, config)
                 HintTextStyler.reset(headerSubtitle, false, config)
-                headerTitle.text = "滑动选择快捷方式"
+                headerTitle.text = defaultHeaderTitle()
                 headerSubtitle.text = defaultHeaderSubtitle()
             }
         }
@@ -2369,17 +2657,33 @@ class HyperOpenPreviewView(
         currentSelectedBubble?.setSelectedState(false)
         currentSelectedBubble = null
         hasLastTouch = false
-        for (b in bubbleViews) {
-            b.animate().setListener(null).setUpdateListener(null).cancel()
-            b.endExternalScaleAnimation()
-            b.clearFisheyeTakeover()
-            b.applyScale(1.0f)
-            b.resetFolderDim()
-            b.setIconAlpha(config.iconAlpha)
+        resetWatchPanState()
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
+        if (isHoneycombWatchMode() && panelVisible && !isEditMode) {
+            val iconSizePx = dpToPx(config.iconSize.toFloat())
+            val regionRadiusPx = lastRegionDiameterPx / 2f
+            val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+            for (b in bubbleViews) {
+                b.resetFolderDim()
+            }
+            BubblePanelAnimator.applyWatchShownState(
+                bubbleViews, lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
+            )
+        } else {
+            for (b in bubbleViews) {
+                b.animate().setListener(null).setUpdateListener(null).cancel()
+                b.endExternalScaleAnimation()
+                b.clearFisheyeTakeover()
+                b.applyScale(1.0f)
+                b.resetFolderDim()
+                b.setIconAlpha(config.iconAlpha)
+            }
         }
         HintTextStyler.reset(headerTitle, true, config)
         HintTextStyler.reset(headerSubtitle, false, config)
-        headerTitle.text = "滑动选择快捷方式"
+        headerTitle.text = defaultHeaderTitle()
         headerSubtitle.text = defaultHeaderSubtitle()
         sectorOverlay.setHighlight(-1, 0, false)
     }
@@ -2390,6 +2694,39 @@ class HyperOpenPreviewView(
         if (children.isEmpty()) return
 
         pendingFolderBubble = null
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.setTarget(null)
+        }
+        val watchMode = isHoneycombWatchMode()
+
+        if (watchMode) {
+            // 平移模式阶段一：其余根气泡吸入归中的文件夹并隐藏，完成后再弹出子项
+            rootEmergeAnimator?.cancel()
+            rootEmergeAnimator = null
+            rootEmergeProgress = 1f
+            rootEmergeAnchorBubble = null
+            watchFolderCollapsing = false
+            watchFolderChildExpanding = false
+            val gen = ++watchFolderTransitionGen
+            watchFolderAbsorbing = true
+            watchAbsorbStartTouchX = lastTouchX
+            watchAbsorbStartTouchY = lastTouchY
+            FolderChildAnimator.playWatchRootsAbsorbIntoFolder(
+                bubbleViews, folderBubble, lastFodX, lastRegionCenterY, FisheyeScale.peakScale(config.maxScale), config
+            ) {
+                if (gen != watchFolderTransitionGen || isDismissing || !isTouching || isEditMode ||
+                    currentSelectedBubble != folderBubble || activeFolderBubble != null
+                ) {
+                    if (gen == watchFolderTransitionGen) {
+                        watchFolderAbsorbing = false
+                    }
+                    return@playWatchRootsAbsorbIntoFolder
+                }
+                watchFolderAbsorbing = false
+                performFolderExpansion(folderBubble, children)
+            }
+            return
+        }
 
         // 先放大文件夹图标至峰值再展开子项，避免起点位置错位
         folderBubble.animate().setListener(null).setUpdateListener(null).cancel()
@@ -2435,12 +2772,116 @@ class HyperOpenPreviewView(
         children: List<ShortcutItem>,
     ) {
         dismissFolderSubBubbles(animated = false)
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
         activeFolderBubble = folderBubble
         ghostLayer.setExcludedSource(folderBubble)
         showFolderEmptyHeader(folderBubble)
         triggerSlideHaptic()
 
         val dimDuration = config.folderChildExpandDurationMs.coerceAtLeast(0).toLong()
+        val count = children.size
+        val childIconSizePx = dpToPx(config.iconSize.toFloat() * config.folderChildSizeScale)
+        val iconSizeInt = childIconSizePx.toInt().coerceAtLeast(1)
+        val density = context.resources.displayMetrics.density
+
+        if (isHoneycombWatchMode()) {
+            val regionRadiusPx = lastRegionDiameterPx / 2f
+            val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+            val parentIconSizePx = dpToPx(config.iconSize.toFloat())
+
+            // 阶段二：其余根气泡已吸入隐藏；文件夹图标不压暗，从阶段一蓄力收缩态弹性回弹至正常球面透镜中心放大倍率
+            for (b in bubbleViews) {
+                if (b != folderBubble) {
+                    b.alpha = 0f
+                    b.visibility = View.INVISIBLE
+                }
+            }
+            HoneycombWatchLens.computePose(
+                lastFodX, lastRegionCenterY, 0f, 0f,
+                lastFodX, lastRegionCenterY,
+                regionRadiusPx, parentIconSizePx, influenceRadiusPx, config.maxScale,
+                watchPoseTmp
+            )
+            val folderTargetScale = watchPoseTmp.scale
+            folderBubble.cancelExternalAnimationForDirectTransform()
+            folderBubble.setSelectedState(false)
+            folderBubble.resetFolderDim()
+            folderBubble.visibility = View.VISIBLE
+            folderBubble.translationX = watchPoseTmp.visualX - folderBubble.targetX
+            folderBubble.translationY = watchPoseTmp.visualY - folderBubble.targetY
+            folderBubble.alpha = watchPoseTmp.edgeAlpha
+            folderBubble.setIconAlpha(config.fisheyeZoomAlpha)
+
+            val packPoints = CircularHoneycombPacking.calculateFolderHoneycombPoints(
+                count, lastFodX, lastRegionCenterY, childIconSizePx, dpToPx(config.folderChildMinGapDp.toFloat()), density
+            )
+            val animOrder = FolderChildPacking.buildOrder(
+                packPoints, lastFodX, lastRegionCenterY, -90f, config.folderChildOrderMode
+            )
+            activeFolderKeepAlive = FolderKeepAliveZone(
+                lastFodX, lastRegionCenterY, packPoints,
+                parentIconSizePx, childIconSizePx,
+                false, false, 0f, 0f
+            )
+            val extraMargin = maxOf(childIconSizePx * 2.2f, parentIconSizePx * 2.0f)
+            folderPanBounds = HoneycombWatchLens.computePanBounds(packPoints, lastFodX, lastRegionCenterY, extraMargin)
+            folderPanAnchorTouchX = lastTouchX
+            folderPanAnchorTouchY = lastTouchY
+            folderPanX = 0f
+            folderPanY = 0f
+
+            val take = minOf(count, packPoints.size)
+            val createdSubs = ArrayList<CircularBubbleView>(take)
+            for (i in 0 until take) {
+                val childItem = children[i]
+                val target = packPoints[i]
+                val sub = CircularBubbleView(
+                    context, childItem, resolvedStyle, iconSizeInt, context.classLoader, config
+                ).apply {
+                    setIsSubBubble(true)
+                    setGhostLayer(ghostLayer)
+                    setSystemBlurEnabled(true)
+                    setBlurRadius(stackedBlurDp(HyperOpenConfig.COMPONENT_BUBBLE))
+                    this.targetX = target.x
+                    this.targetY = target.y
+                }
+                val lp = LayoutParams(iconSizeInt, iconSizeInt).apply {
+                    leftMargin = (target.x - childIconSizePx / 2f).toInt()
+                    topMargin = (target.y - childIconSizePx / 2f).toInt()
+                }
+                sub.layoutParams = lp
+                sub.translationX = lastFodX - target.x
+                sub.translationY = lastRegionCenterY - target.y
+                sub.scaleX = config.folderChildStartScale.coerceAtLeast(0.05f)
+                sub.scaleY = config.folderChildStartScale.coerceAtLeast(0.05f)
+                sub.alpha = 0f
+
+                bubblesContainer.addView(sub)
+                folderSubBubbles.add(sub)
+                createdSubs.add(sub)
+                sub.ensureBlurAndRefreshBackground()
+            }
+            watchFolderChildExpanding = true
+            val expandGen = watchFolderTransitionGen
+            val stage2Remaining = AtomicInteger(2)
+            val finishStage2Part = Runnable {
+                if (stage2Remaining.decrementAndGet() <= 0 && expandGen == watchFolderTransitionGen) {
+                    watchFolderChildExpanding = false
+                }
+            }
+            FolderChildAnimator.playWatchFolderBounceToScale(
+                folderBubble, folderTargetScale, config, finishStage2Part
+            )
+            FolderChildAnimator.playWatchExpand(
+                createdSubs, lastFodX, lastRegionCenterY,
+                regionRadiusPx, childIconSizePx, influenceRadiusPx,
+                config, animOrder, finishStage2Part
+            )
+            return
+        }
+
         for (b in bubbleViews) {
             if (b != folderBubble) {
                 // 其余普通图标：线性恢复原本大小（鱼眼放大收回 1.0），并在子项展开时长内同步渐变弱化
@@ -2477,11 +2918,7 @@ class HyperOpenPreviewView(
             }
         }
 
-        val count = children.size
-        val childIconSizePx = dpToPx(config.iconSize.toFloat() * config.folderChildSizeScale)
-        val iconSizeInt = childIconSizePx.toInt().coerceAtLeast(1)
         val safeBounds = folderSafeBounds()
-        val density = context.resources.displayMetrics.density
         val pack = FolderChildPacking.calculate(
             count,
             folderBubble.targetX,
@@ -2550,6 +2987,115 @@ class HyperOpenPreviewView(
         FolderChildAnimator.playExpand(createdSubs, folderBubble, config, pack.animationOrder)
     }
 
+    /** Apple Watch 平移模式下的文件夹子气泡球面透镜平移与关闭判定。 */
+    private fun handleWatchFolderSubBubbleMove(touchX: Float, touchY: Float) {
+        if (watchFolderChildExpanding) {
+            if (Math.hypot((touchX - folderPanAnchorTouchX).toDouble(), (touchY - folderPanAnchorTouchY).toDouble()) < dpToPx(8f)) {
+                return
+            }
+            watchFolderChildExpanding = false
+        }
+        val regionRadiusPx = lastRegionDiameterPx / 2f
+        val parentIconSizePx = dpToPx(config.iconSize.toFloat())
+        val childIconSizePx = dpToPx(config.iconSize.toFloat() * config.folderChildSizeScale)
+        val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
+        val density = context.resources.displayMetrics.density
+        val childSpacingPx = CircularHoneycombPacking.spacingPx(
+            childIconSizePx, dpToPx(config.folderChildMinGapDp.toFloat()), density
+        )
+        val dampSpan = maxOf(childIconSizePx * 0.75f, regionRadiusPx) * HoneycombWatchLens.DAMPING_SPAN_RATIO
+        val bounds = folderPanBounds ?: run {
+            val subPts = folderSubBubbles.map { PointF(it.targetX, it.targetY) }
+            val extraMargin = maxOf(childIconSizePx * 2.2f, parentIconSizePx * 2.0f)
+            HoneycombWatchLens.computePanBounds(subPts, lastFodX, lastRegionCenterY, extraMargin).also {
+                folderPanBounds = it
+            }
+        }
+        folderPanX = HoneycombWatchLens.softClamp(
+            (touchX - folderPanAnchorTouchX) * HoneycombWatchLens.PAN_GAIN,
+            bounds.minPanX, bounds.maxPanX, dampSpan
+        )
+        folderPanY = HoneycombWatchLens.softClamp(
+            (touchY - folderPanAnchorTouchY) * HoneycombWatchLens.PAN_GAIN,
+            bounds.minPanY, bounds.maxPanY, dampSpan
+        )
+
+        val hitSub = BubbleInteractionHelper.applyWatchLens(
+            folderSubBubbles, folderPanX, folderPanY,
+            lastFodX, lastRegionCenterY,
+            regionRadiusPx, childIconSizePx, childSpacingPx, influenceRadiusPx,
+            config, true, watchPoseTmp
+        )
+
+        val folder = activeFolderBubble
+        if (folder != null) {
+            HoneycombWatchLens.computePose(
+                lastFodX, lastRegionCenterY,
+                folderPanX, folderPanY,
+                lastFodX, lastRegionCenterY,
+                regionRadiusPx, parentIconSizePx, influenceRadiusPx, config.maxScale,
+                watchPoseTmp
+            )
+            folder.cancelExternalAnimationForDirectTransform()
+            folder.resetFolderDim()
+            folder.translationX = watchPoseTmp.visualX - folder.targetX
+            folder.translationY = watchPoseTmp.visualY - folder.targetY
+            folder.applyScale(watchPoseTmp.scale)
+            val folderDist = Math.hypot(folderPanX.toDouble(), folderPanY.toDouble()).toFloat()
+            val folderFocus = FisheyeScale.cosineFactor(folderDist, maxOf(influenceRadiusPx, parentIconSizePx * 0.85f))
+            folder.setIconAlpha(config.iconAlpha + (config.fisheyeZoomAlpha - config.iconAlpha) * folderFocus)
+            folder.alpha = watchPoseTmp.edgeAlpha
+            folder.visibility = if (watchPoseTmp.visible) View.VISIBLE else View.INVISIBLE
+        }
+
+        if (hitSub != null) {
+            activeFolderKeepAlive?.onSubBubbleHit()
+            if (::watchSelectionRing.isInitialized) {
+                if (isSelectionRingEnabled()) {
+                    watchSelectionRing.setTarget(hitSub)
+                } else {
+                    watchSelectionRing.clear()
+                }
+            }
+            if (currentSelectedSubBubble != hitSub) {
+                currentSelectedSubBubble?.setSelectedState(false)
+                hitSub.setSelectedState(true)
+                hitSub.bringToFront()
+                currentSelectedSubBubble = hitSub
+                HintTextStyler.apply(headerTitle, hitSub.item, true, config)
+                HintTextStyler.apply(headerSubtitle, hitSub.item, false, config)
+                triggerSlideHaptic()
+            }
+        } else {
+            val clearedSub = currentSelectedSubBubble != null
+            if (clearedSub) {
+                currentSelectedSubBubble?.setSelectedState(false)
+                currentSelectedSubBubble = null
+            }
+            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(lastFodX - folderPanX, lastRegionCenterY - folderPanY)
+                ?: (Math.hypot(folderPanX.toDouble(), folderPanY.toDouble()) > maxOf(childIconSizePx * 2.0f, parentIconSizePx * 1.8f))
+            if (shouldDismiss) {
+                if (::watchSelectionRing.isInitialized) {
+                    watchSelectionRing.clear()
+                }
+                dismissFolderSubBubbles(animated = true)
+                currentSelectedBubble?.setSelectedState(false)
+                currentSelectedBubble = null
+                HintTextStyler.reset(headerTitle, true, config)
+                HintTextStyler.reset(headerSubtitle, false, config)
+                headerTitle.text = defaultHeaderTitle()
+                headerSubtitle.text = defaultHeaderSubtitle()
+                return
+            }
+            if (::watchSelectionRing.isInitialized) {
+                watchSelectionRing.setTarget(null)
+            }
+            if (clearedSub) {
+                showFolderEmptyHeader(folder)
+            }
+        }
+    }
+
     /** 文件夹子气泡展开时的滑动命中计算（与一级气泡共用距离鱼眼规则）。 */
     private fun handleFolderSubBubbleMove(touchX: Float, touchY: Float) {
         val iconSizePx = dpToPx(config.iconSize.toFloat())
@@ -2568,6 +3114,13 @@ class HyperOpenPreviewView(
         val hitSub = (closestSub != null && minDist < threshold)
         if (hitSub) {
             activeFolderKeepAlive?.onSubBubbleHit()
+            if (::watchSelectionRing.isInitialized) {
+                if (isSelectionRingEnabled()) {
+                    watchSelectionRing.setTarget(closestSub)
+                } else {
+                    watchSelectionRing.clear()
+                }
+            }
             if (currentSelectedSubBubble != closestSub) {
                 currentSelectedSubBubble?.setSelectedState(false)
 
@@ -2593,6 +3146,9 @@ class HyperOpenPreviewView(
                 distFromFolder > iconSizePx * 1.55f
             }
             if (shouldDismiss) {
+                if (::watchSelectionRing.isInitialized) {
+                    watchSelectionRing.clear()
+                }
                 dismissFolderSubBubbles(animated = true)
                 currentSelectedBubble?.setSelectedState(false)
                 currentSelectedBubble = null
@@ -2602,6 +3158,9 @@ class HyperOpenPreviewView(
                 headerSubtitle.text = defaultHeaderSubtitle()
                 handleFingerHover(touchX, touchY)
                 return
+            }
+            if (::watchSelectionRing.isInitialized) {
+                watchSelectionRing.setTarget(null)
             }
             if (clearedSub) {
                 showFolderEmptyHeader(folder)
@@ -2622,13 +3181,61 @@ class HyperOpenPreviewView(
             }
         }
         if (folderSubBubbles.isEmpty()) return
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
         val folder = activeFolderBubble
         val subs = ArrayList(folderSubBubbles)
         folderSubBubbles.clear()
         currentSelectedSubBubble = null
         activeFolderBubble = null
         activeFolderKeepAlive = null
+        folderPanBounds = null
+        folderPanX = 0f
+        folderPanY = 0f
         ghostLayer.setExcludedSource(null)
+        val watchMode = isHoneycombWatchMode()
+
+        if (watchMode) {
+            watchFolderChildExpanding = false
+            val gen = ++watchFolderTransitionGen
+            if (!animated) {
+                for (sub in subs) {
+                    sub.animate().setListener(null).setUpdateListener(null).cancel()
+                    sub.endExternalScaleAnimation()
+                    sub.resetBlur()
+                    bubblesContainer.removeView(sub)
+                }
+                val anim = rootEmergeAnimator
+                rootEmergeAnimator = null
+                anim?.cancel()
+                rootEmergeProgress = 1f
+                rootEmergeAnchorBubble = null
+                watchFolderCollapsing = false
+                folder?.resetFolderDim()
+                return
+            }
+            collapsingSubBubbles.addAll(subs)
+            val collapseX = if (folder != null) (folder.x + folder.width / 2f) else lastFodX
+            val collapseY = if (folder != null) (folder.y + folder.height / 2f) else lastRegionCenterY
+            watchFolderCollapsing = true
+            FolderChildAnimator.playWatchFolderSqueezeOnCollapse(folder, config)
+            FolderChildAnimator.playCollapse(subs, collapseX, collapseY, config) {
+                for (sub in subs) {
+                    sub.animate().setListener(null).setUpdateListener(null).cancel()
+                    sub.endExternalScaleAnimation()
+                    sub.resetBlur()
+                    bubblesContainer.removeView(sub)
+                    collapsingSubBubbles.remove(sub)
+                }
+                if (gen != watchFolderTransitionGen || isDismissing) {
+                    return@playCollapse
+                }
+                watchFolderCollapsing = false
+                startWatchRootEmerge(collapseX, collapseY, folder, gen)
+            }
+            return
+        }
 
         if (!animated) {
             for (sub in subs) {
@@ -2639,8 +3246,9 @@ class HyperOpenPreviewView(
             }
         } else {
             collapsingSubBubbles.addAll(subs)
-            val collapseTarget = folder ?: subs.first()
-            FolderChildAnimator.playCollapse(subs, collapseTarget, config) {
+            val collapseX = folder?.targetX ?: subs.first().targetX
+            val collapseY = folder?.targetY ?: subs.first().targetY
+            FolderChildAnimator.playCollapse(subs, collapseX, collapseY, config) {
                 for (sub in subs) {
                     sub.animate().setListener(null).setUpdateListener(null).cancel()
                     sub.endExternalScaleAnimation()
@@ -2697,6 +3305,56 @@ class HyperOpenPreviewView(
                 b.setIconAlpha(config.iconAlpha)
             }
         }
+    }
+
+    /** 反向阶段二：子项收拢完成后，将根气泡从文件夹位置平滑弹出至实时平移的球面透镜位姿。 */
+    private fun startWatchRootEmerge(originX: Float, originY: Float, folder: CircularBubbleView?, gen: Int) {
+        val targetAlpha = config.iconAlpha
+        for (b in bubbleViews) {
+            if (b == folder) {
+                b.animateFolderRestore(targetAlpha, 160L)
+            } else {
+                b.resetFolderDim()
+                b.setIconAlpha(targetAlpha)
+            }
+        }
+        val oldAnim = rootEmergeAnimator
+        rootEmergeAnimator = null
+        oldAnim?.cancel()
+        rootEmergeOriginX = originX
+        rootEmergeOriginY = originY
+        rootEmergeAnchorBubble = folder
+        rootEmergeAnchorStartScale = if (folder != null) maxOf(0.1f, folder.scaleX) else 1f
+        rootEmergeProgress = 0f
+
+        val emergeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            interpolator = FolderChildAnimator.createWatchSpringInterpolator(0.60f, 1.15f)
+            addUpdateListener { anim ->
+                if (gen != watchFolderTransitionGen || isDismissing || isEditMode) {
+                    anim.cancel()
+                    return@addUpdateListener
+                }
+                rootEmergeProgress = anim.animatedValue as Float
+                applyLiveRootWatchPan(lastTouchX, lastTouchY)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (rootEmergeAnimator === this@apply) {
+                        rootEmergeAnimator = null
+                        rootEmergeProgress = 1f
+                        rootEmergeAnchorBubble = null
+                        rootEmergeAnchorStartScale = 1f
+                        if (gen == watchFolderTransitionGen && !isDismissing && !isEditMode) {
+                            val selected = applyLiveRootWatchPan(lastTouchX, lastTouchY)
+                            applyRootSelectionChange(selected)
+                        }
+                    }
+                }
+            })
+        }
+        rootEmergeAnimator = emergeAnim
+        emergeAnim.start()
     }
 
     private fun dpToPx(dp: Float): Float {

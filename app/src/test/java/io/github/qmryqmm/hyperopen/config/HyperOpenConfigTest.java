@@ -84,6 +84,8 @@ public class HyperOpenConfigTest {
                 {"icon_size", "i", 68},
                 {"max_icon_count", "i", 9},
                 {"layout_style", "i", HyperOpenConfig.LAYOUT_RING},
+                {"honeycomb_pan_mode", "b", true},
+                {"selected_icon_ring_enabled", "b", false},
                 {"stock_system_region", "b", false},
                 {"ring_sector_mode", "b", false},
                 {"sector_line_color", "i", 0xFF334455},
@@ -205,11 +207,15 @@ public class HyperOpenConfigTest {
         HyperOpenConfig fromBackup = HyperOpenConfig.fromBackupValues(backup, true);
 
         assertTrue(fromSrc.panelParamsEquals(fromBackup));
+        assertTrue(fromSrc.honeycombPanMode);
+        assertFalse(fromSrc.selectedIconRingEnabled);
         assertTrue(fromSrc.disableBleUnlockToast);
         assertFalse(fromSrc.fingerprintUnlockAppLock);
         assertFalse(fromSrc.faceUnlockAppLock);
         assertFalse(fromSrc.bleUnlockAppLock);
         HyperOpenConfig defaults = new HyperOpenConfig();
+        assertFalse(defaults.honeycombPanMode);
+        assertTrue(defaults.selectedIconRingEnabled);
         assertTrue(defaults.fingerprintUnlockAppLock);
         assertTrue(defaults.faceUnlockAppLock);
         assertTrue(defaults.bleUnlockAppLock);

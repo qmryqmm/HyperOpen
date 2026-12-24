@@ -49,6 +49,8 @@ export const ALLOWED_KEY_TYPES = Object.freeze({
   icon_size: "i",
   max_icon_count: "i",
   layout_style: "i",
+  honeycomb_pan_mode: "b",
+  selected_icon_ring_enabled: "b",
   stock_system_region: "b",
   ring_sector_mode: "b",
   sector_line_color: "i",

@@ -23,8 +23,17 @@ public class LayoutCapacity {
     /** 计算指定布局样式与几何参数下最多可容纳的图标数量（钳制在 1 ~ MAX_VISIBLE）。 */
     public static int maxFeasibleCount(int layoutStyle, float regionRadiusPx, float iconSizePx,
                                        float spacingOffsetPx, float density) {
-        // 弧形扇面与系统扇形不受蜂窝拥挤上限约束，直接按滑块上限处理
-        if (layoutStyle == HyperOpenConfig.LAYOUT_ARC || layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK) {
+        return maxFeasibleCount(layoutStyle, false, regionRadiusPx, iconSizePx, spacingOffsetPx, density);
+    }
+
+    /** 计算指定布局样式（含蜂窝平移模式）与几何参数下最多可容纳的图标数量（钳制在 1 ~ MAX_VISIBLE）。 */
+    public static int maxFeasibleCount(int layoutStyle, boolean honeycombPanMode,
+                                       float regionRadiusPx, float iconSizePx,
+                                       float spacingOffsetPx, float density) {
+        // 弧形扇面、系统扇形与蜂窝平移模式不受圆形区域拥挤上限约束，直接按滑块上限处理
+        if (layoutStyle == HyperOpenConfig.LAYOUT_ARC
+                || layoutStyle == HyperOpenConfig.LAYOUT_SYSTEM_STOCK
+                || (layoutStyle == HyperOpenConfig.LAYOUT_HONEYCOMB && honeycombPanMode)) {
             return MAX_VISIBLE;
         }
 

@@ -8,6 +8,7 @@ import android.view.WindowInsets;
 import java.util.List;
 
 import io.github.qmryqmm.hyperopen.config.HyperOpenConfig;
+import io.github.qmryqmm.hyperopen.layout.HoneycombWatchLens;
 import io.github.qmryqmm.hyperopen.layout.RingSectorPacking;
 import io.github.qmryqmm.hyperopen.layout.StockFanPacking;
 import io.github.qmryqmm.hyperopen.util.FisheyeScale;
@@ -199,6 +200,139 @@ public final class BubbleInteractionHelper {
             influenceRadiusPx, hitDistanceThreshold, cfg
         );
         return (closest != null && minDistance < hitDistanceThreshold) ? closest : null;
+    }
+
+    /**
+     * Apple Watch 球面透镜交互应用：平移所有目标气泡并按距固定视界圆心的距离计算缩放、径向压缩、边缘渐隐与中心命中。
+     * selectionEnabled=false 时仅渲染球面透镜姿态，不激活中心选中高亮与透明度衰减。
+     */
+    public static CircularBubbleView applyWatchLens(
+            List<CircularBubbleView> targets,
+            float panX,
+            float panY,
+            float centerX,
+            float centerY,
+            float regionRadiusPx,
+            float iconSizePx,
+            float spacingPx,
+            float influenceRadiusPx,
+            HyperOpenConfig cfg,
+            boolean selectionEnabled,
+            HoneycombWatchLens.BubblePose reusablePose) {
+        return applyWatchLens(
+                targets, panX, panY, centerX, centerY,
+                regionRadiusPx, iconSizePx, spacingPx, influenceRadiusPx,
+                cfg, selectionEnabled, reusablePose,
+                1f, centerX, centerY, null, 1f
+        );
+    }
+
+    /**
+     * Apple Watch 球面透镜交互应用（支持根气泡从文件夹弹出时的实时混合过渡 emergeProgress: 0f -> 1f）。
+     */
+    public static CircularBubbleView applyWatchLens(
+            List<CircularBubbleView> targets,
+            float panX,
+            float panY,
+            float centerX,
+            float centerY,
+            float regionRadiusPx,
+            float iconSizePx,
+            float spacingPx,
+            float influenceRadiusPx,
+            HyperOpenConfig cfg,
+            boolean selectionEnabled,
+            HoneycombWatchLens.BubblePose reusablePose,
+            float emergeProgress,
+            float emergeOriginX,
+            float emergeOriginY,
+            CircularBubbleView emergeAnchorBubble,
+            float emergeAnchorStartScale) {
+        if (targets == null || cfg == null) return null;
+        HoneycombWatchLens.BubblePose pose = reusablePose != null ? reusablePose : new HoneycombWatchLens.BubblePose();
+
+        boolean blending = emergeAnchorBubble != null || Math.abs(emergeProgress - 1f) > 0.0005f;
+        float posScaleT = Math.max(0f, emergeProgress);
+        float alphaT = Math.max(0f, Math.min(1f, emergeProgress));
+
+        float probeX = centerX - panX;
+        float probeY = centerY - panY;
+        float[] minDistOut = new float[1];
+        CircularBubbleView closest = findNearestBubble(targets, probeX, probeY, minDistOut);
+        float minDistance = minDistOut[0];
+        float hitThreshold = HoneycombWatchLens.hitThresholdPx(iconSizePx, spacingPx);
+        float effectiveRadiusPx = Math.max(influenceRadiusPx, hitThreshold);
+
+        float focusFactor = 0f;
+        if (selectionEnabled && closest != null && minDistance < effectiveRadiusPx) {
+            focusFactor = (minDistance < hitThreshold)
+                ? 1.0f
+                : FisheyeScale.cosineFactor(minDistance, effectiveRadiusPx);
+        }
+        float otherAlpha = cfg.iconAlpha + (cfg.fisheyeOtherAlpha - cfg.iconAlpha) * focusFactor;
+
+        for (int i = 0, n = targets.size(); i < n; i++) {
+            CircularBubbleView b = targets.get(i);
+            HoneycombWatchLens.computePose(
+                b.targetX, b.targetY,
+                panX, panY,
+                centerX, centerY,
+                regionRadiusPx, iconSizePx,
+                influenceRadiusPx, cfg.maxScale,
+                pose
+            );
+            float curX = pose.visualX;
+            float curY = pose.visualY;
+            float curScale = pose.scale;
+            float curAlpha = pose.edgeAlpha;
+            boolean curVisible = pose.visible;
+
+            if (blending) {
+                if (b == emergeAnchorBubble) {
+                    curX = emergeOriginX + (pose.visualX - emergeOriginX) * posScaleT;
+                    curY = emergeOriginY + (pose.visualY - emergeOriginY) * posScaleT;
+                    curScale = Math.max(0.1f, emergeAnchorStartScale + (pose.scale - emergeAnchorStartScale) * posScaleT);
+                    curAlpha = pose.edgeAlpha;
+                    curVisible = pose.visible || alphaT < 0.9f;
+                } else if (!pose.visible) {
+                    curAlpha = 0f;
+                    curVisible = false;
+                } else {
+                    curX = emergeOriginX + (pose.visualX - emergeOriginX) * posScaleT;
+                    curY = emergeOriginY + (pose.visualY - emergeOriginY) * posScaleT;
+                    curScale = Math.max(0.1f, 0.15f + (pose.scale - 0.15f) * posScaleT);
+                    curAlpha = pose.edgeAlpha * alphaT;
+                    curVisible = curAlpha > HoneycombWatchLens.VISIBLE_ALPHA_EPSILON;
+                }
+            }
+
+            b.cancelExternalAnimationForDirectTransform();
+            boolean wasInvisible = (b.getVisibility() != View.VISIBLE);
+            b.setTranslationX(curX - b.targetX);
+            b.setTranslationY(curY - b.targetY);
+            b.applyScale(curScale);
+
+            float currentAlpha;
+            if (selectionEnabled && b == closest && minDistance < effectiveRadiusPx) {
+                float alphaFactor = (minDistance < hitThreshold)
+                    ? 1.0f
+                    : FisheyeScale.cosineFactor(minDistance, effectiveRadiusPx);
+                currentAlpha = cfg.iconAlpha + (cfg.fisheyeZoomAlpha - cfg.iconAlpha) * alphaFactor;
+            } else {
+                currentAlpha = otherAlpha;
+            }
+            b.setIconAlpha(currentAlpha);
+            b.setAlpha(curAlpha);
+            if (curVisible) {
+                if (wasInvisible) {
+                    b.setVisibility(View.VISIBLE);
+                    b.ensureBlurAndRefreshBackground();
+                }
+            } else if (!wasInvisible) {
+                b.setVisibility(View.INVISIBLE);
+            }
+        }
+        return (selectionEnabled && closest != null && minDistance < hitThreshold) ? closest : null;
     }
 
     /** 计算子气泡展开时的屏幕安全区 [left, top, right, bottom]，兼顾系统栏与刘海/挖孔屏 */
