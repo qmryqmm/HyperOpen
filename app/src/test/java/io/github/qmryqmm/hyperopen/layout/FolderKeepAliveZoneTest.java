@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -97,5 +98,43 @@ public class FolderKeepAliveZoneTest {
         );
         assertFalse(enteredCore.shouldDismiss(0f, 0f)); // 进入核心区后关闭护航
         assertTrue(enteredCore.shouldDismiss(0f, 200f)); // 再次离开核心区立即关闭
+    }
+
+    @Test
+    public void parentFolderHitUsesVoronoiArbitrationAndThreshold() {
+        // 阈值内且比子气泡更近（或等距）时命中父文件夹
+        assertTrue(FolderKeepAliveZone.isParentFolderHit(20f, 95f, 120f));
+        assertTrue(FolderKeepAliveZone.isParentFolderHit(50f, 95f, 50f));
+        // 子气泡更近时优先命中子气泡
+        assertFalse(FolderKeepAliveZone.isParentFolderHit(60f, 95f, 45f));
+        // 超出阈值或阈值非正时不命中父文件夹
+        assertFalse(FolderKeepAliveZone.isParentFolderHit(95f, 95f, 150f));
+        assertFalse(FolderKeepAliveZone.isParentFolderHit(10f, 0f, 150f));
+    }
+
+    @Test
+    public void collapseArmsAfterSubBubbleHitOrExplicitArm() {
+        List<PointF> subs = Collections.singletonList(new PointF(0f, -200f));
+        FolderKeepAliveZone hitZone = new FolderKeepAliveZone(
+                0f, 0f, subs, 100f, 100f, false, false, 0f, 0f
+        );
+        assertFalse(hitZone.isCollapseArmed());
+        hitZone.onSubBubbleHit();
+        assertTrue(hitZone.isCollapseArmed());
+
+        FolderKeepAliveZone armZone = new FolderKeepAliveZone(
+                0f, 0f, subs, 100f, 100f, false, false, 0f, 0f
+        );
+        assertFalse(armZone.isCollapseArmed());
+        armZone.armCollapse();
+        assertTrue(armZone.isCollapseArmed());
+    }
+
+    @Test
+    public void hoverDelayReusesConfiguredDelayWith100MsFloor() {
+        assertEquals(100L, FolderKeepAliveZone.resolveHoverDelayMs(0));
+        assertEquals(100L, FolderKeepAliveZone.resolveHoverDelayMs(80));
+        assertEquals(250L, FolderKeepAliveZone.resolveHoverDelayMs(250));
+        assertEquals(600L, FolderKeepAliveZone.resolveHoverDelayMs(600));
     }
 }

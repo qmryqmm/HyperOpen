@@ -150,6 +150,8 @@ class HyperOpenPreviewView(
     private var currentSelectedBubble: CircularBubbleView? = null
     private var pendingFolderBubble: CircularBubbleView? = null
     private var activeFolderBubble: CircularBubbleView? = null
+    private var activeFolderSelected: Boolean = false
+    private var suppressReexpandFolderBubble: CircularBubbleView? = null
     private var activeFolderKeepAlive: FolderKeepAliveZone? = null
     private val folderSubBubbles = mutableListOf<CircularBubbleView>()
     private val collapsingSubBubbles = mutableListOf<CircularBubbleView>()
@@ -164,6 +166,14 @@ class HyperOpenPreviewView(
         val target = pendingFolderBubble
         if (target != null && target == currentSelectedBubble && !isEditMode && !isDraggingActive) {
             expandFolder(target)
+        }
+    }
+
+    private val folderCollapseRunnable = Runnable {
+        if (!isDismissing && !isEditMode && !isDraggingActive && isTouching &&
+            activeFolderBubble != null && activeFolderSelected && folderSubBubbles.isNotEmpty()
+        ) {
+            collapseActiveFolderByHover()
         }
     }
     /** 空心圆环扇区触发模式的几何规格（非扇区模式时为 null） */
@@ -207,7 +217,9 @@ class HyperOpenPreviewView(
     private val longPressRunnable = Runnable {
         val target = pendingPressBubble
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
         pendingFolderBubble = null
+        suppressReexpandFolderBubble = null
         dismissFolderSubBubbles()
         // 扇区触发模式下允许自定义排版，但自动禁用图标吸附开关
         if (target != null && !sandboxMode && !isEditMode && !isDraggingActive) {
@@ -751,11 +763,16 @@ class HyperOpenPreviewView(
     fun prepareForDismiss() {
         cancelWatchFolderTransitions()
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
         removeCallbacks(longPressRunnable)
         removeCallbacks(headerHeightLongPressRunnable)
         pendingFolderBubble = null
+        suppressReexpandFolderBubble = null
         pendingPressBubble = null
         dismissFolderSubBubbles(animated = false)
+        for (b in bubbleViews) {
+            b.setActiveFolderLayer(false)
+        }
     }
 
     /** 立即结束正在进行的退场动画（清理面板并确保未执行动作最多执行一次）。 */
@@ -786,6 +803,7 @@ class HyperOpenPreviewView(
         isDismissing = false
         dismissGeneration++
         hasLastTouch = false
+        suppressReexpandFolderBubble = null
         resetWatchPanState()
         if (isHoneycombWatchMode() && fingerprintHolding) {
             panAnchorTouchX = dragTouchStartX
@@ -1300,6 +1318,8 @@ class HyperOpenPreviewView(
         removeCallbacks(expandRunnable)
         removeCallbacks(finishExpandGateRunnable)
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
+        suppressReexpandFolderBubble = null
         val pending = pendingDismissComplete
         pendingDismissComplete = null
         isDismissing = false
@@ -1541,6 +1561,7 @@ class HyperOpenPreviewView(
         activeShortcuts.clear()
         gridPoints.clear()
         currentSelectedBubble = null
+        suppressReexpandFolderBubble = null
         hasLastTouch = false
         resetWatchPanState()
 
@@ -2033,7 +2054,9 @@ class HyperOpenPreviewView(
                     if (isEditMode && !sandboxMode) {
                         // 编辑模式下直接抓取拖拽，绝不触发文件夹二级展开
                         removeCallbacks(folderHoverRunnable)
+                        cancelFolderCollapseHover()
                         pendingFolderBubble = null
+                        suppressReexpandFolderBubble = null
                         dismissFolderSubBubbles()
                         startDragging(pendingPressBubble!!, x, y)
                     } else {
@@ -2083,7 +2106,9 @@ class HyperOpenPreviewView(
                 isTouching = false
                 removeCallbacks(longPressRunnable)
                 removeCallbacks(folderHoverRunnable)
+                cancelFolderCollapseHover()
                 pendingFolderBubble = null
+                suppressReexpandFolderBubble = null
 
                 if (isDraggingActive && draggingBubble != null) {
                     // 结束拖拽：吸附回最终目标槽位
@@ -2148,7 +2173,9 @@ class HyperOpenPreviewView(
     fun enterEditMode(initialTarget: CircularBubbleView? = null) {
         if (sandboxMode || isEditMode) return
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
         pendingFolderBubble = null
+        suppressReexpandFolderBubble = null
         dismissFolderSubBubbles()
         isEditMode = true
         // 扇区触发模式下强制开启图标吸附，禁止关闭
@@ -2194,6 +2221,7 @@ class HyperOpenPreviewView(
             b.translationY = 0f
             b.alpha = 1f
             b.setSelectedState(false)
+            b.setActiveFolderLayer(false)
             b.resetFolderDim()
             b.setIconAlpha(config.iconAlpha)
             b.applyScale(1.05f)
@@ -2209,7 +2237,9 @@ class HyperOpenPreviewView(
     fun exitEditMode() {
         if (!isEditMode) return
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
         pendingFolderBubble = null
+        suppressReexpandFolderBubble = null
         dismissFolderSubBubbles()
         isEditMode = false
         editingHeaderHeight = false
@@ -2239,6 +2269,7 @@ class HyperOpenPreviewView(
             val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
             for (b in bubbleViews) {
                 b.setSelectedState(false)
+                b.setActiveFolderLayer(false)
             }
             BubblePanelAnimator.applyWatchShownState(
                 bubbleViews, lastFodX, lastRegionCenterY, regionRadiusPx, iconSizePx, influenceRadiusPx, config
@@ -2246,6 +2277,7 @@ class HyperOpenPreviewView(
         } else {
             for (b in bubbleViews) {
                 b.setSelectedState(false)
+                b.setActiveFolderLayer(false)
                 b.applyScale(1.0f)
             }
         }
@@ -2510,7 +2542,56 @@ class HyperOpenPreviewView(
         HintTextStyler.reset(headerSubtitle, false, config)
         val folderTitle = folderBubble?.item?.title?.takeIf { it.isNotEmpty() } ?: "文件夹"
         headerTitle.text = folderTitle
-        headerSubtitle.text = if (isHoneycombWatchMode()) "拖动图标至中心选择，拖远关闭文件夹" else "移出关闭文件夹"
+        headerSubtitle.text = if (isHoneycombWatchMode()) "拖动图标至中心选择，回到文件夹或拖远关闭" else "移出或停留文件夹关闭"
+    }
+
+    private fun showFolderCollapseHeader(folderBubble: CircularBubbleView?) {
+        if (!::headerTitle.isInitialized || !::headerSubtitle.isInitialized) return
+        val item = folderBubble?.item
+        if (item != null) {
+            HintTextStyler.apply(headerTitle, item, true, config)
+            HintTextStyler.apply(headerSubtitle, item, false, config)
+            if (item.title.isNullOrEmpty()) {
+                headerTitle.text = "文件夹"
+            }
+        } else {
+            HintTextStyler.reset(headerTitle, true, config)
+            HintTextStyler.reset(headerSubtitle, false, config)
+            headerTitle.text = "文件夹"
+        }
+        headerSubtitle.text = "继续停留收起文件夹"
+    }
+
+    private fun cancelFolderCollapseHover() {
+        removeCallbacks(folderCollapseRunnable)
+        if (activeFolderSelected) {
+            activeFolderSelected = false
+            activeFolderBubble?.setSelectedState(false)
+        }
+    }
+
+    private fun collapseActiveFolderByHover() {
+        if (isDismissing || activeFolderBubble == null || folderSubBubbles.isEmpty()) {
+            return
+        }
+        val folder = activeFolderBubble
+        cancelFolderCollapseHover()
+        suppressReexpandFolderBubble = folder
+        if (::watchSelectionRing.isInitialized) {
+            watchSelectionRing.clear()
+        }
+        triggerSlideHaptic()
+        val watchMode = isHoneycombWatchMode()
+        dismissFolderSubBubbles(animated = true)
+        currentSelectedBubble?.setSelectedState(false)
+        currentSelectedBubble = null
+        HintTextStyler.reset(headerTitle, true, config)
+        HintTextStyler.reset(headerSubtitle, false, config)
+        headerTitle.text = defaultHeaderTitle()
+        headerSubtitle.text = defaultHeaderSubtitle()
+        if (!watchMode && hasLastTouch) {
+            handleFingerHover(lastTouchX, lastTouchY)
+        }
     }
 
     /**
@@ -2608,6 +2689,9 @@ class HyperOpenPreviewView(
     }
 
     private fun applyRootSelectionChange(closest: CircularBubbleView?) {
+        if (closest != suppressReexpandFolderBubble) {
+            suppressReexpandFolderBubble = null
+        }
         if (::watchSelectionRing.isInitialized) {
             if (isSelectionRingEnabled()) {
                 watchSelectionRing.setTarget(closest)
@@ -2623,12 +2707,14 @@ class HyperOpenPreviewView(
                 closest.bringToFront()
                 currentSelectedBubble = closest
 
+                val suppressedReexpand = (closest == suppressReexpandFolderBubble)
                 // 文件夹二级菜单检测：若当前选中项是文件夹气泡，且当前非长按排版等待中
                 removeCallbacks(folderHoverRunnable)
                 if (ShortcutItem.ACTION_FOLDER.equals(closest.item.actionType)
+                    && !suppressedReexpand
                     && !isEditMode && !isDraggingActive && pendingPressBubble == null) {
                     pendingFolderBubble = closest
-                    val delay = Math.max(100, config.folderHoverDelayMs).toLong()
+                    val delay = FolderKeepAliveZone.resolveHoverDelayMs(config.folderHoverDelayMs)
                     postDelayed(folderHoverRunnable, delay)
                 } else {
                     pendingFolderBubble = null
@@ -2637,9 +2723,12 @@ class HyperOpenPreviewView(
                 // 更新顶部标题（含 hint* 自定义样式：颜色/透明度/投影/描边/字重/字距/显隐）
                 HintTextStyler.apply(headerTitle, closest.item, true, config)
                 HintTextStyler.apply(headerSubtitle, closest.item, false, config)
-                triggerSlideHaptic()
+                if (!suppressedReexpand) {
+                    triggerSlideHaptic()
+                }
             } else if (
                 ShortcutItem.ACTION_FOLDER.equals(closest.item.actionType) &&
+                closest != suppressReexpandFolderBubble &&
                 !isEditMode &&
                 !isDraggingActive &&
                 pendingPressBubble == null &&
@@ -2649,7 +2738,7 @@ class HyperOpenPreviewView(
                 // 常驻模式下长按排版计时取消后，若手指仍停留在同一未展开文件夹上，补投递悬停展开计时器
                 pendingFolderBubble = closest
                 removeCallbacks(folderHoverRunnable)
-                val delay = Math.max(100, config.folderHoverDelayMs).toLong()
+                val delay = FolderKeepAliveZone.resolveHoverDelayMs(config.folderHoverDelayMs)
                 postDelayed(folderHoverRunnable, delay)
             }
         } else {
@@ -2668,7 +2757,9 @@ class HyperOpenPreviewView(
 
     private fun resetHoverSelection() {
         removeCallbacks(folderHoverRunnable)
+        cancelFolderCollapseHover()
         pendingFolderBubble = null
+        suppressReexpandFolderBubble = null
         dismissFolderSubBubbles(animated = false)
         currentSelectedBubble?.setSelectedState(false)
         currentSelectedBubble = null
@@ -2682,6 +2773,7 @@ class HyperOpenPreviewView(
             val regionRadiusPx = lastRegionDiameterPx / 2f
             val influenceRadiusPx = dpToPx(config.influenceRadius.toFloat())
             for (b in bubbleViews) {
+                b.setActiveFolderLayer(false)
                 b.resetFolderDim()
             }
             BubblePanelAnimator.applyWatchShownState(
@@ -2692,6 +2784,7 @@ class HyperOpenPreviewView(
                 b.animate().setListener(null).setUpdateListener(null).cancel()
                 b.endExternalScaleAnimation()
                 b.clearFisheyeTakeover()
+                b.setActiveFolderLayer(false)
                 b.applyScale(1.0f)
                 b.resetFolderDim()
                 b.setIconAlpha(config.iconAlpha)
@@ -2788,6 +2881,10 @@ class HyperOpenPreviewView(
         children: List<ShortcutItem>,
     ) {
         dismissFolderSubBubbles(animated = false)
+        suppressReexpandFolderBubble = null
+        cancelFolderCollapseHover()
+        folderBubble.setSelectedState(false)
+        folderBubble.setActiveFolderLayer(true)
         if (::watchSelectionRing.isInitialized) {
             watchSelectionRing.clear()
         }
@@ -2842,7 +2939,11 @@ class HyperOpenPreviewView(
                 false, false, 0f, 0f
             )
             val extraMargin = maxOf(childIconSizePx * 2.2f, parentIconSizePx * 2.0f)
-            folderPanBounds = HoneycombWatchLens.computePanBounds(packPoints, lastFodX, lastRegionCenterY, extraMargin)
+            val boundsPts = ArrayList<PointF>(packPoints.size + 1).apply {
+                add(PointF(lastFodX, lastRegionCenterY))
+                addAll(packPoints)
+            }
+            folderPanBounds = HoneycombWatchLens.computePanBounds(boundsPts, lastFodX, lastRegionCenterY, extraMargin)
             folderPanAnchorTouchX = lastTouchX
             folderPanAnchorTouchY = lastTouchY
             folderPanX = 0f
@@ -2879,6 +2980,7 @@ class HyperOpenPreviewView(
                 createdSubs.add(sub)
                 sub.ensureBlurAndRefreshBackground()
             }
+            folderBubble.bringToFront()
             watchFolderChildExpanding = true
             val expandGen = watchFolderTransitionGen
             val stage2Remaining = AtomicInteger(2)
@@ -3000,6 +3102,7 @@ class HyperOpenPreviewView(
             createdSubs.add(sub)
             sub.ensureBlurAndRefreshBackground()
         }
+        folderBubble.bringToFront()
         FolderChildAnimator.playExpand(createdSubs, folderBubble, config, pack.animationOrder)
     }
 
@@ -3021,7 +3124,12 @@ class HyperOpenPreviewView(
         )
         val dampSpan = maxOf(childIconSizePx * 0.75f, regionRadiusPx) * HoneycombWatchLens.DAMPING_SPAN_RATIO
         val bounds = folderPanBounds ?: run {
-            val subPts = folderSubBubbles.map { PointF(it.targetX, it.targetY) }
+            val subPts = ArrayList<PointF>(folderSubBubbles.size + 1).apply {
+                add(PointF(lastFodX, lastRegionCenterY))
+                for (sub in folderSubBubbles) {
+                    add(PointF(sub.targetX, sub.targetY))
+                }
+            }
             val extraMargin = maxOf(childIconSizePx * 2.2f, parentIconSizePx * 2.0f)
             HoneycombWatchLens.computePanBounds(subPts, lastFodX, lastRegionCenterY, extraMargin).also {
                 folderPanBounds = it
@@ -3036,14 +3144,24 @@ class HyperOpenPreviewView(
             bounds.minPanY, bounds.maxPanY, dampSpan
         )
 
+        val folder = activeFolderBubble
+        val probeX = lastFodX - folderPanX
+        val probeY = lastRegionCenterY - folderPanY
+        val minSubDistOut = FloatArray(1)
+        BubbleInteractionHelper.findNearestBubble(folderSubBubbles, probeX, probeY, minSubDistOut)
+        val minSubDist = minSubDistOut[0]
+        val folderDist = Math.hypot(folderPanX.toDouble(), folderPanY.toDouble()).toFloat()
+        val folderHitThreshold = HoneycombWatchLens.hitThresholdPx(parentIconSizePx, childSpacingPx)
+        val hitFolder = (folder != null) &&
+            FolderKeepAliveZone.isParentFolderHit(folderDist, folderHitThreshold, minSubDist)
+
         val hitSub = BubbleInteractionHelper.applyWatchLens(
             folderSubBubbles, folderPanX, folderPanY,
             lastFodX, lastRegionCenterY,
             regionRadiusPx, childIconSizePx, childSpacingPx, influenceRadiusPx,
-            config, true, watchPoseTmp
+            config, !hitFolder, watchPoseTmp
         )
 
-        val folder = activeFolderBubble
         if (folder != null) {
             HoneycombWatchLens.computePose(
                 lastFodX, lastRegionCenterY,
@@ -3057,7 +3175,6 @@ class HyperOpenPreviewView(
             folder.translationX = watchPoseTmp.visualX - folder.targetX
             folder.translationY = watchPoseTmp.visualY - folder.targetY
             folder.applyScale(watchPoseTmp.scale)
-            val folderDist = Math.hypot(folderPanX.toDouble(), folderPanY.toDouble()).toFloat()
             val folderFocus = FisheyeScale.cosineFactor(folderDist, maxOf(influenceRadiusPx, parentIconSizePx * 0.85f))
             folder.setIconAlpha(config.iconAlpha + (config.fisheyeZoomAlpha - config.iconAlpha) * folderFocus)
             folder.alpha = watchPoseTmp.edgeAlpha
@@ -3065,10 +3182,12 @@ class HyperOpenPreviewView(
         }
 
         if (hitSub != null) {
+            cancelFolderCollapseHover()
             activeFolderKeepAlive?.onSubBubbleHit()
             if (::watchSelectionRing.isInitialized) {
                 if (isSelectionRingEnabled()) {
                     watchSelectionRing.setTarget(hitSub)
+                    watchSelectionRing.syncPosition()
                 } else {
                     watchSelectionRing.clear()
                 }
@@ -3082,14 +3201,42 @@ class HyperOpenPreviewView(
                 HintTextStyler.apply(headerSubtitle, hitSub.item, false, config)
                 triggerSlideHaptic()
             }
-        } else {
-            val clearedSub = currentSelectedSubBubble != null
-            if (clearedSub) {
+        } else if (hitFolder) {
+            if (currentSelectedSubBubble != null) {
                 currentSelectedSubBubble?.setSelectedState(false)
                 currentSelectedSubBubble = null
             }
-            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(lastFodX - folderPanX, lastRegionCenterY - folderPanY)
-                ?: (Math.hypot(folderPanX.toDouble(), folderPanY.toDouble()) > maxOf(childIconSizePx * 2.0f, parentIconSizePx * 1.8f))
+            if (activeFolderKeepAlive?.isCollapseArmed == true) {
+                if (::watchSelectionRing.isInitialized) {
+                    if (isSelectionRingEnabled()) {
+                        watchSelectionRing.setTarget(folder)
+                        watchSelectionRing.syncPosition()
+                    } else {
+                        watchSelectionRing.clear()
+                    }
+                }
+                if (!activeFolderSelected) {
+                    activeFolderSelected = true
+                    folder.setSelectedState(true)
+                    folder.bringToFront()
+                    showFolderCollapseHeader(folder)
+                    triggerSlideHaptic()
+                    removeCallbacks(folderCollapseRunnable)
+                    postDelayed(folderCollapseRunnable, FolderKeepAliveZone.resolveHoverDelayMs(config.folderHoverDelayMs))
+                }
+            } else if (::watchSelectionRing.isInitialized) {
+                watchSelectionRing.setTarget(null)
+            }
+        } else {
+            activeFolderKeepAlive?.armCollapse()
+            val hadSelected = (currentSelectedSubBubble != null) || activeFolderSelected
+            cancelFolderCollapseHover()
+            if (currentSelectedSubBubble != null) {
+                currentSelectedSubBubble?.setSelectedState(false)
+                currentSelectedSubBubble = null
+            }
+            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(probeX, probeY)
+                ?: (folderDist > maxOf(childIconSizePx * 2.0f, parentIconSizePx * 1.8f))
             if (shouldDismiss) {
                 if (::watchSelectionRing.isInitialized) {
                     watchSelectionRing.clear()
@@ -3106,7 +3253,7 @@ class HyperOpenPreviewView(
             if (::watchSelectionRing.isInitialized) {
                 watchSelectionRing.setTarget(null)
             }
-            if (clearedSub) {
+            if (hadSelected) {
                 showFolderEmptyHeader(folder)
             }
         }
@@ -3122,17 +3269,29 @@ class HyperOpenPreviewView(
         val closestSub = BubbleInteractionHelper.findNearestBubble(folderSubBubbles, touchX, touchY, minDistOut)
         val minDist = minDistOut[0]
 
+        val folder = activeFolderBubble
+        val folderDist = if (folder != null) {
+            Math.hypot((touchX - folder.targetX).toDouble(), (touchY - folder.targetY).toDouble()).toFloat()
+        } else Float.MAX_VALUE
+        val hitFolder = (folder != null) &&
+            FolderKeepAliveZone.isParentFolderHit(folderDist, threshold, minDist)
+        val hitSub = (!hitFolder && closestSub != null && minDist < threshold)
+
         // 子气泡与一级气泡共用同一份距离型鱼眼缩放与透明度插值
         BubbleInteractionHelper.applyDistanceFisheye(
-            folderSubBubbles, touchX, touchY, closestSub, minDist, influenceRadiusPx, threshold, config
+            folderSubBubbles, touchX, touchY,
+            if (hitFolder) null else closestSub,
+            if (hitFolder) Float.MAX_VALUE else minDist,
+            influenceRadiusPx, threshold, config
         )
 
-        val hitSub = (closestSub != null && minDist < threshold)
         if (hitSub) {
+            cancelFolderCollapseHover()
             activeFolderKeepAlive?.onSubBubbleHit()
             if (::watchSelectionRing.isInitialized) {
                 if (isSelectionRingEnabled()) {
                     watchSelectionRing.setTarget(closestSub)
+                    watchSelectionRing.syncPosition()
                 } else {
                     watchSelectionRing.clear()
                 }
@@ -3148,19 +3307,42 @@ class HyperOpenPreviewView(
                 HintTextStyler.apply(headerSubtitle, closestSub.item, false, config)
                 triggerSlideHaptic()
             }
-        } else {
-            val clearedSub = currentSelectedSubBubble != null
-            if (clearedSub) {
+        } else if (hitFolder) {
+            if (currentSelectedSubBubble != null) {
                 currentSelectedSubBubble?.setSelectedState(false)
                 currentSelectedSubBubble = null
             }
-            val folder = activeFolderBubble
-            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(touchX, touchY) ?: run {
-                val distFromFolder = if (folder != null) {
-                    Math.hypot((touchX - folder.targetX).toDouble(), (touchY - folder.targetY).toDouble()).toFloat()
-                } else Float.MAX_VALUE
-                distFromFolder > iconSizePx * 1.55f
+            if (activeFolderKeepAlive?.isCollapseArmed == true) {
+                if (::watchSelectionRing.isInitialized) {
+                    if (isSelectionRingEnabled()) {
+                        watchSelectionRing.setTarget(folder)
+                        watchSelectionRing.syncPosition()
+                    } else {
+                        watchSelectionRing.clear()
+                    }
+                }
+                if (!activeFolderSelected) {
+                    activeFolderSelected = true
+                    folder.setSelectedState(true)
+                    folder.bringToFront()
+                    showFolderCollapseHeader(folder)
+                    triggerSlideHaptic()
+                    removeCallbacks(folderCollapseRunnable)
+                    postDelayed(folderCollapseRunnable, FolderKeepAliveZone.resolveHoverDelayMs(config.folderHoverDelayMs))
+                }
+            } else if (::watchSelectionRing.isInitialized) {
+                watchSelectionRing.setTarget(null)
             }
+        } else {
+            activeFolderKeepAlive?.armCollapse()
+            val hadSelected = (currentSelectedSubBubble != null) || activeFolderSelected
+            cancelFolderCollapseHover()
+            if (currentSelectedSubBubble != null) {
+                currentSelectedSubBubble?.setSelectedState(false)
+                currentSelectedSubBubble = null
+            }
+            val shouldDismiss = activeFolderKeepAlive?.shouldDismiss(touchX, touchY)
+                ?: (folderDist > iconSizePx * 1.55f)
             if (shouldDismiss) {
                 if (::watchSelectionRing.isInitialized) {
                     watchSelectionRing.clear()
@@ -3178,7 +3360,7 @@ class HyperOpenPreviewView(
             if (::watchSelectionRing.isInitialized) {
                 watchSelectionRing.setTarget(null)
             }
-            if (clearedSub) {
+            if (hadSelected) {
                 showFolderEmptyHeader(folder)
             }
         }
@@ -3186,6 +3368,7 @@ class HyperOpenPreviewView(
 
     /** 关闭并移除文件夹子气泡；animated=true 时播放向中心收拢动画。 */
     private fun dismissFolderSubBubbles(animated: Boolean = false) {
+        cancelFolderCollapseHover()
         if (!animated && collapsingSubBubbles.isNotEmpty()) {
             val collapsing = ArrayList(collapsingSubBubbles)
             collapsingSubBubbles.clear()
@@ -3228,6 +3411,7 @@ class HyperOpenPreviewView(
                 rootEmergeProgress = 1f
                 rootEmergeAnchorBubble = null
                 watchFolderCollapsing = false
+                folder?.setActiveFolderLayer(false)
                 folder?.resetFolderDim()
                 return
             }
@@ -3244,6 +3428,7 @@ class HyperOpenPreviewView(
                     bubblesContainer.removeView(sub)
                     collapsingSubBubbles.remove(sub)
                 }
+                folder?.setActiveFolderLayer(false)
                 if (gen != watchFolderTransitionGen || isDismissing) {
                     return@playCollapse
                 }
@@ -3253,6 +3438,7 @@ class HyperOpenPreviewView(
             return
         }
 
+        folder?.setActiveFolderLayer(false)
         if (!animated) {
             for (sub in subs) {
                 sub.animate().setListener(null).setUpdateListener(null).cancel()
@@ -3327,6 +3513,7 @@ class HyperOpenPreviewView(
     private fun startWatchRootEmerge(originX: Float, originY: Float, folder: CircularBubbleView?, gen: Int) {
         val targetAlpha = config.iconAlpha
         for (b in bubbleViews) {
+            b.setActiveFolderLayer(false)
             if (b == folder) {
                 b.animateFolderRestore(targetAlpha, 160L)
             } else {

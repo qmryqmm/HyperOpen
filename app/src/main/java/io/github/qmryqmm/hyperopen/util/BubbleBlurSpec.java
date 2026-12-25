@@ -8,8 +8,20 @@ public final class BubbleBlurSpec {
 
     /** FOD 指纹中心在真实物理屏幕高度上的兜底比例，预览与 Compose 圆形底衬共用。 */
     public static final float FOD_CENTER_Y_RATIO = 0.795f;
+    /** 展开态文件夹图层（父文件夹图标与二级子气泡）的基准 Z 轴偏移。 */
+    public static final float FOLDER_LAYER_BASE_Z = 100f;
+    /** 选中图标的 Z 轴抬升量（严格大于最大缩放倍率 2.0x 时的 50f 增量）。 */
+    public static final float SELECTED_Z_BOOST = 80f;
 
     private BubbleBlurSpec() {
+    }
+
+    /** 统一计算气泡 Z 轴：未激活根层 < 展开文件夹层 < 当前选中项。 */
+    public static float computeTranslationZ(boolean inFolderLayer, float scale, boolean selected) {
+        float baseZ = inFolderLayer ? FOLDER_LAYER_BASE_Z : 0f;
+        float scaleZ = Math.max(0f, (scale - 1.0f) * 50f);
+        float selectedZ = selected ? SELECTED_Z_BOOST : 0f;
+        return baseZ + scaleZ + selectedZ;
     }
 
     /** 判断气泡模糊是否启用：模糊半径有效且图标气泡材质开关开启。 */

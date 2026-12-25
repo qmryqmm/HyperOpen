@@ -84,8 +84,10 @@ public class CircularBubbleView extends FrameLayout {
     private int iconLoadGeneration = 0;
     private final Path ghostClipPath = new Path();
     private final Rect ghostDrawableBounds = new Rect();
-    /** 是否为文件夹展开后的二级子气泡（子气泡基准 Z 轴高于一级文件夹，避免被父级遮挡） */
+    /** 是否为文件夹展开后的二级子气泡（子气泡基准 Z 轴高于未激活一级图标） */
     private boolean isSubBubble = false;
+    /** 是否为当前已展开的父文件夹图标（与二级子气泡共享文件夹基准 Z 轴，支持选中置顶） */
+    private boolean isActiveFolderLayer = false;
 
     @NonNull
     private final HyperOSMaterialFactory.CircularBubbleDrawable opticDrawable;
@@ -572,12 +574,13 @@ public class CircularBubbleView extends FrameLayout {
         endExternalScaleAnimation();
         this.fisheyeTookOverScale = false;
         resetFolderDim();
+        this.isActiveFolderLayer = false;
         this.isSelected = false;
         this.fisheyeScale = 1.0f;
         this.currentScale = 1.0f;
         setScaleX(1.0f);
         setScaleY(1.0f);
-        setTranslationZ(isSubBubble ? 100f : 0f);
+        updateTranslationZ();
         opticDrawable.setSelected(false);
         blurSession.release();
         if (blurCarrierView != null) {
@@ -723,11 +726,15 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /** 设置选中视觉态（仅控制辉光与描边高亮，缩放统一由 applyScale 驱动） */
+    /** 设置选中视觉态（同步抬升 Z 轴，确保选中项始终位于同层其他图标之上） */
     public void setSelectedState(boolean selected) {
         if (this.isSelected != selected) {
             this.isSelected = selected;
             opticDrawable.setSelected(selected);
+            updateTranslationZ();
+            if (ghostView != null) {
+                ghostView.invalidate();
+            }
         }
     }
 
@@ -801,13 +808,13 @@ public class CircularBubbleView extends FrameLayout {
             this.currentScale = fisheyeScale;
             setScaleX(fisheyeScale);
             setScaleY(fisheyeScale);
-            // 鱼眼缩放提升 Z 轴：子气泡基准 100f，一级气泡基准 0f；放大越大的气泡 Z 轴越高
-            float baseZ = isSubBubble ? 100f : 0f;
-            setTranslationZ(baseZ + Math.max(0f, (fisheyeScale - 1.0f) * 50f));
+            // 统一三层 Z 轴：未激活根层 < 展开文件夹层（父/子共享） < 当前选中项
+            updateTranslationZ();
             // 同步模糊圆角，使 blur region 随 View 缩放贴合图标边缘
             syncBlurCornerRadiusWithViewScale();
             // 仅在需要虚影或清除旧虚影时失效，避免常规微调触发昂贵重绘
             if (ghostView != null && (isSubBubble
+                    || isActiveFolderLayer
                     || fisheyeScale > 1.005f
                     || ghostView.hasActiveGhost())) {
                 ghostView.invalidate();
@@ -817,6 +824,9 @@ public class CircularBubbleView extends FrameLayout {
 
     /** 仅在缩放变化时触发 BlurCarrierView 重绘以同步模糊几何，纯平移动画不重复绘制 */
     public void syncBlurCornerRadiusWithViewScale() {
+        if (externalScaleAnimating) {
+            updateTranslationZ();
+        }
         float scale = Math.max(0.01f, getScaleX());
         if (blurCarrierView != null
                 && blurCarrierView.getVisibility() == VISIBLE
@@ -850,10 +860,28 @@ public class CircularBubbleView extends FrameLayout {
         }
     }
 
-    /** 标记是否为文件夹展开后的子气泡（置于父级文件夹图标上方） */
+    /** 标记是否为文件夹展开后的子气泡（置于未激活一级图标上方） */
     public void setIsSubBubble(boolean isSub) {
         this.isSubBubble = isSub;
-        setTranslationZ(isSub ? 100f : 0f);
+        updateTranslationZ();
+    }
+
+    /** 标记是否为当前已展开的父文件夹图标，使其与子气泡共享基准 Z 轴并可随选中置顶 */
+    public void setActiveFolderLayer(boolean active) {
+        if (this.isActiveFolderLayer != active) {
+            this.isActiveFolderLayer = active;
+            updateTranslationZ();
+            if (ghostView != null) {
+                ghostView.invalidate();
+            }
+        }
+    }
+
+    private void updateTranslationZ() {
+        float effectiveScale = externalScaleAnimating ? getScaleX() : fisheyeScale;
+        setTranslationZ(BubbleBlurSpec.computeTranslationZ(
+                isSubBubble || isActiveFolderLayer, effectiveScale, isSelected
+        ));
     }
 
     /** 显式清空幻影视图的硬件模糊滤镜与画面内容，消除残影 */

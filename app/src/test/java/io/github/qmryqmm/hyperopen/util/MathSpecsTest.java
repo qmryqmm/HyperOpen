@@ -41,4 +41,28 @@ public class MathSpecsTest {
         assertEquals(60f, BubbleBlurSpec.cornerRadiusPx(120f, 50), 1e-5f);
         assertEquals(90f, BubbleBlurSpec.scaledCornerRadiusPx(120f, 50, 1.5f), 1e-4f);
     }
+
+    @Test
+    public void bubbleTranslationZOrderingRespectsFolderLayerAndSelection() {
+        float inactiveRoot = BubbleBlurSpec.computeTranslationZ(false, 1.0f, false);
+        float unselectedRootMax = BubbleBlurSpec.computeTranslationZ(false, 2.0f, false);
+        float selectedRootMin = BubbleBlurSpec.computeTranslationZ(false, 1.0f, true);
+
+        float unselectedFolderIcon = BubbleBlurSpec.computeTranslationZ(true, 1.0f, false);
+        float unselectedFolderMax = BubbleBlurSpec.computeTranslationZ(true, 2.0f, false);
+        float selectedFolderMin = BubbleBlurSpec.computeTranslationZ(true, 1.0f, true);
+        float selectedFolderMax = BubbleBlurSpec.computeTranslationZ(true, 2.0f, true);
+
+        assertTrue(inactiveRoot < unselectedFolderIcon);
+        assertTrue(unselectedRootMax < selectedRootMin);
+        assertTrue(unselectedRootMax < unselectedFolderIcon);
+        assertTrue(unselectedFolderMax < selectedFolderMin);
+        assertTrue(selectedFolderMin < selectedFolderMax);
+        assertEquals(BubbleBlurSpec.FOLDER_LAYER_BASE_Z, unselectedFolderIcon, 1e-5f);
+        assertEquals(
+                BubbleBlurSpec.FOLDER_LAYER_BASE_Z + BubbleBlurSpec.SELECTED_Z_BOOST,
+                selectedFolderMin,
+                1e-5f
+        );
+    }
 }

@@ -39,6 +39,8 @@ public final class FolderKeepAliveZone {
     private final float escortOriginY;
     private boolean remoteEscortActive;
     private float escortMaxDistToSkeleton;
+    /** 是否已离开过文件夹图标中心（防展开瞬间原地立即触发收起） */
+    private boolean collapseArmed = false;
 
     /** 初始化核心保活区几何，并在允许时开启扇区模式的初始远程护航走廊。 */
     public FolderKeepAliveZone(float folderX,
@@ -95,9 +97,30 @@ public final class FolderKeepAliveZone {
         }
     }
 
-    /** 命中任意子气泡时调用：立即结束初始远程护航，后续完全按贴身核心保活区判定收起 */
+    /** 命中任意子气泡时调用：立即结束初始远程护航，并武装回指文件夹收起 */
     public void onSubBubbleHit() {
         remoteEscortActive = false;
+        collapseArmed = true;
+    }
+
+    /** 手指离开文件夹图标命中区后武装回指收起判定 */
+    public void armCollapse() {
+        collapseArmed = true;
+    }
+
+    /** 当前是否已允许选中父文件夹图标以触发停留收起 */
+    public boolean isCollapseArmed() {
+        return collapseArmed;
+    }
+
+    /** 判定父文件夹图标是否赢过子气泡命中（Voronoi 仲裁：在阈值内且不远于最近子项） */
+    public static boolean isParentFolderHit(float folderDist, float folderHitThreshold, float minSubDist) {
+        return folderHitThreshold > 0f && folderDist < folderHitThreshold && folderDist <= minSubDist;
+    }
+
+    /** 统一悬停展开与回指收起的延迟阈值（与展开延迟共用，保底 100ms） */
+    public static long resolveHoverDelayMs(int configuredDelayMs) {
+        return Math.max(100, configuredDelayMs);
     }
 
     /** 判定当前手指位置是否应当收起文件夹；返回 true 表示已离开核心保活区及有效护航走廊。 */
