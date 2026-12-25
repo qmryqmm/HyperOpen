@@ -1092,6 +1092,9 @@ fun HyperOpenApp(
                             state.fodIconAodGifPlayMode = summary.recGifPlayMode.coerceIn(0, 1)
                             state.fodIconAodGifSpeed = summary.recGifSpeed.coerceIn(0.50f, 2.00f)
                             state.fodIconAodGifMaxFps = summary.recGifMaxFps.coerceIn(8, 30).toFloat()
+                            state.fodIconAodOffsetX = 0f
+                            state.fodIconAodOffsetY = 0f
+                            state.fodIconAodCropZoom = 1.0f
                         }
                     }
                     if (target == FodApplyTarget.LOCK || target == FodApplyTarget.BOTH) {
@@ -1105,6 +1108,9 @@ fun HyperOpenApp(
                             state.fodIconLockGifPlayMode = summary.recGifPlayMode.coerceIn(0, 1)
                             state.fodIconLockGifSpeed = summary.recGifSpeed.coerceIn(0.50f, 2.00f)
                             state.fodIconLockGifMaxFps = summary.recGifMaxFps.coerceIn(8, 30).toFloat()
+                            state.fodIconLockOffsetX = 0f
+                            state.fodIconLockOffsetY = 0f
+                            state.fodIconLockCropZoom = 1.0f
                         }
                     }
                     fodLibraryRevision++

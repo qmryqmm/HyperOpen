@@ -3,8 +3,13 @@ package io.github.qmryqmm.hyperopen.ui.pages
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Outline
 import android.graphics.drawable.AnimatedImageDrawable
 import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +21,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -47,11 +57,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -59,8 +71,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +117,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -131,12 +149,16 @@ private val GIF_PLAY_MODE_ITEMS: List<DropdownItem> = GIF_PLAY_MODE_OPTIONS.map 
 private sealed class PreviewMedia {
     abstract val metaText: String
     abstract val isAnimated: Boolean
+    abstract val intrinsicWidth: Int
+    abstract val intrinsicHeight: Int
 
     data class Static(
         val bitmap: Bitmap,
         override val metaText: String,
     ) : PreviewMedia() {
         override val isAnimated: Boolean = false
+        override val intrinsicWidth: Int = bitmap.width.coerceAtLeast(1)
+        override val intrinsicHeight: Int = bitmap.height.coerceAtLeast(1)
     }
 
     data class Gif(
@@ -144,6 +166,8 @@ private sealed class PreviewMedia {
         override val metaText: String,
     ) : PreviewMedia() {
         override val isAnimated: Boolean = decoded.frames.size > 1
+        override val intrinsicWidth: Int = decoded.width.coerceAtLeast(1)
+        override val intrinsicHeight: Int = decoded.height.coerceAtLeast(1)
     }
 
     data class AnimatedWebp(
@@ -153,6 +177,8 @@ private sealed class PreviewMedia {
         override val metaText: String,
     ) : PreviewMedia() {
         override val isAnimated: Boolean = true
+        override val intrinsicWidth: Int = width.coerceAtLeast(1)
+        override val intrinsicHeight: Int = height.coerceAtLeast(1)
     }
 
     fun release() {
@@ -193,11 +219,15 @@ internal fun FodIconSettingsPage(
     val gifPlayMode = if (isAod) state.fodIconAodGifPlayMode else state.fodIconLockGifPlayMode
     val gifSpeed = if (isAod) state.fodIconAodGifSpeed else state.fodIconLockGifSpeed
     val gifMaxFps = if (isAod) state.fodIconAodGifMaxFps else state.fodIconLockGifMaxFps
+    val offsetX = if (isAod) state.fodIconAodOffsetX else state.fodIconLockOffsetX
+    val offsetY = if (isAod) state.fodIconAodOffsetY else state.fodIconLockOffsetY
+    val cropZoom = if (isAod) state.fodIconAodCropZoom else state.fodIconLockCropZoom
 
     var showReferenceRing by remember { mutableStateOf(true) }
     var lockPreviewLightBg by remember { mutableStateOf(false) }
     var replayToken by remember { mutableIntStateOf(0) }
     var importing by remember { mutableStateOf(false) }
+    var isGestureActive by remember { mutableStateOf(false) }
 
     var localAssets by remember { mutableStateOf<List<FodIconStore.LocalAsset>>(emptyList()) }
     var internalLibraryRevision by remember { mutableIntStateOf(0) }
@@ -307,19 +337,18 @@ internal fun FodIconSettingsPage(
         }
     }
 
-    // 异步加载预览媒体，仅在资产/裁切/帧率上限变更时重解
+    // 异步加载预览媒体，仅在资产/帧率上限变更时重解（裁切与偏移改为绘制期实时应用）
     var previewMedia by remember { mutableStateOf<PreviewMedia?>(null) }
-    LaunchedEffect(assetId, cropShape, gifMaxFps, isAnimated) {
+    LaunchedEffect(assetId, gifMaxFps, isAnimated) {
         val old = previewMedia
         if (assetId.isEmpty()) {
             previewMedia = null
             old?.release()
             return@LaunchedEffect
         }
-        val circleCrop = cropShape == HyperOpenConfig.FOD_ICON_CROP_CIRCLE
         val fpsCap = gifMaxFps.toInt().coerceIn(8, 30)
         val loaded = withContext(Dispatchers.IO) {
-            loadPreviewMedia(ctx, assetId, circleCrop, fpsCap, isAnimated)
+            loadPreviewMedia(ctx, assetId, fpsCap, isAnimated)
         }
         previewMedia = loaded
         old?.release()
@@ -411,21 +440,153 @@ internal fun FodIconSettingsPage(
                             )
                         )
                     }
+                    val density = LocalDensity.current
+                    val baseSizeDp = 64f
+                    val targetDp = (baseSizeDp * scale).coerceIn(28f, 180f)
+                    val isCircleCrop = cropShape == HyperOpenConfig.FOD_ICON_CROP_CIRCLE
+                    val ringColor = if (isDarkPreview) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.45f)
+                    val primaryGuideColor = MiuixTheme.colorScheme.primary
+                    val guideBaseColor = if (isDarkPreview) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.22f)
+
+                    val latestIsAod by rememberUpdatedState(isAod)
+                    val latestEnabled by rememberUpdatedState(enabled)
+                    val latestHasMedia by rememberUpdatedState(previewMedia != null)
+                    val latestIsAnimated by rememberUpdatedState(previewMedia?.isAnimated == true)
+                    val latestIsCircleCrop by rememberUpdatedState(isCircleCrop)
+                    val latestOnPersistImmediate by rememberUpdatedState(onPersistImmediate)
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(230.dp)
                             .then(bgModifier)
-                            .clickable {
-                                if (previewMedia?.isAnimated == true) {
-                                    replayToken++
+                            .clipToBounds()
+                            .pointerInput(Unit) {
+                                val touchSlop = viewConfiguration.touchSlop
+                                val snapThreshold = 0.025f
+                                val basePx = with(density) { baseSizeDp.dp.toPx() }.coerceAtLeast(1f)
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = true)
+                                    val canTransform = latestEnabled && latestHasMedia
+                                    var activeDragOrPinch = false
+                                    var totalMoved = 0f
+                                    var rawOffsetX = if (latestIsAod) state.fodIconAodOffsetX else state.fodIconLockOffsetX
+                                    var rawOffsetY = if (latestIsAod) state.fodIconAodOffsetY else state.fodIconLockOffsetY
+                                    var didMutate = false
+
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.isEmpty()) break
+
+                                        if (!canTransform) continue
+
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        if (pressed.size >= 2) {
+                                            activeDragOrPinch = true
+                                        } else {
+                                            totalMoved += panChange.getDistance()
+                                            if (totalMoved > touchSlop) {
+                                                activeDragOrPinch = true
+                                            }
+                                        }
+
+                                        if (activeDragOrPinch) {
+                                            isGestureActive = true
+                                            val curScale = if (latestIsAod) state.fodIconAodScale else state.fodIconLockScale
+                                            val circleDenomPx = with(density) {
+                                                (baseSizeDp * curScale).coerceIn(28f, 180f).dp.toPx()
+                                            }.coerceAtLeast(1f)
+
+                                            if (latestIsCircleCrop) {
+                                                // 圆形裁切模式下，双指缩放仅作用于圆框内的图片本身，保持圆环尺寸不变
+                                                if (abs(zoomChange - 1f) > 0.0005f) {
+                                                    val curZoom = if (latestIsAod) state.fodIconAodCropZoom else state.fodIconLockCropZoom
+                                                    val newZoom = (curZoom * zoomChange).coerceIn(0.50f, 4.00f)
+                                                    val zoomRatio = if (curZoom > 0.001f) newZoom / curZoom else 1f
+                                                    rawOffsetX = (rawOffsetX * zoomRatio).coerceIn(-1.0f, 1.0f)
+                                                    rawOffsetY = (rawOffsetY * zoomRatio).coerceIn(-1.0f, 1.0f)
+                                                    val snappedX = if (abs(rawOffsetX) < snapThreshold) 0f else rawOffsetX
+                                                    val snappedY = if (abs(rawOffsetY) < snapThreshold) 0f else rawOffsetY
+                                                    if (latestIsAod) {
+                                                        state.fodIconAodCropZoom = newZoom
+                                                        state.fodIconAodOffsetX = snappedX
+                                                        state.fodIconAodOffsetY = snappedY
+                                                    } else {
+                                                        state.fodIconLockCropZoom = newZoom
+                                                        state.fodIconLockOffsetX = snappedX
+                                                        state.fodIconLockOffsetY = snappedY
+                                                    }
+                                                    didMutate = true
+                                                }
+                                            } else {
+                                                // 原图比例下无裁切圆框，双指缩放直接缩放图片显示尺寸
+                                                if (abs(zoomChange - 1f) > 0.0005f) {
+                                                    val newScale = (curScale * zoomChange).coerceIn(0.50f, 2.50f)
+                                                    if (latestIsAod) {
+                                                        state.fodIconAodScale = newScale
+                                                    } else {
+                                                        state.fodIconLockScale = newScale
+                                                    }
+                                                    didMutate = true
+                                                }
+                                            }
+
+                                            if (panChange != Offset.Zero) {
+                                                val denomPx = if (latestIsCircleCrop) circleDenomPx else basePx
+                                                rawOffsetX = (rawOffsetX + panChange.x / denomPx).coerceIn(-1.0f, 1.0f)
+                                                rawOffsetY = (rawOffsetY + panChange.y / denomPx).coerceIn(-1.0f, 1.0f)
+                                                val snappedX = if (abs(rawOffsetX) < snapThreshold) 0f else rawOffsetX
+                                                val snappedY = if (abs(rawOffsetY) < snapThreshold) 0f else rawOffsetY
+                                                if (latestIsAod) {
+                                                    state.fodIconAodOffsetX = snappedX
+                                                    state.fodIconAodOffsetY = snappedY
+                                                } else {
+                                                    state.fodIconLockOffsetX = snappedX
+                                                    state.fodIconLockOffsetY = snappedY
+                                                }
+                                                didMutate = true
+                                            }
+
+                                            event.changes.forEach { change ->
+                                                if (change.positionChanged() || pressed.size >= 2) {
+                                                    change.consume()
+                                                }
+                                            }
+                                        }
+                                    } while (true)
+
+                                    isGestureActive = false
+                                    if (didMutate) {
+                                        latestOnPersistImmediate()
+                                    } else if (!activeDragOrPinch && !down.isConsumed && latestIsAnimated) {
+                                        replayToken++
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val baseSizeDp = 64f
-                        val targetDp = (baseSizeDp * scale).coerceIn(28f, 180f)
-                        val ringColor = if (isDarkPreview) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.45f)
+                        if (isGestureActive) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cx = size.width * 0.5f
+                                val cy = size.height * 0.5f
+                                val xSnapped = abs(offsetX) < 0.001f
+                                val ySnapped = abs(offsetY) < 0.001f
+                                drawLine(
+                                    color = if (xSnapped) primaryGuideColor.copy(alpha = 0.75f) else guideBaseColor,
+                                    start = Offset(cx, 0f),
+                                    end = Offset(cx, size.height),
+                                    strokeWidth = if (xSnapped) 1.4.dp.toPx() else 0.8.dp.toPx(),
+                                )
+                                drawLine(
+                                    color = if (ySnapped) primaryGuideColor.copy(alpha = 0.75f) else guideBaseColor,
+                                    start = Offset(0f, cy),
+                                    end = Offset(size.width, cy),
+                                    strokeWidth = if (ySnapped) 1.4.dp.toPx() else 0.8.dp.toPx(),
+                                )
+                            }
+                        }
 
                         if (showReferenceRing) {
                             Canvas(modifier = Modifier.size(baseSizeDp.dp)) {
@@ -442,68 +603,142 @@ internal fun FodIconSettingsPage(
 
                         val media = previewMedia
                         if (enabled && media != null) {
-                            when (media) {
-                                is PreviewMedia.Static -> {
-                                    Image(
-                                        bitmap = media.bitmap.asImageBitmap(),
-                                        contentDescription = "自定义指纹图标预览",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .size(targetDp.dp)
-                                            .alpha(alpha),
-                                    )
+                            val mediaW = media.intrinsicWidth.coerceAtLeast(1).toFloat()
+                            val mediaH = media.intrinsicHeight.coerceAtLeast(1).toFloat()
+                            val drawRatio = if (isCircleCrop) {
+                                (targetDp / min(mediaW, mediaH)) * cropZoom.coerceIn(0.50f, 4.00f)
+                            } else {
+                                targetDp / maxOf(mediaW, mediaH)
+                            }
+                            val imgWdp = mediaW * drawRatio
+                            val imgHdp = mediaH * drawRatio
+                            val offsetDenomDp = if (isCircleCrop) targetDp else baseSizeDp
+                            val imgTransformModifier = Modifier
+                                .requiredSize(imgWdp.dp, imgHdp.dp)
+                                .graphicsLayer {
+                                    translationX = (offsetX * offsetDenomDp).dp.toPx()
+                                    translationY = (offsetY * offsetDenomDp).dp.toPx()
                                 }
-                                is PreviewMedia.Gif -> {
-                                    val safeIdx = gifFrameIdx.coerceIn(0, media.decoded.frames.lastIndex)
-                                    val bmp = media.decoded.frames[safeIdx]
-                                    if (!bmp.isRecycled) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = "自定义 GIF 指纹图标预览",
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .size(targetDp.dp)
-                                                .alpha(alpha),
-                                        )
-                                    }
-                                }
-                                is PreviewMedia.AnimatedWebp -> {
-                                    val circleClipModifier = if (cropShape == HyperOpenConfig.FOD_ICON_CROP_CIRCLE) {
-                                        Modifier.clip(RoundedCornerShape(percent = 50))
-                                    } else {
-                                        Modifier
-                                    }
-                                    AndroidView(
-                                        factory = { context ->
-                                            ImageView(context).apply {
-                                                scaleType = ImageView.ScaleType.FIT_CENTER
-                                            }
-                                        },
-                                        update = { iv ->
-                                            val aid = media.drawable
-                                            aid.setRepeatCount(
-                                                if (gifPlayMode == HyperOpenConfig.FOD_ICON_GIF_PLAY_LOOP) {
-                                                    AnimatedImageDrawable.REPEAT_INFINITE
-                                                } else {
-                                                    0
-                                                }
+                                .alpha(alpha)
+
+                            val renderInner: @Composable () -> Unit = {
+                                when (media) {
+                                    is PreviewMedia.Static -> {
+                                        if (!media.bitmap.isRecycled) {
+                                            Image(
+                                                bitmap = media.bitmap.asImageBitmap(),
+                                                contentDescription = "自定义指纹图标预览",
+                                                contentScale = ContentScale.FillBounds,
+                                                modifier = imgTransformModifier,
                                             )
-                                            iv.setImageDrawable(aid)
-                                            aid.start()
-                                        },
-                                        modifier = Modifier
-                                            .size(targetDp.dp)
-                                            .then(circleClipModifier)
-                                            .alpha(alpha),
-                                    )
-                                    // 响应重播按钮
-                                    LaunchedEffect(replayToken, media) {
-                                        runCatching {
-                                            media.drawable.stop()
-                                            media.drawable.start()
+                                        }
+                                    }
+                                    is PreviewMedia.Gif -> {
+                                        val safeIdx = gifFrameIdx.coerceIn(0, media.decoded.frames.lastIndex)
+                                        val bmp = media.decoded.frames[safeIdx]
+                                        if (!bmp.isRecycled) {
+                                            Image(
+                                                bitmap = bmp.asImageBitmap(),
+                                                contentDescription = "自定义 GIF 指纹图标预览",
+                                                contentScale = ContentScale.FillBounds,
+                                                modifier = imgTransformModifier,
+                                            )
+                                        }
+                                    }
+                                    is PreviewMedia.AnimatedWebp -> {
+                                        val density = LocalDensity.current
+                                        val imgWpx = with(density) { imgWdp.dp.roundToPx().coerceAtLeast(1) }
+                                        val imgHpx = with(density) { imgHdp.dp.roundToPx().coerceAtLeast(1) }
+                                        val txPx = with(density) { (offsetX * offsetDenomDp).dp.toPx() }
+                                        val tyPx = with(density) { (offsetY * offsetDenomDp).dp.toPx() }
+                                        AndroidView(
+                                            factory = { context ->
+                                                val iv = ImageView(context).apply {
+                                                    scaleType = ImageView.ScaleType.FIT_XY
+                                                }
+                                                FrameLayout(context).apply {
+                                                    outlineProvider = object : ViewOutlineProvider() {
+                                                        override fun getOutline(view: View, outline: Outline) {
+                                                            outline.setOval(0, 0, view.width, view.height)
+                                                        }
+                                                    }
+                                                    addView(
+                                                        iv,
+                                                        FrameLayout.LayoutParams(
+                                                            imgWpx,
+                                                            imgHpx,
+                                                            Gravity.CENTER,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            update = { container ->
+                                                container.clipChildren = isCircleCrop
+                                                container.clipToPadding = isCircleCrop
+                                                container.clipToOutline = isCircleCrop
+                                                container.invalidateOutline()
+                                                val iv = container.getChildAt(0) as ImageView
+                                                val lp = (iv.layoutParams as? FrameLayout.LayoutParams)
+                                                    ?: FrameLayout.LayoutParams(imgWpx, imgHpx, Gravity.CENTER)
+                                                if (lp.width != imgWpx || lp.height != imgHpx || lp.gravity != Gravity.CENTER) {
+                                                    lp.width = imgWpx
+                                                    lp.height = imgHpx
+                                                    lp.gravity = Gravity.CENTER
+                                                    iv.layoutParams = lp
+                                                }
+                                                iv.translationX = txPx
+                                                iv.translationY = tyPx
+                                                iv.alpha = alpha
+                                                val aid = media.drawable
+                                                aid.setRepeatCount(
+                                                    if (gifPlayMode == HyperOpenConfig.FOD_ICON_GIF_PLAY_LOOP) {
+                                                        AnimatedImageDrawable.REPEAT_INFINITE
+                                                    } else {
+                                                        0
+                                                    }
+                                                )
+                                                iv.setImageDrawable(aid)
+                                                aid.start()
+                                            },
+                                            modifier = if (isCircleCrop) {
+                                                Modifier.size(targetDp.dp)
+                                            } else {
+                                                Modifier.requiredSize(imgWdp.dp, imgHdp.dp)
+                                            },
+                                        )
+                                        LaunchedEffect(replayToken, media) {
+                                            runCatching {
+                                                media.drawable.stop()
+                                                media.drawable.start()
+                                            }
                                         }
                                     }
                                 }
+                            }
+
+                            if (isCircleCrop) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(targetDp.dp)
+                                        .clip(CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    renderInner()
+                                }
+                                if (isGestureActive) {
+                                    Canvas(modifier = Modifier.size(targetDp.dp)) {
+                                        drawCircle(
+                                            color = ringColor.copy(alpha = 0.70f),
+                                            radius = min(size.width, size.height) / 2f,
+                                            style = Stroke(
+                                                width = 1.2.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                                            ),
+                                        )
+                                    }
+                                }
+                            } else {
+                                renderInner()
                             }
                         } else {
                             // 未启用或无素材时展示原生圆环示意
@@ -522,8 +757,19 @@ internal fun FodIconSettingsPage(
                         }
 
                         // 预览角落提示
+                        val cornerPrefix = if (isAod) "纯黑 OLED" else if (lockPreviewLightBg) "浅色壁纸" else "深色壁纸"
+                        val cornerHint = if (enabled && media != null) {
+                            if (isGestureActive) {
+                                val pct = ((if (isCircleCrop) cropZoom else scale) * 100f).roundToInt()
+                                if (isCircleCrop) "$cornerPrefix · 图片缩放 $pct%" else "$cornerPrefix · 缩放 $pct%"
+                            } else {
+                                if (isCircleCrop) "$cornerPrefix · 拖动调构图 / 双指缩放图片" else "$cornerPrefix · 拖动调位 / 双指缩放"
+                            }
+                        } else {
+                            "$cornerPrefix 预览"
+                        }
                         Text(
-                            text = if (isAod) "纯黑 OLED 预览" else if (lockPreviewLightBg) "浅色壁纸预览" else "深色壁纸预览",
+                            text = cornerHint,
                             fontSize = 11.sp,
                             color = previewSubColor,
                             modifier = Modifier
@@ -560,6 +806,26 @@ internal fun FodIconSettingsPage(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.weight(1f),
                         )
+                        val hasOffset = abs(offsetX) > 0.001f || abs(offsetY) > 0.001f
+                        val hasCropZoom = isCircleCrop && abs(cropZoom - 1.0f) > 0.001f
+                        if (enabled && assetId.isNotEmpty() && (hasOffset || hasCropZoom)) {
+                            PreviewActionPill(
+                                label = if (hasCropZoom) "复位" else "居中",
+                                onClick = {
+                                    if (isAod) {
+                                        state.fodIconAodOffsetX = 0f
+                                        state.fodIconAodOffsetY = 0f
+                                        if (isCircleCrop) state.fodIconAodCropZoom = 1.0f
+                                    } else {
+                                        state.fodIconLockOffsetX = 0f
+                                        state.fodIconLockOffsetY = 0f
+                                        if (isCircleCrop) state.fodIconLockCropZoom = 1.0f
+                                    }
+                                    onPersistImmediate()
+                                },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         if (previewMedia?.isAnimated == true) {
                             PreviewActionPill(
                                 label = "重播",
@@ -1639,7 +1905,6 @@ private fun PreviewActionPill(
 private fun loadPreviewMedia(
     ctx: android.content.Context,
     assetId: String,
-    circleCrop: Boolean,
     maxFps: Int,
     isAnimatedHint: Boolean,
 ): PreviewMedia? {
@@ -1652,7 +1917,7 @@ private fun loadPreviewMedia(
                 FodIconStore.MAX_ANIMATED_DIM,
                 FodIconStore.MAX_GIF_FRAMES,
                 maxFps,
-                circleCrop,
+                false,
             )
             if (decoded != null && decoded.frames.isNotEmpty()) {
                 val durText = String.format(Locale.US, "%.1fs", decoded.totalDurationMs / 1000f)
@@ -1689,18 +1954,7 @@ private fun loadPreviewMedia(
         }
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
-        val out = if (circleCrop) {
-            val cropped = GifFrameDecoder.applyCircleCrop(raw)
-            if (cropped != null && cropped !== raw) {
-                raw.recycle()
-                cropped
-            } else {
-                raw
-            }
-        } else {
-            raw
-        }
-        PreviewMedia.Static(out, "静态图 · ${out.width}×${out.height}")
+        PreviewMedia.Static(raw, "静态图 · ${raw.width}×${raw.height}")
     } catch (_: Throwable) {
         null
     }

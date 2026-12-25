@@ -650,6 +650,21 @@ class HyperOpenPreviewView(
         val maxAllowedPx = (Math.min(dm.widthPixels, dm.heightPixels) * 0.67f).toInt()
             .coerceAtLeast(dpToPx(120f).toInt())
         customView.updateSpec(spec, basePx, maxAllowedPx)
+        applyCustomFingerprintTranslation(spec, basePx)
+    }
+
+    private fun applyCustomFingerprintTranslation(
+        spec: FodCustomIconView.SlotSpec?,
+        basePx: Int,
+    ) {
+        val customView = fingerprintCustomView ?: return
+        if (spec != null && spec.cropShape == HyperOpenConfig.FOD_ICON_CROP_ORIGINAL) {
+            customView.translationX = spec.offsetX * basePx
+            customView.translationY = spec.offsetY * basePx
+        } else {
+            customView.translationX = 0f
+            customView.translationY = 0f
+        }
     }
 
     private fun applyFingerprintVisualState(
@@ -681,6 +696,7 @@ class HyperOpenPreviewView(
                 lp.gravity = Gravity.CENTER
                 custom.layoutParams = lp
             }
+            applyCustomFingerprintTranslation(FodCustomIconView.resolveSlotSpec(config), resolveFodIconBaseSizePx())
         }
 
         fingerprintButton?.let { btn ->

@@ -312,6 +312,9 @@ public class HyperOpenConfig {
     public int fodIconAodGifPlayMode = FOD_ICON_GIF_PLAY_ONCE;
     public float fodIconAodGifSpeed = 1.0f;
     public int fodIconAodGifMaxFps = 20;
+    public float fodIconAodOffsetX = 0.0f;
+    public float fodIconAodOffsetY = 0.0f;
+    public float fodIconAodCropZoom = 1.0f;
 
     // 亮屏锁屏自定义指纹图标配置（独立本机设置，不随配置档案导出/导入）
     public boolean fodIconLockEnabled = false;
@@ -323,6 +326,9 @@ public class HyperOpenConfig {
     public int fodIconLockGifPlayMode = FOD_ICON_GIF_PLAY_ONCE;
     public float fodIconLockGifSpeed = 1.0f;
     public int fodIconLockGifMaxFps = 24;
+    public float fodIconLockOffsetX = 0.0f;
+    public float fodIconLockOffsetY = 0.0f;
+    public float fodIconLockCropZoom = 1.0f;
 
     /** 图标的圆形视界区域背景高斯模糊半径 (0 ~ 50 dp，默认 25 dp，0 为关闭) */
     public int regionBlurRadius = 25;
@@ -971,6 +977,9 @@ public class HyperOpenConfig {
         config.fodIconAodGifPlayMode = clampInt(src.getInt("fod_icon_aod_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1);
         config.fodIconAodGifSpeed = clampFloat(src.getFloat("fod_icon_aod_gif_speed", 1.0f), 0.50f, 2.00f);
         config.fodIconAodGifMaxFps = clampInt(src.getInt("fod_icon_aod_gif_max_fps", 20), 8, 30);
+        config.fodIconAodOffsetX = clampFloat(src.getFloat("fod_icon_aod_offset_x", 0.0f), -1.0f, 1.0f);
+        config.fodIconAodOffsetY = clampFloat(src.getFloat("fod_icon_aod_offset_y", 0.0f), -1.0f, 1.0f);
+        config.fodIconAodCropZoom = clampFloat(src.getFloat("fod_icon_aod_crop_zoom", 1.0f), 0.50f, 4.00f);
 
         config.fodIconLockEnabled = src.getBoolean("fod_icon_lock_enabled", false);
         String lockAsset = src.getString("fod_icon_lock_asset_id", "");
@@ -982,6 +991,9 @@ public class HyperOpenConfig {
         config.fodIconLockGifPlayMode = clampInt(src.getInt("fod_icon_lock_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1);
         config.fodIconLockGifSpeed = clampFloat(src.getFloat("fod_icon_lock_gif_speed", 1.0f), 0.50f, 2.00f);
         config.fodIconLockGifMaxFps = clampInt(src.getInt("fod_icon_lock_gif_max_fps", 24), 8, 30);
+        config.fodIconLockOffsetX = clampFloat(src.getFloat("fod_icon_lock_offset_x", 0.0f), -1.0f, 1.0f);
+        config.fodIconLockOffsetY = clampFloat(src.getFloat("fod_icon_lock_offset_y", 0.0f), -1.0f, 1.0f);
+        config.fodIconLockCropZoom = clampFloat(src.getFloat("fod_icon_lock_crop_zoom", 1.0f), 0.50f, 4.00f);
     }
 
     /** 仅从本机 SharedPreferences 填充运行时自定义指纹图标字段（供沙箱预览复用本机图标）。 */
@@ -1109,6 +1121,9 @@ public class HyperOpenConfig {
         bundle.putInt("fod_icon_aod_gif_play_mode", clampInt(src.getInt("fod_icon_aod_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1));
         bundle.putFloat("fod_icon_aod_gif_speed", clampFloat(src.getFloat("fod_icon_aod_gif_speed", 1.0f), 0.50f, 2.00f));
         bundle.putInt("fod_icon_aod_gif_max_fps", clampInt(src.getInt("fod_icon_aod_gif_max_fps", 20), 8, 30));
+        bundle.putFloat("fod_icon_aod_offset_x", clampFloat(src.getFloat("fod_icon_aod_offset_x", 0.0f), -1.0f, 1.0f));
+        bundle.putFloat("fod_icon_aod_offset_y", clampFloat(src.getFloat("fod_icon_aod_offset_y", 0.0f), -1.0f, 1.0f));
+        bundle.putFloat("fod_icon_aod_crop_zoom", clampFloat(src.getFloat("fod_icon_aod_crop_zoom", 1.0f), 0.50f, 4.00f));
         bundle.putBoolean("fod_icon_lock_enabled", src.getBoolean("fod_icon_lock_enabled", false));
         bundle.putString("fod_icon_lock_asset_id", src.getString("fod_icon_lock_asset_id", ""));
         bundle.putBoolean("fod_icon_lock_is_animated", src.getBoolean("fod_icon_lock_is_animated", false));
@@ -1118,6 +1133,9 @@ public class HyperOpenConfig {
         bundle.putInt("fod_icon_lock_gif_play_mode", clampInt(src.getInt("fod_icon_lock_gif_play_mode", FOD_ICON_GIF_PLAY_ONCE), 0, 1));
         bundle.putFloat("fod_icon_lock_gif_speed", clampFloat(src.getFloat("fod_icon_lock_gif_speed", 1.0f), 0.50f, 2.00f));
         bundle.putInt("fod_icon_lock_gif_max_fps", clampInt(src.getInt("fod_icon_lock_gif_max_fps", 24), 8, 30));
+        bundle.putFloat("fod_icon_lock_offset_x", clampFloat(src.getFloat("fod_icon_lock_offset_x", 0.0f), -1.0f, 1.0f));
+        bundle.putFloat("fod_icon_lock_offset_y", clampFloat(src.getFloat("fod_icon_lock_offset_y", 0.0f), -1.0f, 1.0f));
+        bundle.putFloat("fod_icon_lock_crop_zoom", clampFloat(src.getFloat("fod_icon_lock_crop_zoom", 1.0f), 0.50f, 4.00f));
         bundle.putInt("region_blur_radius", src.getInt("region_blur_radius", 25));
         bundle.putInt("icon_spacing_offset", src.getInt("icon_spacing_offset", 5));
         int bubblePad = src.getInt("bubble_padding_percent", 0);
@@ -1646,6 +1664,9 @@ public class HyperOpenConfig {
             .putInt("fod_icon_aod_gif_play_mode", clampInt(fodIconAodGifPlayMode, 0, 1))
             .putFloat("fod_icon_aod_gif_speed", clampFloat(fodIconAodGifSpeed, 0.50f, 2.00f))
             .putInt("fod_icon_aod_gif_max_fps", clampInt(fodIconAodGifMaxFps, 8, 30))
+            .putFloat("fod_icon_aod_offset_x", clampFloat(fodIconAodOffsetX, -1.0f, 1.0f))
+            .putFloat("fod_icon_aod_offset_y", clampFloat(fodIconAodOffsetY, -1.0f, 1.0f))
+            .putFloat("fod_icon_aod_crop_zoom", clampFloat(fodIconAodCropZoom, 0.50f, 4.00f))
             .putBoolean("fod_icon_lock_enabled", fodIconLockEnabled)
             .putString("fod_icon_lock_asset_id", fodIconLockAssetId != null ? fodIconLockAssetId : "")
             .putBoolean("fod_icon_lock_is_animated", fodIconLockIsAnimated)
@@ -1654,7 +1675,10 @@ public class HyperOpenConfig {
             .putInt("fod_icon_lock_crop_shape", clampInt(fodIconLockCropShape, 0, 1))
             .putInt("fod_icon_lock_gif_play_mode", clampInt(fodIconLockGifPlayMode, 0, 1))
             .putFloat("fod_icon_lock_gif_speed", clampFloat(fodIconLockGifSpeed, 0.50f, 2.00f))
-            .putInt("fod_icon_lock_gif_max_fps", clampInt(fodIconLockGifMaxFps, 8, 30));
+            .putInt("fod_icon_lock_gif_max_fps", clampInt(fodIconLockGifMaxFps, 8, 30))
+            .putFloat("fod_icon_lock_offset_x", clampFloat(fodIconLockOffsetX, -1.0f, 1.0f))
+            .putFloat("fod_icon_lock_offset_y", clampFloat(fodIconLockOffsetY, -1.0f, 1.0f))
+            .putFloat("fod_icon_lock_crop_zoom", clampFloat(fodIconLockCropZoom, 0.50f, 4.00f));
         if (writeShortcuts) {
             editor.putString("shortcuts_json", serializeShortcutsJson(shortcuts));
         } else if (!sp.contains("shortcuts_json")) {

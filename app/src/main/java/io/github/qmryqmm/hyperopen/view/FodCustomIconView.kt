@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.AnimatedImageDrawable
@@ -53,8 +55,11 @@ class FodCustomIconView @JvmOverloads constructor(
         val gifPlayMode: Int,
         val gifSpeed: Float,
         val gifMaxFps: Int,
+        val offsetX: Float = 0f,
+        val offsetY: Float = 0f,
+        val cropZoom: Float = 1.0f,
     ) {
-        fun decodeSignature(): String = "$assetId|$cropShape|$gifMaxFps|$isAnimated"
+        fun decodeSignature(): String = "$assetId|$gifMaxFps|$isAnimated"
     }
 
     private sealed class DecodedMedia {
@@ -111,9 +116,14 @@ class FodCustomIconView @JvmOverloads constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val loadGen = AtomicInteger(0)
     private val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val circleMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+    }
+    private val circleSrcInLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+    }
     private val srcRect = Rect()
     private val dstRect = RectF()
-    private val clipPath = Path()
 
     private var currentSpec: SlotSpec? = null
     private var requestedSig: String = ""
@@ -401,47 +411,71 @@ class FodCustomIconView @JvmOverloads constructor(
 
         val mediaW = max(1, activeMedia.intrinsicWidth).toFloat()
         val mediaH = max(1, activeMedia.intrinsicHeight).toFloat()
-        val fitRatio = min(viewW / mediaW, viewH / mediaH)
-        val dstW = mediaW * fitRatio
-        val dstH = mediaH * fitRatio
-        val left = (viewW - dstW) * 0.5f
-        val top = (viewH - dstH) * 0.5f
-
         val paintAlpha = (spec.alpha.coerceIn(0.10f, 1.00f) * 255f).roundToInt().coerceIn(0, 255)
         val circleCrop = spec.cropShape == HyperOpenConfig.FOD_ICON_CROP_CIRCLE
+        val cx = viewW * 0.5f
+        val cy = viewH * 0.5f
+        val circleDiameter = min(viewW, viewH).toFloat()
+        val radius = circleDiameter * 0.5f
 
-        when (activeMedia) {
-            is DecodedMedia.AnimatedWebp -> {
-                val aid = activeMedia.drawable
-                aid.setBounds(
-                    left.roundToInt(),
-                    top.roundToInt(),
-                    (left + dstW).roundToInt(),
-                    (top + dstH).roundToInt(),
-                )
-                aid.alpha = paintAlpha
-                if (circleCrop) {
-                    val cx = left + dstW * 0.5f
-                    val cy = top + dstH * 0.5f
-                    val radius = min(dstW, dstH) * 0.5f
-                    clipPath.reset()
-                    clipPath.addCircle(cx, cy, radius, Path.Direction.CW)
-                    val saved = canvas.save()
-                    canvas.clipPath(clipPath)
-                    aid.draw(canvas)
-                    canvas.restoreToCount(saved)
-                } else {
+        val dstW: Float
+        val dstH: Float
+        val left: Float
+        val top: Float
+        if (circleCrop) {
+            val coverRatio = (circleDiameter / min(mediaW, mediaH)) * spec.cropZoom.coerceIn(0.50f, 4.00f)
+            dstW = mediaW * coverRatio
+            dstH = mediaH * coverRatio
+            left = cx - dstW * 0.5f + spec.offsetX.coerceIn(-1.0f, 1.0f) * circleDiameter
+            top = cy - dstH * 0.5f + spec.offsetY.coerceIn(-1.0f, 1.0f) * circleDiameter
+        } else {
+            val fitRatio = min(viewW / mediaW, viewH / mediaH)
+            dstW = mediaW * fitRatio
+            dstH = mediaH * fitRatio
+            left = cx - dstW * 0.5f
+            top = cy - dstH * 0.5f
+        }
+
+        var outerSaved = -1
+        var innerSaved = -1
+        if (circleCrop) {
+            val l = cx - radius
+            val t = cy - radius
+            val r = cx + radius
+            val b = cy + radius
+            outerSaved = canvas.saveLayer(l, t, r, b, null)
+            canvas.drawCircle(cx, cy, radius, circleMaskPaint)
+            innerSaved = canvas.saveLayer(l, t, r, b, circleSrcInLayerPaint)
+        }
+        try {
+            when (activeMedia) {
+                is DecodedMedia.AnimatedWebp -> {
+                    val aid = activeMedia.drawable
+                    aid.setBounds(
+                        left.roundToInt(),
+                        top.roundToInt(),
+                        (left + dstW).roundToInt(),
+                        (top + dstH).roundToInt(),
+                    )
+                    aid.alpha = paintAlpha
                     aid.draw(canvas)
                 }
+                is DecodedMedia.Static -> {
+                    drawBitmap(canvas, activeMedia.bitmap, left, top, dstW, dstH, paintAlpha)
+                }
+                is DecodedMedia.Gif -> {
+                    val frames = activeMedia.decoded.frames ?: return
+                    if (frames.isEmpty()) return
+                    val idx = currentFrameIndex.coerceIn(0, frames.lastIndex)
+                    drawBitmap(canvas, frames[idx], left, top, dstW, dstH, paintAlpha)
+                }
             }
-            is DecodedMedia.Static -> {
-                drawBitmap(canvas, activeMedia.bitmap, left, top, dstW, dstH, paintAlpha)
+        } finally {
+            if (innerSaved >= 0) {
+                canvas.restoreToCount(innerSaved)
             }
-            is DecodedMedia.Gif -> {
-                val frames = activeMedia.decoded.frames ?: return
-                if (frames.isEmpty()) return
-                val idx = currentFrameIndex.coerceIn(0, frames.lastIndex)
-                drawBitmap(canvas, frames[idx], left, top, dstW, dstH, paintAlpha)
+            if (outerSaved >= 0) {
+                canvas.restoreToCount(outerSaved)
             }
         }
     }
@@ -486,6 +520,9 @@ class FodCustomIconView @JvmOverloads constructor(
                     gifPlayMode = config.fodIconLockGifPlayMode.coerceIn(0, 1),
                     gifSpeed = config.fodIconLockGifSpeed.coerceIn(0.50f, 2.00f),
                     gifMaxFps = config.fodIconLockGifMaxFps.coerceIn(8, 30),
+                    offsetX = config.fodIconLockOffsetX.coerceIn(-1.0f, 1.0f),
+                    offsetY = config.fodIconLockOffsetY.coerceIn(-1.0f, 1.0f),
+                    cropZoom = config.fodIconLockCropZoom.coerceIn(0.50f, 4.00f),
                 )
             }
             if (config.fodIconAodEnabled && FodIconStore.isValidAssetId(config.fodIconAodAssetId)) {
@@ -498,6 +535,9 @@ class FodCustomIconView @JvmOverloads constructor(
                     gifPlayMode = config.fodIconAodGifPlayMode.coerceIn(0, 1),
                     gifSpeed = config.fodIconAodGifSpeed.coerceIn(0.50f, 2.00f),
                     gifMaxFps = config.fodIconAodGifMaxFps.coerceIn(8, 30),
+                    offsetX = config.fodIconAodOffsetX.coerceIn(-1.0f, 1.0f),
+                    offsetY = config.fodIconAodOffsetY.coerceIn(-1.0f, 1.0f),
+                    cropZoom = config.fodIconAodCropZoom.coerceIn(0.50f, 4.00f),
                 )
             }
             return null
@@ -520,16 +560,15 @@ class FodCustomIconView @JvmOverloads constructor(
         private fun decodeMedia(appCtx: Context, spec: SlotSpec): DecodedMedia? {
             val bytes = FodIconStore.readAssetBytesLocal(appCtx, spec.assetId) ?: return null
             if (bytes.isEmpty()) return null
-            val circleCrop = spec.cropShape == HyperOpenConfig.FOD_ICON_CROP_CIRCLE
             return try {
-                // 1. GIF 动图
+                // 1. GIF 动图（统一解码完整未裁切帧，绘制时实时应用圆形裁切与偏移）
                 if (GifFrameDecoder.isGif(bytes)) {
                     val gif = GifFrameDecoder.decodeBitmaps(
                         bytes,
                         FodIconStore.MAX_ANIMATED_DIM,
                         FodIconStore.MAX_GIF_FRAMES,
                         spec.gifMaxFps,
-                        circleCrop,
+                        false,
                     )
                     if (gif != null && gif.frames != null && gif.frames.isNotEmpty()) {
                         return DecodedMedia.Gif(gif, max(1, gif.width), max(1, gif.height))
@@ -578,13 +617,6 @@ class FodCustomIconView @JvmOverloads constructor(
                     if (scaled !== processed) {
                         processed.recycle()
                         processed = scaled
-                    }
-                }
-                if (circleCrop) {
-                    val cropped = GifFrameDecoder.applyCircleCrop(processed)
-                    if (cropped != null && cropped !== processed) {
-                        processed.recycle()
-                        processed = cropped
                     }
                 }
                 DecodedMedia.Static(processed, max(1, processed.width), max(1, processed.height))

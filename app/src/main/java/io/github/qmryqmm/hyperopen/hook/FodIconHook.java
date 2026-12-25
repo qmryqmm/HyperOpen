@@ -4,10 +4,12 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Animatable2;
@@ -96,6 +98,12 @@ public final class FodIconHook {
 
     // 绘图复用对象（仅在 MiuiGxzwAnimationView#onDraw 线程使用）
     private static final Paint DRAW_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final Paint CIRCLE_MASK_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint CIRCLE_SRC_IN_LAYER_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static {
+        CIRCLE_MASK_PAINT.setColor(Color.WHITE);
+        CIRCLE_SRC_IN_LAYER_PAINT.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+    }
     private static final Rect SRC_RECT = new Rect();
     private static final RectF DST_RECT = new RectF();
     private static final Path CLIP_PATH = new Path();
@@ -567,11 +575,9 @@ public final class FodIconHook {
             return "";
         }
         if (slot == SLOT_AOD) {
-            return cfg.fodIconAodAssetId + "|" + cfg.fodIconAodCropShape + "|"
-                    + cfg.fodIconAodGifMaxFps + "|" + cfg.fodIconAodIsAnimated;
+            return cfg.fodIconAodAssetId + "|" + cfg.fodIconAodGifMaxFps + "|" + cfg.fodIconAodIsAnimated;
         }
-        return cfg.fodIconLockAssetId + "|" + cfg.fodIconLockCropShape + "|"
-                + cfg.fodIconLockGifMaxFps + "|" + cfg.fodIconLockIsAnimated;
+        return cfg.fodIconLockAssetId + "|" + cfg.fodIconLockGifMaxFps + "|" + cfg.fodIconLockIsAnimated;
     }
 
     private static SlotMedia getSlotMedia(int slot) {
@@ -688,7 +694,7 @@ public final class FodIconHook {
                         FodIconStore.MAX_ANIMATED_DIM,
                         FodIconStore.MAX_GIF_FRAMES,
                         maxFps,
-                        circleCrop
+                        false
                 );
                 if (gif != null && gif.frames != null && gif.frames.length > 0) {
                     return new SlotMedia(sig, KIND_GIF, null, gif, null, gif.width, gif.height);
@@ -738,13 +744,6 @@ public final class FodIconHook {
                 if (scaled != processed) {
                     processed.recycle();
                     processed = scaled;
-                }
-            }
-            if (circleCrop) {
-                Bitmap cropped = GifFrameDecoder.applyCircleCrop(processed);
-                if (cropped != null && cropped != processed) {
-                    processed.recycle();
-                    processed = cropped;
                 }
             }
             return new SlotMedia(
@@ -1220,6 +1219,12 @@ public final class FodIconHook {
 
         float slotScale = slot == SLOT_AOD ? cfg.fodIconAodScale : cfg.fodIconLockScale;
         float slotAlpha = slot == SLOT_AOD ? cfg.fodIconAodAlpha : cfg.fodIconLockAlpha;
+        float slotOffsetX = Math.max(-1.0f, Math.min(1.0f,
+                slot == SLOT_AOD ? cfg.fodIconAodOffsetX : cfg.fodIconLockOffsetX));
+        float slotOffsetY = Math.max(-1.0f, Math.min(1.0f,
+                slot == SLOT_AOD ? cfg.fodIconAodOffsetY : cfg.fodIconLockOffsetY));
+        float slotCropZoom = Math.max(0.50f, Math.min(4.00f,
+                slot == SLOT_AOD ? cfg.fodIconAodCropZoom : cfg.fodIconLockCropZoom));
         boolean circleCrop = (slot == SLOT_AOD ? cfg.fodIconAodCropShape : cfg.fodIconLockCropShape)
                 == HyperOpenConfig.FOD_ICON_CROP_CIRCLE;
 
@@ -1232,19 +1237,36 @@ public final class FodIconHook {
         int tx = txObj != null ? txObj : 0;
         int ty = tyObj != null ? tyObj : 0;
 
+        float cx = viewW * 0.5f + tx;
+        float cy = viewH * 0.5f + ty;
         float mediaW = Math.max(1, media.intrinsicWidth);
         float mediaH = Math.max(1, media.intrinsicHeight);
-        float fitRatio = targetMaxEdge / Math.max(mediaW, mediaH);
-        float dstW = mediaW * fitRatio;
-        float dstH = mediaH * fitRatio;
-        float left = (viewW - dstW) * 0.5f + tx;
-        float top = (viewH - dstH) * 0.5f + ty;
+        float dstW;
+        float dstH;
+        float left;
+        float top;
+        if (circleCrop) {
+            float coverRatio = (targetMaxEdge / Math.min(mediaW, mediaH)) * slotCropZoom;
+            dstW = mediaW * coverRatio;
+            dstH = mediaH * coverRatio;
+            left = cx - dstW * 0.5f + slotOffsetX * targetMaxEdge;
+            top = cy - dstH * 0.5f + slotOffsetY * targetMaxEdge;
+        } else {
+            float fitRatio = targetMaxEdge / Math.max(mediaW, mediaH);
+            dstW = mediaW * fitRatio;
+            dstH = mediaH * fitRatio;
+            left = cx - dstW * 0.5f + slotOffsetX * basePx;
+            top = cy - dstH * 0.5f + slotOffsetY * basePx;
+        }
 
         int paintAlpha = Math.max(0, Math.min(255, Math.round(slotAlpha * 255f)));
         DRAW_PAINT.setAlpha(paintAlpha);
 
         canvas.drawColor(0, PorterDuff.Mode.CLEAR);
-        boolean drawn = drawCustomMedia(canvas, media, left, top, dstW, dstH, paintAlpha, circleCrop);
+        boolean drawn = drawCustomMedia(
+                canvas, media, left, top, dstW, dstH, paintAlpha,
+                circleCrop, cx, cy, targetMaxEdge * 0.5f
+        );
         if (!drawn) {
             return false;
         }
@@ -1285,48 +1307,62 @@ public final class FodIconHook {
             float dstW,
             float dstH,
             int paintAlpha,
-            boolean circleCrop
+            boolean circleCrop,
+            float clipCx,
+            float clipCy,
+            float clipRadius
     ) {
-        if (media.kind == KIND_ANIM_WEBP && media.animatedWebp != null) {
-            AnimatedImageDrawable aid = media.animatedWebp;
-            aid.setBounds(
-                    Math.round(left),
-                    Math.round(top),
-                    Math.round(left + dstW),
-                    Math.round(top + dstH)
-            );
-            aid.setAlpha(paintAlpha);
-            if (circleCrop) {
-                float cx = left + dstW * 0.5f;
-                float cy = top + dstH * 0.5f;
-                float radius = Math.min(dstW, dstH) * 0.5f;
-                CLIP_PATH.reset();
-                CLIP_PATH.addCircle(cx, cy, radius, Path.Direction.CW);
-                int saved = canvas.save();
-                canvas.clipPath(CLIP_PATH);
+        int outerSaved = -1;
+        int innerSaved = -1;
+        if (circleCrop) {
+            float l = clipCx - clipRadius;
+            float t = clipCy - clipRadius;
+            float r = clipCx + clipRadius;
+            float b = clipCy + clipRadius;
+            outerSaved = canvas.saveLayer(l, t, r, b, null);
+            canvas.drawCircle(clipCx, clipCy, clipRadius, CIRCLE_MASK_PAINT);
+            innerSaved = canvas.saveLayer(l, t, r, b, CIRCLE_SRC_IN_LAYER_PAINT);
+        }
+        try {
+            boolean drew;
+            if (media.kind == KIND_ANIM_WEBP && media.animatedWebp != null) {
+                AnimatedImageDrawable aid = media.animatedWebp;
+                aid.setBounds(
+                        Math.round(left),
+                        Math.round(top),
+                        Math.round(left + dstW),
+                        Math.round(top + dstH)
+                );
+                aid.setAlpha(paintAlpha);
                 aid.draw(canvas);
-                canvas.restoreToCount(saved);
+                drew = true;
             } else {
-                aid.draw(canvas);
+                Bitmap bmp = null;
+                if (media.kind == KIND_STATIC) {
+                    bmp = media.staticBitmap;
+                } else if (media.kind == KIND_GIF && media.gif != null && media.gif.frames != null
+                        && media.gif.frames.length > 0) {
+                    int idx = Math.max(0, Math.min(media.gif.frames.length - 1, currentFrameIndex));
+                    bmp = media.gif.frames[idx];
+                }
+                if (bmp == null || bmp.isRecycled()) {
+                    drew = false;
+                } else {
+                    SRC_RECT.set(0, 0, bmp.getWidth(), bmp.getHeight());
+                    DST_RECT.set(left, top, left + dstW, top + dstH);
+                    canvas.drawBitmap(bmp, SRC_RECT, DST_RECT, DRAW_PAINT);
+                    drew = true;
+                }
             }
-            return true;
+            return drew;
+        } finally {
+            if (innerSaved >= 0) {
+                canvas.restoreToCount(innerSaved);
+            }
+            if (outerSaved >= 0) {
+                canvas.restoreToCount(outerSaved);
+            }
         }
-
-        Bitmap bmp = null;
-        if (media.kind == KIND_STATIC) {
-            bmp = media.staticBitmap;
-        } else if (media.kind == KIND_GIF && media.gif != null && media.gif.frames != null
-                && media.gif.frames.length > 0) {
-            int idx = Math.max(0, Math.min(media.gif.frames.length - 1, currentFrameIndex));
-            bmp = media.gif.frames[idx];
-        }
-        if (bmp == null || bmp.isRecycled()) {
-            return false;
-        }
-        SRC_RECT.set(0, 0, bmp.getWidth(), bmp.getHeight());
-        DST_RECT.set(left, top, left + dstW, top + dstH);
-        canvas.drawBitmap(bmp, SRC_RECT, DST_RECT, DRAW_PAINT);
-        return true;
     }
 
     private static int resolveIconBaseSizePx(Context ctx) {

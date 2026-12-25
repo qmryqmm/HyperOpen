@@ -395,6 +395,9 @@ public class HyperOpenConfigTest {
                 .put("fod_icon_aod_gif_play_mode", -2) // clamp -> 0
                 .put("fod_icon_aod_gif_speed", 5.0f)   // clamp -> 2.00f
                 .put("fod_icon_aod_gif_max_fps", 2)    // clamp -> 8
+                .put("fod_icon_aod_offset_x", 2.5f)    // clamp -> 1.00f
+                .put("fod_icon_aod_offset_y", -3.0f)   // clamp -> -1.00f
+                .put("fod_icon_aod_crop_zoom", 9.0f)   // clamp -> 4.00f
                 .put("fod_icon_lock_enabled", true)
                 .put("fod_icon_lock_asset_id", "lock_456.png")
                 .put("fod_icon_lock_is_animated", false)
@@ -403,7 +406,10 @@ public class HyperOpenConfigTest {
                 .put("fod_icon_lock_crop_shape", 1)
                 .put("fod_icon_lock_gif_play_mode", 1)
                 .put("fod_icon_lock_gif_speed", 0.1f)  // clamp -> 0.50f
-                .put("fod_icon_lock_gif_max_fps", 99); // clamp -> 30
+                .put("fod_icon_lock_gif_max_fps", 99)  // clamp -> 30
+                .put("fod_icon_lock_offset_x", 0.35f)
+                .put("fod_icon_lock_offset_y", -0.25f)
+                .put("fod_icon_lock_crop_zoom", 0.1f); // clamp -> 0.50f
 
         HyperOpenConfig runtimeCfg = HyperOpenConfig.fromValueSource(src, true, true);
         assertTrue(runtimeCfg.fodIconAodEnabled);
@@ -415,6 +421,9 @@ public class HyperOpenConfigTest {
         assertEquals(0, runtimeCfg.fodIconAodGifPlayMode);
         assertEquals(2.00f, runtimeCfg.fodIconAodGifSpeed, 1e-4f);
         assertEquals(8, runtimeCfg.fodIconAodGifMaxFps);
+        assertEquals(1.00f, runtimeCfg.fodIconAodOffsetX, 1e-4f);
+        assertEquals(-1.00f, runtimeCfg.fodIconAodOffsetY, 1e-4f);
+        assertEquals(4.00f, runtimeCfg.fodIconAodCropZoom, 1e-4f);
 
         assertTrue(runtimeCfg.fodIconLockEnabled);
         assertEquals("lock_456.png", runtimeCfg.fodIconLockAssetId);
@@ -425,6 +434,9 @@ public class HyperOpenConfigTest {
         assertEquals(1, runtimeCfg.fodIconLockGifPlayMode);
         assertEquals(0.50f, runtimeCfg.fodIconLockGifSpeed, 1e-4f);
         assertEquals(30, runtimeCfg.fodIconLockGifMaxFps);
+        assertEquals(0.35f, runtimeCfg.fodIconLockOffsetX, 1e-4f);
+        assertEquals(-0.25f, runtimeCfg.fodIconLockOffsetY, 1e-4f);
+        assertEquals(0.50f, runtimeCfg.fodIconLockCropZoom, 1e-4f);
 
         // 备份解析（includeRuntimeFod = false）必须保持默认，不污染配置差异对比
         JSONObject backup = new JSONObject();
@@ -432,15 +444,21 @@ public class HyperOpenConfigTest {
         putBackup(backup, "blur_baseline_healed", "b", true);
         putBackup(backup, "fod_icon_aod_enabled", "b", true);
         putBackup(backup, "fod_icon_aod_asset_id", "s", "aod_999.gif");
+        putBackup(backup, "fod_icon_aod_offset_x", "f", 0.5f);
+        putBackup(backup, "fod_icon_aod_crop_zoom", "f", 2.0f);
         putBackup(backup, "fod_icon_lock_enabled", "b", true);
         HyperOpenConfig backupCfg = HyperOpenConfig.fromBackupValues(backup, true);
         assertFalse(backupCfg.fodIconAodEnabled);
         assertEquals("", backupCfg.fodIconAodAssetId);
+        assertEquals(0.0f, backupCfg.fodIconAodOffsetX, 1e-4f);
+        assertEquals(1.0f, backupCfg.fodIconAodCropZoom, 1e-4f);
         assertFalse(backupCfg.fodIconLockEnabled);
         assertTrue(backupCfg.panelParamsEquals(new HyperOpenConfig()));
 
         // ConfigBackup 必须跳过所有 fod_icon_* 键
         assertTrue(ConfigBackup.isSkipped("fod_icon_aod_enabled"));
+        assertTrue(ConfigBackup.isSkipped("fod_icon_aod_offset_x"));
+        assertTrue(ConfigBackup.isSkipped("fod_icon_aod_crop_zoom"));
         assertTrue(ConfigBackup.isSkipped("fod_icon_lock_asset_id"));
         assertTrue(ConfigBackup.isSkipped("fod_icon_aod_gif_play_mode"));
     }

@@ -178,6 +178,9 @@ internal class HyperOpenConfigState(
     var fodIconAodGifPlayMode by mutableIntStateOf(initialConfig.fodIconAodGifPlayMode)
     var fodIconAodGifSpeed by mutableFloatStateOf(initialConfig.fodIconAodGifSpeed)
     var fodIconAodGifMaxFps by mutableFloatStateOf(initialConfig.fodIconAodGifMaxFps.toFloat())
+    var fodIconAodOffsetX by mutableFloatStateOf(initialConfig.fodIconAodOffsetX)
+    var fodIconAodOffsetY by mutableFloatStateOf(initialConfig.fodIconAodOffsetY)
+    var fodIconAodCropZoom by mutableFloatStateOf(initialConfig.fodIconAodCropZoom)
 
     var fodIconLockEnabled by mutableStateOf(initialConfig.fodIconLockEnabled)
     var fodIconLockAssetId by mutableStateOf(initialConfig.fodIconLockAssetId.orEmpty())
@@ -188,6 +191,9 @@ internal class HyperOpenConfigState(
     var fodIconLockGifPlayMode by mutableIntStateOf(initialConfig.fodIconLockGifPlayMode)
     var fodIconLockGifSpeed by mutableFloatStateOf(initialConfig.fodIconLockGifSpeed)
     var fodIconLockGifMaxFps by mutableFloatStateOf(initialConfig.fodIconLockGifMaxFps.toFloat())
+    var fodIconLockOffsetX by mutableFloatStateOf(initialConfig.fodIconLockOffsetX)
+    var fodIconLockOffsetY by mutableFloatStateOf(initialConfig.fodIconLockOffsetY)
+    var fodIconLockCropZoom by mutableFloatStateOf(initialConfig.fodIconLockCropZoom)
 
     val shortcuts: SnapshotStateList<ShortcutItem> =
         mutableStateListOf<ShortcutItem>().apply { addAll(initialConfig.shortcuts) }
@@ -322,6 +328,9 @@ internal class HyperOpenConfigState(
         target.fodIconAodGifPlayMode = fodIconAodGifPlayMode.coerceIn(0, 1)
         target.fodIconAodGifSpeed = fodIconAodGifSpeed.coerceIn(0.50f, 2.00f)
         target.fodIconAodGifMaxFps = fodIconAodGifMaxFps.toInt().coerceIn(8, 30)
+        target.fodIconAodOffsetX = fodIconAodOffsetX.coerceIn(-1.0f, 1.0f)
+        target.fodIconAodOffsetY = fodIconAodOffsetY.coerceIn(-1.0f, 1.0f)
+        target.fodIconAodCropZoom = fodIconAodCropZoom.coerceIn(0.50f, 4.00f)
         target.fodIconLockEnabled = fodIconLockEnabled
         target.fodIconLockAssetId = fodIconLockAssetId
         target.fodIconLockIsAnimated = fodIconLockIsAnimated
@@ -331,6 +340,9 @@ internal class HyperOpenConfigState(
         target.fodIconLockGifPlayMode = fodIconLockGifPlayMode.coerceIn(0, 1)
         target.fodIconLockGifSpeed = fodIconLockGifSpeed.coerceIn(0.50f, 2.00f)
         target.fodIconLockGifMaxFps = fodIconLockGifMaxFps.toInt().coerceIn(8, 30)
+        target.fodIconLockOffsetX = fodIconLockOffsetX.coerceIn(-1.0f, 1.0f)
+        target.fodIconLockOffsetY = fodIconLockOffsetY.coerceIn(-1.0f, 1.0f)
+        target.fodIconLockCropZoom = fodIconLockCropZoom.coerceIn(0.50f, 4.00f)
     }
 
     /** 将 App 界面偏好写回目标配置对象。 */
@@ -498,6 +510,9 @@ internal class HyperOpenConfigState(
             fodIconAodGifPlayMode = config.fodIconAodGifPlayMode
             fodIconAodGifSpeed = config.fodIconAodGifSpeed
             fodIconAodGifMaxFps = config.fodIconAodGifMaxFps.toFloat()
+            fodIconAodOffsetX = config.fodIconAodOffsetX
+            fodIconAodOffsetY = config.fodIconAodOffsetY
+            fodIconAodCropZoom = config.fodIconAodCropZoom
             fodIconLockEnabled = config.fodIconLockEnabled
             fodIconLockAssetId = config.fodIconLockAssetId.orEmpty()
             fodIconLockIsAnimated = config.fodIconLockIsAnimated
@@ -507,6 +522,9 @@ internal class HyperOpenConfigState(
             fodIconLockGifPlayMode = config.fodIconLockGifPlayMode
             fodIconLockGifSpeed = config.fodIconLockGifSpeed
             fodIconLockGifMaxFps = config.fodIconLockGifMaxFps.toFloat()
+            fodIconLockOffsetX = config.fodIconLockOffsetX
+            fodIconLockOffsetY = config.fodIconLockOffsetY
+            fodIconLockCropZoom = config.fodIconLockCropZoom
         }
     }
 
@@ -522,6 +540,9 @@ internal class HyperOpenConfigState(
             fodIconAodGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE
             fodIconAodGifSpeed = 1.0f
             fodIconAodGifMaxFps = 20f
+            fodIconAodOffsetX = 0f
+            fodIconAodOffsetY = 0f
+            fodIconAodCropZoom = 1.0f
         } else {
             fodIconLockEnabled = false
             fodIconLockAssetId = ""
@@ -532,6 +553,9 @@ internal class HyperOpenConfigState(
             fodIconLockGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE
             fodIconLockGifSpeed = 1.0f
             fodIconLockGifMaxFps = 24f
+            fodIconLockOffsetX = 0f
+            fodIconLockOffsetY = 0f
+            fodIconLockCropZoom = 1.0f
         }
     }
 
@@ -547,6 +571,9 @@ internal class HyperOpenConfigState(
             fodIconLockGifPlayMode = fodIconAodGifPlayMode
             fodIconLockGifSpeed = fodIconAodGifSpeed
             fodIconLockGifMaxFps = fodIconAodGifMaxFps
+            fodIconLockOffsetX = fodIconAodOffsetX
+            fodIconLockOffsetY = fodIconAodOffsetY
+            fodIconLockCropZoom = fodIconAodCropZoom
         } else {
             fodIconAodEnabled = fodIconLockEnabled || copiedAssetId.isNotEmpty()
             fodIconAodAssetId = copiedAssetId
@@ -557,6 +584,9 @@ internal class HyperOpenConfigState(
             fodIconAodGifPlayMode = fodIconLockGifPlayMode
             fodIconAodGifSpeed = fodIconLockGifSpeed
             fodIconAodGifMaxFps = fodIconLockGifMaxFps
+            fodIconAodOffsetX = fodIconLockOffsetX
+            fodIconAodOffsetY = fodIconLockOffsetY
+            fodIconAodCropZoom = fodIconLockCropZoom
         }
     }
 

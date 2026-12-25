@@ -38,6 +38,9 @@ class FodCustomIconPreviewTest {
             fodIconLockGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE
             fodIconLockGifSpeed = 1.0f
             fodIconLockGifMaxFps = 24
+            fodIconLockOffsetX = 0.25f
+            fodIconLockOffsetY = -0.15f
+            fodIconLockCropZoom = 1.6f
         }
 
         val spec = FodCustomIconView.resolveSlotSpec(cfg)
@@ -50,6 +53,9 @@ class FodCustomIconPreviewTest {
         assertEquals(HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE, spec.gifPlayMode)
         assertEquals(1.0f, spec.gifSpeed, 0.0001f)
         assertEquals(24, spec.gifMaxFps)
+        assertEquals(0.25f, spec.offsetX, 0.0001f)
+        assertEquals(-0.15f, spec.offsetY, 0.0001f)
+        assertEquals(1.6f, spec.cropZoom, 0.0001f)
     }
 
     @Test
@@ -66,6 +72,8 @@ class FodCustomIconPreviewTest {
             fodIconAodGifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_LOOP
             fodIconAodGifSpeed = 1.25f
             fodIconAodGifMaxFps = 18
+            fodIconAodOffsetX = -0.4f
+            fodIconAodOffsetY = 0.2f
         }
 
         val spec = FodCustomIconView.resolveSlotSpec(cfg)
@@ -78,6 +86,8 @@ class FodCustomIconPreviewTest {
         assertEquals(HyperOpenConfig.FOD_ICON_GIF_PLAY_LOOP, spec.gifPlayMode)
         assertEquals(1.25f, spec.gifSpeed, 0.0001f)
         assertEquals(18, spec.gifMaxFps)
+        assertEquals(-0.4f, spec.offsetX, 0.0001f)
+        assertEquals(0.2f, spec.offsetY, 0.0001f)
     }
 
     @Test
@@ -102,6 +112,9 @@ class FodCustomIconPreviewTest {
             fodIconLockGifPlayMode = -5
             fodIconLockGifSpeed = 0.1f
             fodIconLockGifMaxFps = 120
+            fodIconLockOffsetX = 3.5f
+            fodIconLockOffsetY = -4.2f
+            fodIconLockCropZoom = 9.0f
         }
 
         val spec = FodCustomIconView.resolveSlotSpec(cfg)
@@ -112,6 +125,33 @@ class FodCustomIconPreviewTest {
         assertEquals(0, spec.gifPlayMode)
         assertEquals(0.50f, spec.gifSpeed, 0.0001f)
         assertEquals(30, spec.gifMaxFps)
+        assertEquals(1.0f, spec.offsetX, 0.0001f)
+        assertEquals(-1.0f, spec.offsetY, 0.0001f)
+        assertEquals(4.0f, spec.cropZoom, 0.0001f)
+    }
+
+    @Test
+    fun decodeSignatureIgnoresCropShapeAndOffsets() {
+        val base = FodCustomIconView.SlotSpec(
+            assetId = "lib_abc.gif",
+            isAnimated = true,
+            scale = 1.0f,
+            alpha = 1.0f,
+            cropShape = HyperOpenConfig.FOD_ICON_CROP_ORIGINAL,
+            gifPlayMode = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE,
+            gifSpeed = 1.0f,
+            gifMaxFps = 20,
+            offsetX = 0f,
+            offsetY = 0f,
+        )
+        val framed = base.copy(
+            cropShape = HyperOpenConfig.FOD_ICON_CROP_CIRCLE,
+            offsetX = 0.45f,
+            offsetY = -0.32f,
+            cropZoom = 2.4f,
+            scale = 1.8f,
+        )
+        assertEquals(base.decodeSignature(), framed.decodeSignature())
     }
 
     @Test
