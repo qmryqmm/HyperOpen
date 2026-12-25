@@ -31,15 +31,15 @@ object MarketApiClient {
     private const val FOD_MEDIA_CACHE_DIR_NAME = "market_fod_media_cache"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
-    private const val FOD_MEDIA_READ_TIMEOUT_MS = 45_000
+    private const val FOD_MEDIA_READ_TIMEOUT_MS = 60_000
     private const val MAX_CACHE_FILES = 100
     private const val MAX_CACHE_TOTAL_BYTES = 20L * 1024L * 1024L
     private const val MAX_FOD_MEDIA_CACHE_FILES = 120
-    private const val MAX_FOD_MEDIA_CACHE_BYTES = 80L * 1024L * 1024L
+    private const val MAX_FOD_MEDIA_CACHE_BYTES = 120L * 1024L * 1024L
     private const val MAX_CACHE_TMP_AGE_MS = 5L * 60L * 1000L
     private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-    private const val MAX_FOD_MEDIA_RESPONSE_BYTES = 5 * 1024 * 1024 + 512 * 1024
-    const val MAX_FOD_ICON_UPLOAD_BYTES = 5 * 1024 * 1024
+    private const val MAX_FOD_MEDIA_RESPONSE_BYTES = 8 * 1024 * 1024 + 512 * 1024
+    const val MAX_FOD_ICON_UPLOAD_BYTES = 8 * 1024 * 1024
     private val CACHE_LOCK = Any()
     private val FOD_MEDIA_CACHE_LOCK = Any()
 
@@ -667,7 +667,7 @@ object MarketApiClient {
             throw MarketApiException(400, "图标文件内容为空")
         }
         if (fileBytes.size > MAX_FOD_ICON_UPLOAD_BYTES) {
-            throw MarketApiException(413, "指纹图标超过 5 MB 上限，请压缩或裁剪后重试")
+            throw MarketApiException(413, "指纹图标超过 8 MB 上限，请压缩或裁剪后重试")
         }
         if (!isNetworkAvailable(ctx)) {
             throw MarketApiException(

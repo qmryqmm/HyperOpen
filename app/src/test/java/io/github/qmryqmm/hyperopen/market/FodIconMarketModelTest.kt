@@ -44,7 +44,7 @@ class FodIconMarketModelTest {
         assertEquals("512 B", formatMarketSize(512))
         assertEquals("2.0 KB", formatMarketSize(2048))
         assertEquals("1.50 MB", formatMarketSize(1536 * 1024))
-        assertEquals(5 * 1024 * 1024, MarketApiClient.MAX_FOD_ICON_UPLOAD_BYTES)
-        assertEquals("5.00 MB", formatMarketSize(5 * 1024 * 1024))
+        assertEquals(8 * 1024 * 1024, MarketApiClient.MAX_FOD_ICON_UPLOAD_BYTES)
+        assertEquals("8.00 MB", formatMarketSize(8 * 1024 * 1024))
     }
 }

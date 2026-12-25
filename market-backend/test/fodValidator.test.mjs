@@ -138,10 +138,10 @@ test("validateFodIconBinary parses PNG, JPEG, GIF, animated GIF, and animated We
 });
 
 test("validateFodIconBinary rejects oversized, tiny, huge, and unknown files", () => {
-  assert.equal(MAX_FOD_ICON_BYTES, 5 * 1024 * 1024);
+  assert.equal(MAX_FOD_ICON_BYTES, 8 * 1024 * 1024);
 
   const largePngBase = makePng(128, 128);
-  const largePng = new Uint8Array(3 * 1024 * 1024);
+  const largePng = new Uint8Array(6 * 1024 * 1024);
   largePng.set(largePngBase);
   const largeRes = validateFodIconBinary(largePng);
   assert.equal(largeRes.mimeType, "image/png");
@@ -151,7 +151,7 @@ test("validateFodIconBinary rejects oversized, tiny, huge, and unknown files", (
   assert.throws(() => validateFodIconBinary(new Uint8Array(8)));
   assert.throws(
     () => validateFodIconBinary(new Uint8Array(MAX_FOD_ICON_BYTES + 1)),
-    (err) => err.status === 413 && /5 MB/.test(err.message)
+    (err) => err.status === 413 && /8 MB/.test(err.message)
   );
   assert.throws(() => validateFodIconBinary(makePng(8, 8)));
   assert.throws(() => validateFodIconBinary(makePng(4096, 512)));

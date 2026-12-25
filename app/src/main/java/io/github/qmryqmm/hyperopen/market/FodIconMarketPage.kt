@@ -2,7 +2,6 @@ package io.github.qmryqmm.hyperopen.market
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,9 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +71,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import kotlin.math.min
 
 /** 指纹图标市场页面状态持有者。 */
 class FodIconMarketState {
@@ -490,16 +486,6 @@ private fun FodIconMarketGridCard(
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(56.dp)) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.25f),
-                        radius = min(size.width, size.height) / 2f,
-                        style = Stroke(
-                            width = 1.4.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-                        ),
-                    )
-                }
                 val bmp = thumbBitmap
                 if (bmp != null && !bmp.isRecycled) {
                     Image(

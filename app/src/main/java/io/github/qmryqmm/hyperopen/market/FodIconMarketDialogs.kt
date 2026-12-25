@@ -8,7 +8,6 @@ import android.net.Uri
 import android.widget.ImageView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,9 +46,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +75,6 @@ import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 import java.io.ByteArrayOutputStream
 import java.util.Locale
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** 目标应用槽位选项。 */
@@ -184,7 +180,6 @@ private fun FodLivePreviewStage(
     gifSpeed: Float,
     gifMaxFps: Int,
     bgMode: Int, // 0=OLED, 1=Dark, 2=Light
-    showReferenceRing: Boolean,
     replayToken: Int,
     onStageClick: () -> Unit,
 ) {
@@ -237,20 +232,6 @@ private fun FodLivePreviewStage(
             .clickable(onClick = onStageClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (showReferenceRing) {
-            val ringColor = if (isDark) Color.White.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.42f)
-            Canvas(modifier = Modifier.size(baseSizeDp.dp)) {
-                drawCircle(
-                    color = ringColor,
-                    radius = min(size.width, size.height) / 2f,
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-                    ),
-                )
-            }
-        }
-
         when {
             loading -> MiuixLoadingRow(text = "正在加载预览…")
             errorText != null -> Text(
@@ -345,7 +326,6 @@ fun FodIconMarketDetailSheet(
     var mediaError by remember(item.id) { mutableStateOf<String?>(null) }
 
     var bgMode by remember(item.id) { mutableIntStateOf(0) }
-    var showReferenceRing by remember(item.id) { mutableStateOf(true) }
     var replayToken by remember(item.id) { mutableIntStateOf(0) }
 
     var targetSlot by remember(item.id) { mutableStateOf(FodApplyTarget.BOTH) }
@@ -429,7 +409,6 @@ fun FodIconMarketDetailSheet(
                 gifSpeed = item.recGifSpeed,
                 gifMaxFps = item.recGifMaxFps,
                 bgMode = bgMode,
-                showReferenceRing = showReferenceRing,
                 replayToken = replayToken,
                 onStageClick = {
                     if (previewMedia?.isAnimated == true) replayToken++
@@ -447,11 +426,6 @@ fun FodIconMarketDetailSheet(
                 if (previewMedia?.isAnimated == true) {
                     MarketFilterChip("重播", false, { replayToken++ })
                 }
-                MarketFilterChip(
-                    label = if (showReferenceRing) "参考环开" else "参考环关",
-                    selected = showReferenceRing,
-                    onClick = { showReferenceRing = !showReferenceRing },
-                )
             }
 
             FlowRow(
@@ -667,7 +641,7 @@ private fun prepareUploadBytes(
     if (GifFrameDecoder.isGif(rawBytes)) {
         val probe = GifFrameDecoder.probe(rawBytes)
         if (rawBytes.size > MarketApiClient.MAX_FOD_ICON_UPLOAD_BYTES) {
-            return Result.failure(IllegalArgumentException("GIF 超过 5 MB 上限（当前 ${formatMarketSize(rawBytes.size)}），请压缩帧数或尺寸"))
+            return Result.failure(IllegalArgumentException("GIF 超过 8 MB 上限（当前 ${formatMarketSize(rawBytes.size)}），请压缩帧数或尺寸"))
         }
         val frameNote = if (probe != null && probe.frameCount > 1) "${probe.frameCount} 帧" else "单帧"
         val dimNote = if (probe != null) "${probe.width}×${probe.height}" else "未知尺寸"
@@ -683,7 +657,7 @@ private fun prepareUploadBytes(
     }
     if (GifFrameDecoder.isAnimatedWebp(rawBytes)) {
         if (rawBytes.size > MarketApiClient.MAX_FOD_ICON_UPLOAD_BYTES) {
-            return Result.failure(IllegalArgumentException("动态 WebP 超过 5 MB 上限（当前 ${formatMarketSize(rawBytes.size)}）"))
+            return Result.failure(IllegalArgumentException("动态 WebP 超过 8 MB 上限（当前 ${formatMarketSize(rawBytes.size)}）"))
         }
         return Result.success(
             PreparedUploadAsset(
@@ -696,7 +670,7 @@ private fun prepareUploadBytes(
         )
     }
 
-    // 静态图：如已合规且 <= 5 MB 直接校验尺寸；超限则自动缩放转 PNG
+    // 静态图：如已合规且 <= 8 MB 直接校验尺寸；超限则自动缩放转 PNG
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, opts)
     val origW = opts.outWidth
@@ -750,7 +724,7 @@ private fun prepareUploadBytes(
         }
         val pngBytes = out.toByteArray()
         if (pngBytes.size > MarketApiClient.MAX_FOD_ICON_UPLOAD_BYTES) {
-            return Result.failure(IllegalArgumentException("转码后仍超过 5 MB 上限"))
+            return Result.failure(IllegalArgumentException("转码后仍超过 8 MB 上限"))
         }
         Result.success(
             PreparedUploadAsset(
@@ -1019,7 +993,6 @@ internal fun FodIconMarketUploadDialog(
                     gifSpeed = recGifSpeed,
                     gifMaxFps = recGifMaxFps,
                     bgMode = if (sourceMode == "lock") 1 else 0,
-                    showReferenceRing = true,
                     replayToken = 0,
                     onStageClick = {},
                 )

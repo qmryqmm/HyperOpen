@@ -1,7 +1,7 @@
 // 指纹图标市场二进制格式魔数校验、宽高/帧数解析与推荐参数校验
 import { ValidationError, validateUploadMetadata } from "./validator.js";
 
-export const MAX_FOD_ICON_BYTES = 5 * 1024 * 1024;
+export const MAX_FOD_ICON_BYTES = 8 * 1024 * 1024;
 export const MAX_FOD_MULTIPART_BYTES = MAX_FOD_ICON_BYTES + 64 * 1024;
 export const MIN_FOD_DIM = 16;
 export const MAX_FOD_DIM = 2048;
@@ -322,7 +322,7 @@ export function validateFodIconBinary(bytes) {
     throw new ValidationError("图标文件为空或已损坏");
   }
   if (bytes.byteLength > MAX_FOD_ICON_BYTES) {
-    throw new ValidationError("指纹图标文件超过 5 MB 上限", 413);
+    throw new ValidationError("指纹图标文件超过 8 MB 上限", 413);
   }
 
   // PNG: 89 50 4E 47 0D 0A 1A 0A

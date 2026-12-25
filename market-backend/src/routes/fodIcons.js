@@ -288,7 +288,7 @@ export async function handleCreateFodIcon(request, env, ctx) {
   const rawBytes = await readLimitedBytes(
     request,
     MAX_FOD_MULTIPART_BYTES,
-    "上传请求体超过 5 MB + 元数据上限"
+    "上传请求体超过 8 MB + 元数据上限"
   );
   if (rawBytes.byteLength === 0) {
     throw new ValidationError("上传内容不能为空");

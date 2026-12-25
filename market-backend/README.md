@@ -118,7 +118,7 @@
 | `GET /api/fod-icons` | 获取已上架指纹图标列表。查询参数：`q`, `animated` (`all`\|`1`\|`0`), `format` (`all`\|`png`\|`jpg`\|`webp`\|`gif`), `sort` (`latest`\|`downloads`), `page`, `pageSize` (1..50) |
 | `GET /api/fod-icons/:id` | 获取已上架指纹图标详情元数据（支持 ETag / 304 与 `?download=1`） |
 | `GET /api/fod-icons/:id/media` | 从 R2 流式读取已上架图标媒体文件（支持 ETag / 304 与 `?download=1`） |
-| `POST /api/fod-icons` | `multipart/form-data` 上传指纹图标（需 `X-Author-Secret`）。字段：`metadata` (JSON 字符串，含 `name`/`description`/`author`/`tags`/推荐外观与播放参数) 与 `file`（PNG/JPEG/WebP/GIF，≤ `5 MB`，分辨率 `16..2048px`）。**所有上传一律进入 `pending` 人工审核** |
+| `POST /api/fod-icons` | `multipart/form-data` 上传指纹图标（需 `X-Author-Secret`）。字段：`metadata` (JSON 字符串，含 `name`/`description`/`author`/`tags`/推荐外观与播放参数) 与 `file`（PNG/JPEG/WebP/GIF，≤ `8 MB`，分辨率 `16..2048px`）。**所有上传一律进入 `pending` 人工审核** |
 | `DELETE /api/fod-icons/:id` | 凭 `X-Author-Secret` 或 `X-Manage-Token` 删除图标记录并同步清理 R2 文件 |
 | `POST /api/fod-icons/:id/report` | 举报公开指纹图标。Body: `{ reason? }` |
 
