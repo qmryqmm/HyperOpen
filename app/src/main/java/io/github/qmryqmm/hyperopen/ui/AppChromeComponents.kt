@@ -18,6 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +48,41 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 主框架公共导航与弹窗组件：底部导航栏、顶栏分段切换与通用二次确认弹窗。 */
+
+/** 底部 Dock 栏「指纹图标」自定义矢量图标（24dp 视口、1.6dp 描边对齐 Miuix 风格）。 */
+internal val FingerprintDockIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FingerprintDockIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.6f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(6.3f, 8.6f)
+            curveTo(7.4f, 5.7f, 9.5f, 4.0f, 12.0f, 4.0f)
+            curveTo(15.6f, 4.0f, 18.6f, 7.0f, 18.6f, 10.8f)
+            lineTo(18.6f, 12.6f)
+            moveTo(5.4f, 12.4f)
+            curveTo(5.4f, 15.8f, 6.2f, 18.2f, 7.6f, 20.0f)
+            moveTo(8.5f, 11.4f)
+            curveTo(8.5f, 9.2f, 10.0f, 7.4f, 12.0f, 7.4f)
+            curveTo(14.0f, 7.4f, 15.5f, 9.2f, 15.5f, 11.4f)
+            curveTo(15.5f, 14.8f, 14.9f, 17.6f, 13.7f, 20.2f)
+            moveTo(8.8f, 14.2f)
+            curveTo(8.8f, 16.4f, 9.4f, 18.4f, 10.4f, 20.1f)
+            moveTo(12.0f, 11.1f)
+            curveTo(12.0f, 13.8f, 11.7f, 16.4f, 11.2f, 18.6f)
+            moveTo(18.2f, 15.8f)
+            curveTo(17.9f, 17.2f, 17.4f, 18.6f, 16.7f, 19.8f)
+        }
+    }.build()
+}
 
 /** 主界面底部导航栏（支持悬浮胶囊与贴底两种样式）。 */
 @Composable

@@ -547,3 +547,242 @@ test("end-to-end Worker flows: authors, configs, shortcuts, linked packs, edge c
     globalThis.caches = prevCaches;
   }
 });
+
+// 基于内存 Map 模拟 Cloudflare R2 Bucket
+function createMemoryR2() {
+  const objects = new Map();
+  return {
+    objects,
+    async put(key, value, options = {}) {
+      const bytes = value instanceof Uint8Array ? value.slice() : new Uint8Array(value);
+      objects.set(key, {
+        bytes,
+        size: bytes.byteLength,
+        httpMetadata: options.httpMetadata || {},
+        customMetadata: options.customMetadata || {},
+      });
+    },
+    async get(key) {
+      const entry = objects.get(key);
+      if (!entry) return null;
+      return {
+        size: entry.size,
+        httpMetadata: entry.httpMetadata,
+        customMetadata: entry.customMetadata,
+        body: new Blob([entry.bytes]).stream(),
+      };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+  };
+}
+
+function makeTestPng(width = 128, height = 128, seed = 1) {
+  const buf = new Uint8Array(32);
+  buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  buf.set([0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52], 8);
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(16, width, false);
+  dv.setUint32(20, height, false);
+  buf[28] = seed & 0xff;
+  buf[29] = (seed >> 8) & 0xff;
+  return buf;
+}
+
+function makeFodMultipartRequest(meta, fileBytes, { filename = "icon.png", mime = "image/png", secret, ip = "203.0.113.55" } = {}) {
+  const form = new FormData();
+  form.set("metadata", JSON.stringify(meta));
+  form.set("file", new Blob([fileBytes], { type: mime }), filename);
+  return new Request("https://market.example.com/api/fod-icons", {
+    method: "POST",
+    headers: {
+      "X-Author-Secret": secret,
+      "CF-Connecting-IP": ip,
+    },
+    body: form,
+  });
+}
+
+test("fod_icons full lifecycle: forced pending for official, dedup, admin preview/approve, media ETag, reports, delete + R2 cleanup", async () => {
+  const db = createMemoryD1();
+  const r2 = createMemoryR2();
+  const env = makeEnv(db, { FOD_MEDIA: r2 });
+  const ctx = createExecContext();
+  const mockCaches = createMockEdgeCaches();
+  const prevCaches = globalThis.caches;
+  globalThis.caches = mockCaches;
+
+  try {
+    const officialSecret = "official-author-secret-0123456789abcdef";
+    const reg = await worker.fetch(
+      makeRequest("/api/author/me", {
+        method: "PUT",
+        headers: { "X-Author-Secret": officialSecret },
+        body: { displayName: "官方账号" },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(reg.status, 200);
+    const regJson = await reg.json();
+    const authorId = regJson.author.id;
+
+    // 赋予官方徽章，验证上传指纹图标仍强制进入 pending
+    const markOfficial = await worker.fetch(
+      makeRequest(`/api/admin/authors/${authorId}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+        body: { isOfficial: true, badgeLabel: "官方" },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(markOfficial.status, 200);
+
+    const pngBytes = makeTestPng(160, 160, 42);
+    const uploadRes = await worker.fetch(
+      makeFodMultipartRequest(
+        {
+          name: "官方星环",
+          description: "纯黑息屏推荐",
+          tags: ["星环", "极简"],
+          recScale: 1.2,
+          recAlpha: 0.75,
+          recCropShape: 1,
+        },
+        pngBytes,
+        { secret: officialSecret }
+      ),
+      env,
+      ctx
+    );
+    assert.equal(uploadRes.status, 201);
+    const uploadJson = await uploadRes.json();
+    assert.equal(uploadJson.status, "pending");
+    assert.equal("scene" in uploadJson.item, false);
+    assert.equal(uploadJson.item.width, 160);
+    assert.equal(uploadJson.item.authorIsOfficial, true);
+    const fodId = uploadJson.id;
+    assert.equal(r2.objects.size, 1);
+
+    // 重复图片上传返回 409 Conflict
+    const dupRes = await worker.fetch(
+      makeFodMultipartRequest(
+        { name: "重复星环" },
+        pngBytes,
+        { secret: officialSecret }
+      ),
+      env,
+      ctx
+    );
+    assert.equal(dupRes.status, 409);
+    const dupJson = await dupRes.json();
+    assert.equal(dupJson.existingId, fodId);
+
+    // pending 期间公开列表/详情/媒体不可见
+    const listPending = await worker.fetch(makeRequest("/api/fod-icons"), env, ctx);
+    assert.equal((await listPending.json()).items.length, 0);
+    const detailPending = await worker.fetch(makeRequest(`/api/fod-icons/${fodId}`), env, ctx);
+    assert.equal(detailPending.status, 404);
+    const mediaPending = await worker.fetch(makeRequest(`/api/fod-icons/${fodId}/media`), env, ctx);
+    assert.equal(mediaPending.status, 404);
+
+    // 管理员可查看待审详情与 R2 二进制媒体，并通过上架
+    const adminList = await worker.fetch(
+      makeRequest("/api/admin/items?kind=fod_icon&status=pending", {
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(adminList.status, 200);
+    assert.equal((await adminList.json()).items.length, 1);
+
+    const adminDetail = await worker.fetch(
+      makeRequest(`/api/admin/items/fod_icon/${fodId}`, {
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(adminDetail.status, 200);
+    const adminDetailJson = await adminDetail.json();
+    assert.equal(adminDetailJson.adminMediaUrl, `/api/admin/items/fod_icon/${fodId}/media`);
+
+    const adminMedia = await worker.fetch(
+      makeRequest(adminDetailJson.adminMediaUrl, {
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(adminMedia.status, 200);
+    assert.equal(adminMedia.headers.get("Content-Type"), "image/png");
+    assert.equal(new Uint8Array(await adminMedia.arrayBuffer()).byteLength, pngBytes.byteLength);
+
+    const approve = await worker.fetch(
+      makeRequest(`/api/admin/items/fod_icon/${fodId}/status`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+        body: { status: "approved" },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(approve.status, 200);
+
+    // 上架后公开列表筛选、媒体下载与 ETag 304 均正常（旧客户端传入的 scene 查询参数会被忽略）
+    const listOk = await worker.fetch(makeRequest("/api/fod-icons?animated=0&q=星环"), env, ctx);
+    assert.equal(listOk.status, 200);
+    assert.equal((await listOk.json()).items.length, 1);
+    const listLegacyScene = await worker.fetch(makeRequest("/api/fod-icons?scene=aod&animated=0&q=星环"), env, ctx);
+    assert.equal(listLegacyScene.status, 200);
+    assert.equal((await listLegacyScene.json()).items.length, 1);
+
+    const mediaOk = await worker.fetch(makeRequest(`/api/fod-icons/${fodId}/media`), env, ctx);
+    assert.equal(mediaOk.status, 200);
+    const etag = mediaOk.headers.get("ETag");
+    assert.ok(etag);
+    const media304 = await worker.fetch(
+      makeRequest(`/api/fod-icons/${fodId}/media`, { headers: { "If-None-Match": etag } }),
+      env,
+      ctx
+    );
+    assert.equal(media304.status, 304);
+
+    // ?download=1 异步递增下载次数
+    const dl = await worker.fetch(makeRequest(`/api/fod-icons/${fodId}/media?download=1`), env, ctx);
+    assert.equal(dl.status, 200);
+    await ctx.flush();
+    const dRow = db.sqlite.prepare("SELECT downloads FROM fod_icons WHERE id = ?").get(fodId);
+    assert.equal(dRow.downloads, 1);
+
+    // 累计 5 次举报自动隐藏
+    for (let i = 1; i <= 5; i++) {
+      const rr = await worker.fetch(
+        makeRequest(`/api/fod-icons/${fodId}/report`, { method: "POST", ip: `198.51.100.${i}` }),
+        env,
+        ctx
+      );
+      assert.equal(rr.status, 200);
+      assert.equal((await rr.json()).hidden, i === 5);
+    }
+
+    // 作者自删同步清理 D1 与 R2
+    const del = await worker.fetch(
+      makeRequest(`/api/fod-icons/${fodId}`, {
+        method: "DELETE",
+        headers: { "X-Author-Secret": officialSecret },
+      }),
+      env,
+      ctx
+    );
+    assert.equal(del.status, 200);
+    await ctx.flush();
+    assert.equal(r2.objects.size, 0);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS c FROM fod_icons").get().c, 0);
+  } finally {
+    globalThis.caches = prevCaches;
+  }
+});

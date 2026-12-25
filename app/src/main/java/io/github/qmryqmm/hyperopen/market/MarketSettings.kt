@@ -21,6 +21,7 @@ object MarketSettings {
     const val DEFAULT_BASE_URL = "https://market.qmmry.cfd"
     const val KIND_CONFIG = "config"
     const val KIND_SHORTCUT = "shortcut"
+    const val KIND_FOD_ICON = "fod_icon"
 
     private val AUTHOR_SECRET_LOCK = Any()
     private val SECURE_RANDOM by lazy { SecureRandom() }

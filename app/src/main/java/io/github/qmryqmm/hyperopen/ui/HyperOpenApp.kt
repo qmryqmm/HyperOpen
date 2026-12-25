@@ -44,8 +44,12 @@ import io.github.qmryqmm.hyperopen.market.ConfigMarketImportMode
 import io.github.qmryqmm.hyperopen.market.ConfigMarketImportRequest
 import io.github.qmryqmm.hyperopen.market.ConfigMarketPage
 import io.github.qmryqmm.hyperopen.market.ConfigMarketUploadDialog
+import io.github.qmryqmm.hyperopen.market.FodApplyTarget
+import io.github.qmryqmm.hyperopen.market.FodIconMarketPage
+import io.github.qmryqmm.hyperopen.market.FodIconMarketUploadDialog
 import io.github.qmryqmm.hyperopen.market.MarketApiClient
 import io.github.qmryqmm.hyperopen.market.MarketConfigSummary
+import io.github.qmryqmm.hyperopen.market.MarketFodIconSummary
 import io.github.qmryqmm.hyperopen.market.MarketSandboxKind
 import io.github.qmryqmm.hyperopen.market.MarketSandboxPreview
 import io.github.qmryqmm.hyperopen.market.MarketShortcutPackDetail
@@ -57,8 +61,10 @@ import io.github.qmryqmm.hyperopen.market.cloneShortcutForImport
 import io.github.qmryqmm.hyperopen.market.deduplicateShortcutsForUpload
 import io.github.qmryqmm.hyperopen.market.hasDuplicateTargetInLocal
 import io.github.qmryqmm.hyperopen.market.rememberConfigMarketState
+import io.github.qmryqmm.hyperopen.market.rememberFodIconMarketState
 import io.github.qmryqmm.hyperopen.market.rememberShortcutMarketState
 import io.github.qmryqmm.hyperopen.model.ShortcutItem
+import io.github.qmryqmm.hyperopen.util.FodIconStore
 import io.github.qmryqmm.hyperopen.ui.components.BackNavigationIcon
 import io.github.qmryqmm.hyperopen.ui.components.rememberAnimatedOverlayTarget
 import io.github.qmryqmm.hyperopen.ui.components.rememberBarBlurModifier
@@ -305,24 +311,27 @@ fun HyperOpenApp(
     var paramsTab by remember { mutableIntStateOf(0) }
     var shortcutsTab by remember { mutableIntStateOf(0) }
     var profilesTab by remember { mutableIntStateOf(0) }
+    var fodIconsTab by remember { mutableIntStateOf(0) }
     val shortcutsListState = rememberLazyListState()
     val shortcutMarketListState = rememberLazyListState()
     val shortcutMarketState = rememberShortcutMarketState()
     val configProfilesListState = rememberLazyListState()
     val configMarketListState = rememberLazyListState()
     val configMarketState = rememberConfigMarketState()
+    val fodIconListState = rememberLazyListState()
+    val fodIconMarketListState = rememberLazyListState()
+    val fodIconMarketState = rememberFodIconMarketState()
     val settingsListState = rememberLazyListState()
     val themeListState = rememberLazyListState()
     val softGlassListState = rememberLazyListState()
     val blurMaterialListState = rememberLazyListState()
     val permissionListState = rememberLazyListState()
     val launchLogListState = rememberLazyListState()
-    val fodIconListState = rememberLazyListState()
 
-    // 导航路由：0=主界面, 1=主题设置页, 2=快捷方式编辑页, 3=整体预览页, 4=权限检测页, 5=柔光玻璃设置页, 6=全局模糊材质, 7=快捷方式启动日志, 8=指纹图标自定义
+    // 导航路由：0=主界面, 1=主题设置页, 2=快捷方式编辑页, 3=整体预览页, 4=权限检测页, 5=柔光玻璃设置页, 6=全局模糊材质, 7=快捷方式启动日志
     var subPage by remember { mutableStateOf(0) }
     LaunchedEffect(subPage, page) {
-        if (subPage == 0 && page == 3) {
+        if (subPage == 0 && page == 4) {
             safetyTick++
         }
     }
@@ -358,6 +367,12 @@ fun HyperOpenApp(
     var shortcutUploadSourceItems by remember { mutableStateOf<List<ShortcutItem>>(emptyList()) }
     var shortcutUploadFromMultiSelect by remember { mutableStateOf(false) }
     var shortcutMarketRefreshTrigger by remember { mutableIntStateOf(0) }
+    var fodIconMarketRefreshTrigger by remember { mutableIntStateOf(0) }
+    var fodLibraryRevision by remember { mutableIntStateOf(0) }
+    var showFodIconUploadDialog by remember { mutableStateOf(false) }
+    var fodIconUploadInitialSlotIsAod by remember { mutableStateOf<Boolean?>(null) }
+    var fodIconUploadInitialAssetId by remember { mutableStateOf<String?>(null) }
+    var fodIconUploadInitialAssetName by remember { mutableStateOf("") }
     var pendingSandboxShortcutImport by remember {
         mutableStateOf<Pair<MarketShortcutPackSummary, List<ShortcutItem>>?>(null)
     }
@@ -1052,6 +1067,59 @@ fun HyperOpenApp(
     fun refreshAllMarkets() {
         marketRefreshTrigger++
         shortcutMarketRefreshTrigger++
+        fodIconMarketRefreshTrigger++
+    }
+
+    fun applyMarketFodIcon(
+        summary: MarketFodIconSummary,
+        bytes: ByteArray,
+        target: FodApplyTarget,
+        applyRecParams: Boolean,
+    ) {
+        flushPendingPersist()
+        configScope.launch(Dispatchers.IO) {
+            val libRes = FodIconStore.importToLibrary(ctx, bytes, summary.name)
+            withContext(Dispatchers.Main) {
+                if (libRes.ok) {
+                    if (target == FodApplyTarget.AOD || target == FodApplyTarget.BOTH) {
+                        state.fodIconAodAssetId = libRes.assetId
+                        state.fodIconAodIsAnimated = libRes.isAnimated
+                        state.fodIconAodEnabled = true
+                        if (applyRecParams) {
+                            state.fodIconAodScale = summary.recScale.coerceIn(0.50f, 2.50f)
+                            state.fodIconAodAlpha = summary.recAlpha.coerceIn(0.10f, 1.00f)
+                            state.fodIconAodCropShape = summary.recCropShape.coerceIn(0, 1)
+                            state.fodIconAodGifPlayMode = summary.recGifPlayMode.coerceIn(0, 1)
+                            state.fodIconAodGifSpeed = summary.recGifSpeed.coerceIn(0.50f, 2.00f)
+                            state.fodIconAodGifMaxFps = summary.recGifMaxFps.coerceIn(8, 30).toFloat()
+                        }
+                    }
+                    if (target == FodApplyTarget.LOCK || target == FodApplyTarget.BOTH) {
+                        state.fodIconLockAssetId = libRes.assetId
+                        state.fodIconLockIsAnimated = libRes.isAnimated
+                        state.fodIconLockEnabled = true
+                        if (applyRecParams) {
+                            state.fodIconLockScale = summary.recScale.coerceIn(0.50f, 2.50f)
+                            state.fodIconLockAlpha = summary.recAlpha.coerceIn(0.10f, 1.00f)
+                            state.fodIconLockCropShape = summary.recCropShape.coerceIn(0, 1)
+                            state.fodIconLockGifPlayMode = summary.recGifPlayMode.coerceIn(0, 1)
+                            state.fodIconLockGifSpeed = summary.recGifSpeed.coerceIn(0.50f, 2.00f)
+                            state.fodIconLockGifMaxFps = summary.recGifMaxFps.coerceIn(8, 30).toFloat()
+                        }
+                    }
+                    fodLibraryRevision++
+                    persistParamsImmediate()
+                    val label = when (target) {
+                        FodApplyTarget.AOD -> "息屏 (AOD)"
+                        FodApplyTarget.LOCK -> "亮屏锁屏"
+                        FodApplyTarget.BOTH -> "息屏与亮屏锁屏"
+                    }
+                    Toast.makeText(ctx, "已将「${summary.name}」应用到$label", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, libRes.message ?: "应用失败", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     fun enterShortcutPackSandboxPreview(
@@ -1280,7 +1348,6 @@ fun HyperOpenApp(
             5 -> "柔光玻璃设置"
             6 -> "全局模糊材质"
             7 -> "快捷方式启动日志"
-            8 -> "指纹图标自定义"
             else -> when (page) {
                 0 -> "参数配置"
                 1 -> if (shortcutsTreeState.multiSelect) "已选择 ${shortcutsTreeState.selectedCount} 项" else "快捷项目"
@@ -1289,6 +1356,7 @@ fun HyperOpenApp(
                 } else {
                     "配置管理"
                 }
+                3 -> "指纹图标"
                 else -> "软件设置"
             }
         }
@@ -1298,6 +1366,7 @@ fun HyperOpenApp(
                 NavigationItem("参数配置", MiuixIcons.Tune),
                 NavigationItem("快捷项目", MiuixIcons.ListView),
                 NavigationItem("配置管理", MiuixIcons.Copy),
+                NavigationItem("指纹图标", FingerprintDockIcon),
                 NavigationItem("软件设置", MiuixIcons.Settings),
             )
         }
@@ -1355,7 +1424,7 @@ fun HyperOpenApp(
                                 }
                             },
                             actions = {
-                                if (subPage == 0 && page == 0) {
+                                if (subPage == 0 && (page == 0 || page == 3)) {
                                     IconButton(
                                         onClick = {
                                             flushPendingPersist()
@@ -1419,6 +1488,16 @@ fun HyperOpenApp(
                             onSelected = {
                                 flushPendingPersist()
                                 profilesTab = it
+                            },
+                        )
+                    } else if (subPage == 0 && page == 3) {
+                        SegmentedTopTabBar(
+                            labels = listOf("本地图标", "图标市场"),
+                            selectedIndex = fodIconsTab,
+                            transparentBackground = activeTopBackdrop != null,
+                            onSelected = {
+                                flushPendingPersist()
+                                fodIconsTab = it
                             },
                         )
                     }
@@ -1642,15 +1721,6 @@ fun HyperOpenApp(
                             topAppBarScrollBehavior = topAppBarScrollBehavior,
                         )
                     }
-                    8 -> {
-                        FodIconSettingsPage(
-                            contentPadding = pagePadding,
-                            lazyListState = fodIconListState,
-                            state = state,
-                            onPersistImmediate = ::persistParamsImmediate,
-                            onPersistDebounced = ::persistParamsDebounced,
-                        )
-                    }
                     else -> {
                         // 拆分为局部组合 lambda 以控制单方法体大小
                         val paramsPageContent: @Composable () -> Unit = {
@@ -1748,8 +1818,6 @@ fun HyperOpenApp(
                                 onFaceUnlockAppLock = { state.faceUnlockAppLock = it; persistParamsImmediate() },
                                 bleUnlockAppLock = state.bleUnlockAppLock,
                                 onBleUnlockAppLock = { state.bleUnlockAppLock = it; persistParamsImmediate() },
-                                fodIconSummary = state.buildFodIconSummary(),
-                                onOpenFodIconPage = { flushPendingPersist(); subPage = 8 },
                             )
                         }
                         val pagesContent: @Composable () -> Unit = {
@@ -1976,6 +2044,43 @@ fun HyperOpenApp(
                                                 linkedShortcutPackId = linkedPackId,
                                             )
                                         },
+                                    )
+                                }
+                            }
+                            3 -> {
+                                if (fodIconsTab == 0) {
+                                    FodIconSettingsPage(
+                                        contentPadding = innerPadding,
+                                        lazyListState = fodIconListState,
+                                        state = state,
+                                        onPersistImmediate = ::persistParamsImmediate,
+                                        onPersistDebounced = ::persistParamsDebounced,
+                                        libraryRevision = fodLibraryRevision,
+                                        onShareAssetToMarket = { shareAssetId, shareLabel, slotIsAod ->
+                                            flushPendingPersist()
+                                            fodIconUploadInitialAssetId = shareAssetId
+                                            fodIconUploadInitialAssetName = shareLabel
+                                            fodIconUploadInitialSlotIsAod = slotIsAod
+                                            showFodIconUploadDialog = true
+                                        },
+                                    )
+                                } else {
+                                    FodIconMarketPage(
+                                        contentPadding = innerPadding,
+                                        lazyListState = fodIconMarketListState,
+                                        marketState = fodIconMarketState,
+                                        refreshTrigger = fodIconMarketRefreshTrigger,
+                                        topAppBarScrollBehavior = topAppBarScrollBehavior,
+                                        onOpenUpload = {
+                                            flushPendingPersist()
+                                            fodIconUploadInitialAssetId = null
+                                            fodIconUploadInitialAssetName = ""
+                                            fodIconUploadInitialSlotIsAod = null
+                                            showFodIconUploadDialog = true
+                                        },
+                                        onAuthorUpdated = ::refreshAllMarkets,
+                                        onIconDeleted = { fodIconMarketRefreshTrigger++ },
+                                        onApplyIcon = ::applyMarketFodIcon,
                                     )
                                 }
                             }
@@ -2256,6 +2361,16 @@ fun HyperOpenApp(
                 },
             )
         }
+
+        FodIconMarketUploadDialog(
+            show = showFodIconUploadDialog,
+            state = state,
+            initialSlotIsAod = fodIconUploadInitialSlotIsAod,
+            initialAssetId = fodIconUploadInitialAssetId,
+            initialAssetName = fodIconUploadInitialAssetName,
+            onDismiss = { showFodIconUploadDialog = false },
+            onUploaded = { fodIconMarketRefreshTrigger++ },
+        )
 
     }
 }

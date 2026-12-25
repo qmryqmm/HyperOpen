@@ -145,7 +145,56 @@ data class MarketShortcutPackDetail(
     val fromCache: Boolean = false,
 )
 
-/** 上传接口统一返回结果（配置与快捷方式包共用）。 */
+/** 指纹图标市场列表/详情元数据（与后端 FodIconRow 对齐）。 */
+data class MarketFodIconSummary(
+    val id: String,
+    val name: String,
+    val description: String,
+    val author: String,
+    val tags: List<String>,
+    val mimeType: String = "image/png",
+    val fileExt: String = "png",
+    val isAnimated: Boolean = false,
+    val width: Int = 0,
+    val height: Int = 0,
+    val frameCount: Int = 1,
+    val durationMs: Int = 0,
+    val recScale: Float = 1.0f,
+    val recAlpha: Float = 1.0f,
+    val recCropShape: Int = HyperOpenConfig.FOD_ICON_CROP_ORIGINAL,
+    val recGifPlayMode: Int = HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE,
+    val recGifSpeed: Float = 1.0f,
+    val recGifMaxFps: Int = 20,
+    val mediaUrl: String = "",
+    val reviewReasons: List<String> = emptyList(),
+    val minAppVersionCode: Int = 0,
+    val appVersion: String = "",
+    val downloads: Int = 0,
+    val reportsCount: Int = 0,
+    val status: String = "approved",
+    val sha256: String = "",
+    val sizeBytes: Int = 0,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val authorId: String? = null,
+    val authorIsOfficial: Boolean = false,
+    val authorBadgeLabel: String = "",
+) {
+    fun formatLabel(): String = when (fileExt.lowercase()) {
+        "gif" -> if (isAnimated) "GIF 动图" else "GIF"
+        "webp" -> if (isAnimated) "动态 WebP" else "WebP"
+        "jpg", "jpeg" -> "JPG"
+        else -> "PNG"
+    }
+
+    fun durationText(): String {
+        if (!isAnimated || durationMs <= 0) return ""
+        val sec = durationMs / 1000f
+        return String.format(java.util.Locale.US, "%.1fs", sec)
+    }
+}
+
+/** 上传接口统一返回结果（配置、快捷方式包与指纹图标共用）。 */
 data class MarketUploadResult(
     val id: String,
     val status: String,
@@ -153,6 +202,7 @@ data class MarketUploadResult(
     val manageToken: String,
     val configItem: MarketConfigSummary? = null,
     val shortcutPackItem: MarketShortcutPackSummary? = null,
+    val fodIconItem: MarketFodIconSummary? = null,
 ) {
     val isPendingReview: Boolean
         get() = status == "pending"

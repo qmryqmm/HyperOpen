@@ -31,6 +31,10 @@
    ```bash
    npx wrangler d1 execute hyperopen-market --remote --file=./schema.sql
    ```
+   创建用于存储指纹图标二进制媒体文件（PNG / JPEG / WebP / GIF）的 R2 存储桶：
+   ```bash
+   npx wrangler r2 bucket create hyperopen-market-media
+   ```
 3. 设置管理员密钥 `ADMIN_TOKEN` 与限流/举报 IP 加盐密钥 `IP_HASH_SALT`：
    ```bash
    npx wrangler secret put ADMIN_TOKEN
@@ -47,7 +51,7 @@
    ```
 5. 运行本地单元测试与内存 SQLite Worker 集成测试（无需线上凭据）：
    ```bash
-   node --test test/validator.test.mjs test/worker.test.mjs
+   node --test test/validator.test.mjs test/fodValidator.test.mjs test/worker.test.mjs
    ```
 
 ---
@@ -111,6 +115,12 @@
 | `POST /api/shortcuts` | 上传单个快捷方式或快捷包（需 `X-Author-Secret`）。Body: `{ entryType?, name?, description?, author?, tags?, minAppVersionCode?, appVersion?, shortcutsJson }`。`entryType` 支持 `single` / `pack`（省略或为空默认 `pack`）；`single` 仅允许 1 个快捷项，省略 `name` 时自动取该快捷项 `title` 兜底，并生成 `previewItem`。成功返回 `201` 与 `manageToken` |
 | `DELETE /api/shortcuts/:id` | 凭 `X-Author-Secret`（匹配 `author_id`）或 `X-Manage-Token` 自删快捷包，并自动解绑引用它的配置 (`linked_shortcut_pack_id = NULL`) |
 | `POST /api/shortcuts/:id/report` | 举报公开快捷包。Body: `{ reason? }` |
+| `GET /api/fod-icons` | 获取已上架指纹图标列表。查询参数：`q`, `animated` (`all`\|`1`\|`0`), `format` (`all`\|`png`\|`jpg`\|`webp`\|`gif`), `sort` (`latest`\|`downloads`), `page`, `pageSize` (1..50) |
+| `GET /api/fod-icons/:id` | 获取已上架指纹图标详情元数据（支持 ETag / 304 与 `?download=1`） |
+| `GET /api/fod-icons/:id/media` | 从 R2 流式读取已上架图标媒体文件（支持 ETag / 304 与 `?download=1`） |
+| `POST /api/fod-icons` | `multipart/form-data` 上传指纹图标（需 `X-Author-Secret`）。字段：`metadata` (JSON 字符串，含 `name`/`description`/`author`/`tags`/推荐外观与播放参数) 与 `file`（PNG/JPEG/WebP/GIF，≤ `5 MB`，分辨率 `16..2048px`）。**所有上传一律进入 `pending` 人工审核** |
+| `DELETE /api/fod-icons/:id` | 凭 `X-Author-Secret` 或 `X-Manage-Token` 删除图标记录并同步清理 R2 文件 |
+| `POST /api/fod-icons/:id/report` | 举报公开指纹图标。Body: `{ reason? }` |
 
 ### 服务端校验与限额
 
@@ -139,10 +149,11 @@
 
 ### 管理员接口（均需 `Authorization: Bearer <ADMIN_TOKEN>`）
 
-- `GET /api/admin/items?kind=all|config|shortcut&status=all|pending|approved|hidden|reported&entryType=all|single|pack&q=...&page=1&pageSize=20`
-- `GET /api/admin/items/:kind/:id`（返回元数据、`rawBody`、`extractedImages`、`riskSummary`、`reports`）
+- `GET /api/admin/items?kind=all|config|shortcut|fod_icon&status=all|pending|approved|hidden|reported&entryType=all|single|pack&q=...&page=1&pageSize=20`
+- `GET /api/admin/items/:kind/:id`（返回元数据、`rawBody`、`extractedImages`、`riskSummary`、`reports`；`fod_icon` 另附 `adminMediaUrl`）
+- `GET /api/admin/items/fod_icon/:id/media`（管理员鉴权流式预览任意审核状态的指纹图标 R2 媒体）
 - `POST /api/admin/items/:kind/:id/status`（Body: `{ "status": "approved" | "pending" | "hidden" }`）
-- `DELETE /api/admin/items/:kind/:id`（删除快捷包时同步解绑关联配置）
+- `DELETE /api/admin/items/:kind/:id`（删除快捷包时同步解绑关联配置；删除指纹图标时同步清理 R2 文件）
 - `GET /api/admin/authors?q=&official=all|1|0&page=1&pageSize=20`（含每位作者 `configCount` 与 `shortcutCount`）
 - `PATCH /api/admin/authors/:id`（Body 可含 `isOfficial`, `badgeLabel`, `displayName`）
 - `DELETE /api/admin/authors/:id`（释放占位昵称，已发作品保留并置 `author_id = NULL`）

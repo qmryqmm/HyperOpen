@@ -560,18 +560,6 @@ internal class HyperOpenConfigState(
         }
     }
 
-    /** 生成参数页入口摘要文案。 */
-    fun buildFodIconSummary(): String {
-        val aodActive = fodIconAodEnabled && fodIconAodAssetId.isNotEmpty()
-        val lockActive = fodIconLockEnabled && fodIconLockAssetId.isNotEmpty()
-        if (!aodActive && !lockActive) {
-            return "息屏与亮屏锁屏分别自定义图片或 GIF"
-        }
-        val aodLabel = if (!aodActive) "原生" else if (fodIconAodIsAnimated) "动图" else "图片"
-        val lockLabel = if (!lockActive) "原生" else if (fodIconLockIsAnimated) "动图" else "图片"
-        return "息屏: $aodLabel · 亮屏: $lockLabel"
-    }
-
     /** 构建当前实时预览配置（不落盘），并按设备能力自动回退柔光玻璃。 */
     fun buildLivePreviewConfig(
         ctx: Context,

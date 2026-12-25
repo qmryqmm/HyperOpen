@@ -80,6 +80,10 @@ fun formatMarketFullTime(timestamp: Long): String {
 fun formatMarketSize(bytes: Int): String {
     if (bytes <= 0) return "0 B"
     if (bytes < 1024) return "$bytes B"
+    if (bytes >= 1024 * 1024) {
+        val mb = bytes / (1024.0 * 1024.0)
+        return String.format(Locale.US, "%.2f MB", mb)
+    }
     val kb = bytes / 1024.0
     return String.format(Locale.US, "%.1f KB", kb)
 }

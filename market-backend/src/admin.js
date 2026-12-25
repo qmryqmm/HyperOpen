@@ -148,6 +148,21 @@ export function renderAdminHtml() {
     .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
     .card-actions button { padding: 6px 10px; font-size: 12px; }
+    .fod-preview-box {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; padding: 18px; border-radius: 12px; border: 1px solid var(--border);
+      background: #000000;
+    }
+    .fod-preview-box.dark { background: linear-gradient(180deg, #1b2435, #0e131d); }
+    .fod-preview-box.light { background: linear-gradient(180deg, #e9eef5, #d0dceb); }
+    .fod-preview-box img { max-width: 140px; max-height: 140px; object-fit: contain; }
+    .fod-params-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;
+    }
+    .fod-param-cell {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-size: 12px;
+    }
     .error-msg { color: var(--danger); font-size: 13px; margin-top: 8px; }
     .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
   </style>
@@ -177,6 +192,7 @@ export function renderAdminHtml() {
 
       <div class="tabs" id="tabBar">
         <button class="tab active" data-view="items" data-kind="shortcut" data-status="pending">待审快捷方式</button>
+        <button class="tab" data-view="items" data-kind="fod_icon" data-status="pending">待审指纹图标</button>
         <button class="tab" data-view="items" data-kind="config" data-status="pending">待审配置</button>
         <button class="tab" data-view="items" data-kind="all" data-status="approved">已上架</button>
         <button class="tab" data-view="items" data-kind="all" data-status="hidden">已隐藏</button>
@@ -227,6 +243,21 @@ export function renderAdminHtml() {
       <div id="detailLinkedSection" style="display:none">
         <h4 class="section-title">关联快捷方式包</h4>
         <div id="detailLinkedCard" class="card"></div>
+      </div>
+      <div id="detailFodSection" style="display:none">
+        <div class="row-between" style="align-items:center; margin-bottom:8px;">
+          <h4 class="section-title" style="margin:0;">指纹图标实时预览（含动图）</h4>
+          <div class="tags">
+            <button type="button" id="fodBgOled">纯黑 OLED</button>
+            <button type="button" id="fodBgDark">深色底</button>
+            <button type="button" id="fodBgLight">浅色底</button>
+          </div>
+        </div>
+        <div id="fodPreviewBox" class="fod-preview-box">
+          <img id="fodPreviewImg" alt="指纹图标预览" />
+          <div id="fodPreviewStatus" class="muted"></div>
+        </div>
+        <div id="fodParamsGrid" class="fod-params-grid" style="margin-top:10px;"></div>
       </div>
       <div id="detailImagesSection" style="display:none">
         <h4 class="section-title">自定义 base64 图标预览</h4>
@@ -301,6 +332,7 @@ export function renderAdminHtml() {
       totalPages: 1,
       currentDetail: null,
       editingAuthor: null,
+      fodBlobUrl: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -337,6 +369,13 @@ export function renderAdminHtml() {
 
     function shortcutTypeLabel(item) {
       return item && item.entryType === "single" ? "单个快捷方式" : "快捷包";
+    }
+
+    function revokeFodBlobUrl() {
+      if (state.fodBlobUrl) {
+        URL.revokeObjectURL(state.fodBlobUrl);
+        state.fodBlobUrl = null;
+      }
     }
 
     // 鉴权请求与视图切换
@@ -385,7 +424,7 @@ export function renderAdminHtml() {
       } else {
         $("searchInput").placeholder = "搜索名称、作者、标签或简介...";
         $("officialFilter").style.display = "none";
-        $("entryTypeFilter").style.display = state.kind === "config" ? "none" : "inline-block";
+        $("entryTypeFilter").style.display = (state.kind === "config" || state.kind === "fod_icon") ? "none" : "inline-block";
       }
     }
 
@@ -407,7 +446,7 @@ export function renderAdminHtml() {
         page: String(state.page),
         pageSize: String(state.pageSize),
       });
-      if (state.kind !== "config" && state.entryType !== "all") {
+      if (state.kind !== "config" && state.kind !== "fod_icon" && state.entryType !== "all") {
         params.set("entryType", state.entryType);
       }
       if (state.q.trim()) params.set("q", state.q.trim());
@@ -462,6 +501,9 @@ export function renderAdminHtml() {
         const rightBadges = el("div", "tags");
         if (item.kind === "config") {
           rightBadges.appendChild(el("span", "badge", "配置"));
+        } else if (item.kind === "fod_icon") {
+          rightBadges.appendChild(el("span", "badge single", "指纹图标"));
+          rightBadges.appendChild(el("span", item.isAnimated ? "badge warn" : "badge", item.isAnimated ? "动图" : "静态"));
         } else {
           rightBadges.appendChild(
             el("span", item.entryType === "single" ? "badge single" : "badge", shortcutTypeLabel(item))
@@ -495,6 +537,12 @@ export function renderAdminHtml() {
           } else if (item.linkedShortcutPackId) {
             flags.appendChild(el("span", "badge warn", "关联快捷包: " + item.linkedShortcutPackId));
           }
+        } else if (item.kind === "fod_icon") {
+          flags.appendChild(el("span", "badge", String(item.fileExt || "").toUpperCase() + " · " + item.width + "×" + item.height));
+          if (item.isAnimated) {
+            flags.appendChild(el("span", "badge warn", item.frameCount + " 帧 / " + Math.round((item.durationMs || 0) / 100) / 10 + "s"));
+          }
+          flags.appendChild(el("span", "badge", Math.round((item.sizeBytes / 1024) * 10) / 10 + " KB"));
         } else if (item.entryType === "single") {
           const preview = item.previewItem;
           const summaryParts = [];
@@ -546,7 +594,7 @@ export function renderAdminHtml() {
           el(
             "div",
             "muted",
-            "作品数: " + author.configCount + " 配置 / " + author.shortcutCount + " 快捷包 · 更新: " + formatTime(author.updatedAt)
+            "作品数: " + author.configCount + " 配置 / " + author.shortcutCount + " 快捷包 / " + (author.fodIconCount || 0) + " 指纹图标 · 更新: " + formatTime(author.updatedAt)
           )
         );
 
@@ -616,7 +664,7 @@ export function renderAdminHtml() {
     function openAuthorModal(author) {
       state.editingAuthor = author;
       $("authorModalError").textContent = "";
-      $("authorModalMeta").textContent = "ID: " + author.id + " · 作品: " + author.configCount + " 配置 / " + author.shortcutCount + " 快捷包";
+      $("authorModalMeta").textContent = "ID: " + author.id + " · 作品: " + author.configCount + " 配置 / " + author.shortcutCount + " 快捷包 / " + (author.fodIconCount || 0) + " 指纹图标";
       $("authorNameInput").value = author.displayName || "";
       $("authorOfficialInput").checked = Boolean(author.isOfficial);
       $("authorBadgeInput").value = author.badgeLabel || "";
@@ -655,18 +703,23 @@ export function renderAdminHtml() {
       $("detailBackdrop").classList.add("open");
       $("detailTitle").textContent = "加载中...";
       $("detailLinkedSection").style.display = "none";
+      $("detailFodSection").style.display = "none";
       $("detailImagesSection").style.display = "none";
       $("detailRiskSection").style.display = "none";
       $("detailReportsSection").style.display = "none";
       $("detailRawBody").textContent = "";
+      revokeFodBlobUrl();
+      $("fodPreviewImg").removeAttribute("src");
+      $("fodPreviewStatus").textContent = "";
 
       try {
         const data = await apiFetch("/api/admin/items/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id));
         const item = data.item;
         state.currentDetail = { kind, id };
         $("detailTitle").textContent = item.name;
+        const kindLabel = kind === "config" ? "配置" : kind === "fod_icon" ? "指纹图标" : shortcutTypeLabel(item);
         $("detailMeta").textContent =
-          (kind === "config" ? "配置" : shortcutTypeLabel(item)) +
+          kindLabel +
           " · ID: " + item.id +
           " · 作者: " + item.author +
           (item.authorId ? " (AuthorID: " + item.authorId.slice(0, 8) + "...)" : "") +
@@ -680,6 +733,9 @@ export function renderAdminHtml() {
           badges.appendChild(
             el("span", item.entryType === "single" ? "badge single" : "badge", shortcutTypeLabel(item))
           );
+        } else if (kind === "fod_icon") {
+          badges.appendChild(el("span", item.isAnimated ? "badge warn" : "badge", item.isAnimated ? "动图" : "静态"));
+          badges.appendChild(el("span", "badge", item.width + "×" + item.height));
         }
         badges.appendChild(statusBadge(item.status));
         const ob = officialBadge(item.authorIsOfficial, item.authorBadgeLabel);
@@ -717,6 +773,45 @@ export function renderAdminHtml() {
           row.appendChild(right);
           card.appendChild(row);
           $("detailLinkedSection").style.display = "block";
+        }
+
+        if (kind === "fod_icon" && data.adminMediaUrl) {
+          $("detailFodSection").style.display = "block";
+          const pGrid = $("fodParamsGrid");
+          pGrid.innerHTML = "";
+          const paramPairs = [
+            ["格式 / MIME", String(item.fileExt || "").toUpperCase() + " (" + item.mimeType + ")"],
+            ["尺寸 / 大小", item.width + "×" + item.height + " · " + Math.round((item.sizeBytes / 1024) * 10) / 10 + " KB"],
+            ["帧数 / 时长", item.isAnimated ? (item.frameCount + " 帧 · " + Math.round((item.durationMs || 0) / 100) / 10 + "s") : "静态单帧"],
+            ["推荐缩放", Math.round((item.recScale || 1) * 100) + "%"],
+            ["推荐透明度", Math.round((item.recAlpha || 1) * 100) + "%"],
+            ["推荐裁切", item.recCropShape === 1 ? "圆形裁切" : "原图比例"],
+            ["推荐播放", (item.recGifPlayMode === 1 ? "循环" : "播放 1 轮") + " · " + (item.recGifSpeed || 1) + "x · " + (item.recGifMaxFps || 20) + "fps"],
+          ];
+          for (const [k, v] of paramPairs) {
+            const cell = el("div", "fod-param-cell");
+            cell.appendChild(el("div", "muted", k));
+            cell.appendChild(el("div", "", v));
+            pGrid.appendChild(cell);
+          }
+          $("fodPreviewStatus").textContent = "正在加载 R2 媒体预览...";
+          fetch(data.adminMediaUrl, { headers: { Authorization: "Bearer " + state.token } })
+            .then((r) => {
+              if (!r.ok) throw new Error("HTTP " + r.status);
+              return r.blob();
+            })
+            .then((blob) => {
+              if (!state.currentDetail || state.currentDetail.id !== id) return;
+              revokeFodBlobUrl();
+              const objUrl = URL.createObjectURL(blob);
+              state.fodBlobUrl = objUrl;
+              $("fodPreviewImg").src = objUrl;
+              $("fodPreviewStatus").textContent = "";
+            })
+            .catch((e) => {
+              if (!state.currentDetail || state.currentDetail.id !== id) return;
+              $("fodPreviewStatus").textContent = "预览加载失败: " + e.message;
+            });
         }
 
         const imgs = data.extractedImages || [];
@@ -780,6 +875,8 @@ export function renderAdminHtml() {
 
     function closeModal() {
       $("detailBackdrop").classList.remove("open");
+      revokeFodBlobUrl();
+      $("fodPreviewImg").removeAttribute("src");
       state.currentDetail = null;
     }
 
@@ -850,6 +947,9 @@ export function renderAdminHtml() {
     $("btnPending").addEventListener("click", () => updateStatus("pending"));
     $("btnHide").addEventListener("click", () => updateStatus("hidden"));
     $("btnDelete").addEventListener("click", deleteCurrentItem);
+    $("fodBgOled").addEventListener("click", () => { $("fodPreviewBox").className = "fod-preview-box"; });
+    $("fodBgDark").addEventListener("click", () => { $("fodPreviewBox").className = "fod-preview-box dark"; });
+    $("fodBgLight").addEventListener("click", () => { $("fodPreviewBox").className = "fod-preview-box light"; });
 
     $("tabBar").addEventListener("click", (e) => {
       const btn = e.target.closest(".tab");

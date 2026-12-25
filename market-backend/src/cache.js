@@ -63,12 +63,20 @@ export function storePublicEdgeCache(url, response, ctx) {
   ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
 }
 
-// 在条目状态变更或删除时主动失效其详情页缓存
+// 在条目状态变更或删除时主动失效其详情页与媒体缓存
 export function evictItemDetailEdgeCache(requestUrl, kind, id, ctx) {
   const cache = getDefaultCache();
   if (!cache || !ctx || typeof ctx.waitUntil !== "function") return;
   const origin = new URL(requestUrl).origin;
+  const encodedId = encodeURIComponent(id);
+  if (kind === "fod_icon") {
+    const detailUrl = `${origin}/api/fod-icons/${encodedId}`;
+    const mediaUrl = `${origin}/api/fod-icons/${encodedId}/media`;
+    ctx.waitUntil(cache.delete(new Request(detailUrl, { method: "GET" })).catch(() => {}));
+    ctx.waitUntil(cache.delete(new Request(mediaUrl, { method: "GET" })).catch(() => {}));
+    return;
+  }
   const segment = kind === "config" ? "configs" : "shortcuts";
-  const detailUrl = `${origin}/api/${segment}/${encodeURIComponent(id)}`;
+  const detailUrl = `${origin}/api/${segment}/${encodedId}`;
   ctx.waitUntil(cache.delete(new Request(detailUrl, { method: "GET" })).catch(() => {}));
 }

@@ -38,6 +38,7 @@ export function formatAdminAuthor(row) {
     normalizedName: row.normalized_name,
     configCount: Number(row.config_count || 0),
     shortcutCount: Number(row.shortcut_count || 0),
+    fodIconCount: Number(row.fod_icon_count || 0),
   };
 }
 
@@ -119,12 +120,56 @@ export function formatShortcutRow(row) {
   };
 }
 
+// 映射指纹图标市场条目
+export function formatFodIconRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description || "",
+    author: row.author,
+    authorId: row.author_id || null,
+    authorIsOfficial: Boolean(row.author_is_official),
+    authorBadgeLabel: row.author_badge_label || "",
+    tags: safeParseJsonArray(row.tags_json),
+    mimeType: row.mime_type || "image/png",
+    fileExt: row.file_ext || "png",
+    isAnimated: Boolean(row.is_animated),
+    width: Number(row.width || 0),
+    height: Number(row.height || 0),
+    frameCount: Number(row.frame_count || 1),
+    durationMs: Number(row.duration_ms || 0),
+    recScale: Number(row.rec_scale ?? 1.0),
+    recAlpha: Number(row.rec_alpha ?? 1.0),
+    recCropShape: Number(row.rec_crop_shape || 0),
+    recGifPlayMode: Number(row.rec_gif_play_mode || 0),
+    recGifSpeed: Number(row.rec_gif_speed ?? 1.0),
+    recGifMaxFps: Number(row.rec_gif_max_fps || 20),
+    mediaUrl: `/api/fod-icons/${encodeURIComponent(row.id)}/media`,
+    reviewReasons: safeParseJsonArray(row.review_reasons_json),
+    minAppVersionCode: Number(row.min_app_version_code || 0),
+    appVersion: row.app_version || "",
+    downloads: Number(row.downloads || 0),
+    reportsCount: Number(row.reports_count || 0),
+    status: row.status,
+    sha256: row.sha256,
+    sizeBytes: Number(row.size_bytes || 0),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
 // 映射管理后台统一列表条目
 export function formatUnifiedAdminRow(row) {
   if (row.kind === "config") {
     return {
       kind: "config",
       ...formatConfigRow(row, { includeLinkedStatus: true }),
+    };
+  }
+  if (row.kind === "fod_icon") {
+    return {
+      kind: "fod_icon",
+      ...formatFodIconRow(row),
     };
   }
   return {

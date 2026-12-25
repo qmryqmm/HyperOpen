@@ -3,6 +3,7 @@ package io.github.qmryqmm.hyperopen.market
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import io.github.qmryqmm.hyperopen.config.HyperOpenConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -27,13 +28,20 @@ import javax.net.ssl.SSLException
 object MarketApiClient {
 
     private const val CACHE_DIR_NAME = "market_http_cache"
+    private const val FOD_MEDIA_CACHE_DIR_NAME = "market_fod_media_cache"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
+    private const val FOD_MEDIA_READ_TIMEOUT_MS = 45_000
     private const val MAX_CACHE_FILES = 100
     private const val MAX_CACHE_TOTAL_BYTES = 20L * 1024L * 1024L
+    private const val MAX_FOD_MEDIA_CACHE_FILES = 120
+    private const val MAX_FOD_MEDIA_CACHE_BYTES = 80L * 1024L * 1024L
     private const val MAX_CACHE_TMP_AGE_MS = 5L * 60L * 1000L
     private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+    private const val MAX_FOD_MEDIA_RESPONSE_BYTES = 5 * 1024 * 1024 + 512 * 1024
+    const val MAX_FOD_ICON_UPLOAD_BYTES = 5 * 1024 * 1024
     private val CACHE_LOCK = Any()
+    private val FOD_MEDIA_CACHE_LOCK = Any()
 
     private data class HttpResult(
         val code: Int,
@@ -515,6 +523,309 @@ object MarketApiClient {
         )
     }
 
+    // 指纹图标市场接口
+
+    suspend fun listFodIcons(
+        ctx: Context,
+        query: String = "",
+        animated: Boolean? = null,
+        format: String? = null,
+        sort: String = "latest",
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): MarketPageResult<MarketFodIconSummary> = withContext(Dispatchers.IO) {
+        val params = buildList {
+            if (query.isNotBlank()) add("q=${encodeQuery(query.trim())}")
+            if (animated != null) add("animated=${if (animated) "1" else "0"}")
+            if (!format.isNullOrBlank() && format != "all") add("format=${encodeQuery(format)}")
+            add("sort=${encodeQuery(if (sort == "downloads") "downloads" else "latest")}")
+            add("page=${page.coerceAtLeast(1)}")
+            add("pageSize=${pageSize.coerceIn(1, 50)}")
+        }.joinToString("&")
+
+        val url = "${MarketSettings.getBaseUrl(ctx)}/api/fod-icons?$params"
+        val res = executeRequest(ctx, url = url, method = "GET")
+        if (res.code !in 200..299) {
+            throw buildHttpException(res)
+        }
+        val root = JSONObject(res.body)
+        if (!root.optBoolean("ok", false)) {
+            throw MarketApiException(res.code, root.optString("error", "加载指纹图标市场失败"))
+        }
+        val itemsArr = root.optJSONArray("items") ?: JSONArray()
+        val items = ArrayList<MarketFodIconSummary>(itemsArr.length())
+        for (i in 0 until itemsArr.length()) {
+            itemsArr.optJSONObject(i)?.let { items.add(parseFodIconSummary(it)) }
+        }
+        MarketPageResult(
+            items = items,
+            pagination = parsePagination(root.optJSONObject("pagination"), page, pageSize),
+        )
+    }
+
+    suspend fun getFodIconDetail(
+        ctx: Context,
+        id: String,
+        download: Boolean = false,
+    ): MarketFodIconSummary = withContext(Dispatchers.IO) {
+        val baseUrl = MarketSettings.getBaseUrl(ctx)
+        val encodedId = encodePathSegment(id)
+        val url = if (download) {
+            "$baseUrl/api/fod-icons/$encodedId?download=1"
+        } else {
+            "$baseUrl/api/fod-icons/$encodedId"
+        }
+        val res = executeRequest(ctx, url = url, method = "GET")
+        if (res.code !in 200..299) {
+            throw buildHttpException(res)
+        }
+        val root = JSONObject(res.body)
+        if (!root.optBoolean("ok", false)) {
+            throw MarketApiException(res.code, root.optString("error", "获取指纹图标详情失败"))
+        }
+        val itemObj = root.optJSONObject("item")
+            ?: throw MarketApiException(500, "服务端返回缺少 item 字段")
+        parseFodIconSummary(itemObj)
+    }
+
+    /** 下载指纹图标二进制媒体（按 sha256 磁盘缓存，download=true 时仍上报一次下载计数）。 */
+    suspend fun downloadFodIconMedia(
+        ctx: Context,
+        summary: MarketFodIconSummary,
+        download: Boolean = false,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val shaKey = summary.sha256.takeIf { it.isNotBlank() } ?: summary.id
+        val cachedBytes = readFodMediaCache(ctx, shaKey)
+        if (cachedBytes != null) {
+            if (download) {
+                runCatching { getFodIconDetail(ctx, summary.id, download = true) }
+            }
+            return@withContext cachedBytes
+        }
+        if (!isNetworkAvailable(ctx)) {
+            throw MarketApiException(
+                statusCode = 0,
+                message = "当前设备无可用网络连接，请检查网络后重试",
+                isNetworkError = true,
+            )
+        }
+        val baseUrl = MarketSettings.getBaseUrl(ctx)
+        val relPath = summary.mediaUrl.ifBlank { "/api/fod-icons/${encodePathSegment(summary.id)}/media" }
+        val fullBase = if (relPath.startsWith("http")) relPath else "$baseUrl$relPath"
+        val url = if (download) "$fullBase?download=1" else fullBase
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = FOD_MEDIA_READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("User-Agent", "HyperOpen-Android")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = (conn.errorStream ?: conn.inputStream)?.use(::readAllUtf8).orEmpty()
+                throw buildHttpException(HttpResult(code, errBody, null, conn.getHeaderField("Retry-After")?.trim()?.toIntOrNull()))
+            }
+            val bytes = conn.inputStream.use { readAllBytesLimited(it, MAX_FOD_MEDIA_RESPONSE_BYTES) }
+            writeFodMediaCache(ctx, shaKey, bytes)
+            bytes
+        } catch (e: MarketApiException) {
+            throw e
+        } catch (e: Throwable) {
+            throw MarketApiException(
+                statusCode = 0,
+                message = "下载指纹图标失败：${e.message ?: e.javaClass.simpleName}",
+                isNetworkError = true,
+                cause = e,
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun uploadFodIcon(
+        ctx: Context,
+        name: String,
+        description: String,
+        author: String,
+        tags: List<String>,
+        recScale: Float,
+        recAlpha: Float,
+        recCropShape: Int,
+        recGifPlayMode: Int,
+        recGifSpeed: Float,
+        recGifMaxFps: Int,
+        minAppVersionCode: Int,
+        appVersion: String,
+        fileBytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): MarketUploadResult = withContext(Dispatchers.IO) {
+        if (fileBytes.isEmpty()) {
+            throw MarketApiException(400, "图标文件内容为空")
+        }
+        if (fileBytes.size > MAX_FOD_ICON_UPLOAD_BYTES) {
+            throw MarketApiException(413, "指纹图标超过 5 MB 上限，请压缩或裁剪后重试")
+        }
+        if (!isNetworkAvailable(ctx)) {
+            throw MarketApiException(
+                statusCode = 0,
+                message = "当前设备无可用网络连接，请检查网络后重试",
+                isNetworkError = true,
+            )
+        }
+        val metaJson = JSONObject().apply {
+            put("name", name.trim())
+            if (description.isNotBlank()) put("description", description.trim())
+            put("author", author.trim())
+            if (tags.isNotEmpty()) put("tags", JSONArray(tags))
+            put("recScale", recScale.toDouble())
+            put("recAlpha", recAlpha.toDouble())
+            put("recCropShape", recCropShape)
+            put("recGifPlayMode", recGifPlayMode)
+            put("recGifSpeed", recGifSpeed.toDouble())
+            put("recGifMaxFps", recGifMaxFps)
+            if (minAppVersionCode > 0) put("minAppVersionCode", minAppVersionCode)
+            if (appVersion.isNotBlank()) put("appVersion", appVersion.trim())
+        }.toString()
+
+        val boundary = "----HyperOpenFod${System.nanoTime()}"
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "icon.png" }
+        val safeMime = mimeType.ifBlank { "application/octet-stream" }
+        val prefixBytes = buildString {
+            append("--$boundary\r\n")
+            append("Content-Disposition: form-data; name=\"metadata\"\r\n")
+            append("Content-Type: application/json; charset=utf-8\r\n\r\n")
+            append(metaJson)
+            append("\r\n--$boundary\r\n")
+            append("Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n")
+            append("Content-Type: $safeMime\r\n\r\n")
+        }.toByteArray(StandardCharsets.UTF_8)
+        val suffixBytes = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
+        val totalLen = prefixBytes.size + fileBytes.size + suffixBytes.size
+
+        val url = "${MarketSettings.getBaseUrl(ctx)}/api/fod-icons"
+        val secret = MarketSettings.getOrCreateAuthorSecret(ctx)
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = FOD_MEDIA_READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                useCaches = false
+                doOutput = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "HyperOpen-Android")
+                setRequestProperty("X-Author-Secret", secret)
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                setFixedLengthStreamingMode(totalLen)
+                outputStream.use { os ->
+                    os.write(prefixBytes)
+                    os.write(fileBytes)
+                    os.write(suffixBytes)
+                    os.flush()
+                }
+            }
+            val code = conn.responseCode
+            val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toIntOrNull()
+            val body = (if (code in 200..399) conn.inputStream else (conn.errorStream ?: conn.inputStream))
+                ?.use(::readAllUtf8).orEmpty()
+            val res = HttpResult(code, body, conn.getHeaderField("ETag")?.trim(), retryAfter)
+            if (res.code !in 200..299) {
+                throw buildHttpException(res)
+            }
+            val root = JSONObject(res.body)
+            if (!root.optBoolean("ok", false)) {
+                throw MarketApiException(res.code, root.optString("error", "上传指纹图标失败"))
+            }
+            val item = root.optJSONObject("item")?.let(::parseFodIconSummary)
+            cacheAuthorFromSummary(
+                ctx = ctx,
+                authorId = item?.authorId,
+                authorName = item?.author,
+                isOfficial = item?.authorIsOfficial == true,
+                badgeLabel = item?.authorBadgeLabel.orEmpty(),
+                createdAt = item?.createdAt ?: 0L,
+                updatedAt = item?.updatedAt ?: 0L,
+            )
+            val id = root.optString("id", item?.id.orEmpty())
+            val manageToken = root.optString("manageToken", "")
+            if (id.isNotBlank() && manageToken.isNotBlank()) {
+                MarketSettings.saveManageToken(ctx, MarketSettings.KIND_FOD_ICON, id, manageToken)
+            }
+            MarketUploadResult(
+                id = id,
+                status = root.optString("status", "pending"),
+                reviewReasons = parseStringArray(root.optJSONArray("reviewReasons")),
+                manageToken = manageToken,
+                fodIconItem = item,
+            )
+        } catch (e: MarketApiException) {
+            throw e
+        } catch (e: Throwable) {
+            throw MarketApiException(
+                statusCode = 0,
+                message = "上传指纹图标失败：${e.message ?: e.javaClass.simpleName}",
+                isNetworkError = true,
+                cause = e,
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun deleteFodIcon(
+        ctx: Context,
+        id: String,
+    ): MarketDeleteResult = withContext(Dispatchers.IO) {
+        val url = "${MarketSettings.getBaseUrl(ctx)}/api/fod-icons/${encodePathSegment(id)}"
+        val headers = LinkedHashMap<String, String>()
+        headers["X-Author-Secret"] = MarketSettings.getOrCreateAuthorSecret(ctx)
+        MarketSettings.getManageToken(ctx, MarketSettings.KIND_FOD_ICON, id)?.let {
+            headers["X-Manage-Token"] = it
+        }
+        val res = executeRequest(ctx, url = url, method = "DELETE", headers = headers)
+        if (res.code !in 200..299) {
+            throw buildHttpException(res)
+        }
+        val root = JSONObject(res.body)
+        if (!root.optBoolean("ok", false)) {
+            throw MarketApiException(res.code, root.optString("error", "删除指纹图标失败"))
+        }
+        MarketSettings.removeManageToken(ctx, MarketSettings.KIND_FOD_ICON, id)
+        MarketDeleteResult(
+            id = root.optString("id", id),
+            deleted = root.optBoolean("deleted", true),
+        )
+    }
+
+    suspend fun reportFodIcon(
+        ctx: Context,
+        id: String,
+        reason: String = "",
+    ): MarketReportResult = withContext(Dispatchers.IO) {
+        val url = "${MarketSettings.getBaseUrl(ctx)}/api/fod-icons/${encodePathSegment(id)}/report"
+        val payload = JSONObject().apply {
+            if (reason.isNotBlank()) put("reason", reason.trim().take(300))
+        }.toString()
+        val res = executeRequest(ctx, url = url, method = "POST", jsonBody = payload)
+        if (res.code !in 200..299) {
+            throw buildHttpException(res)
+        }
+        val root = JSONObject(res.body)
+        if (!root.optBoolean("ok", false)) {
+            throw MarketApiException(res.code, root.optString("error", "举报失败"))
+        }
+        MarketReportResult(
+            id = root.optString("id", id),
+            reportsCount = root.optInt("reportsCount", 1),
+            hidden = root.optBoolean("hidden", false),
+        )
+    }
+
     // HTTP 传输、错误映射与 ETag 本地文件缓存
 
     private fun executeRequest(
@@ -777,6 +1088,75 @@ object MarketApiClient {
         return sb.toString()
     }
 
+    private fun readAllBytesLimited(input: InputStream, maxBytes: Int): ByteArray {
+        val bos = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            if (total + n > maxBytes) {
+                throw MarketApiException(
+                    statusCode = 0,
+                    message = "媒体文件体积异常超出上限",
+                    isNetworkError = false,
+                )
+            }
+            bos.write(buf, 0, n)
+            total += n
+        }
+        return bos.toByteArray()
+    }
+
+    private fun fodMediaCacheFile(ctx: Context, key: String): File {
+        val dir = File(ctx.applicationContext.cacheDir, FOD_MEDIA_CACHE_DIR_NAME)
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "${sha256Hex(key)}.bin")
+    }
+
+    private fun readFodMediaCache(ctx: Context, key: String): ByteArray? {
+        synchronized(FOD_MEDIA_CACHE_LOCK) {
+            return try {
+                val f = fodMediaCacheFile(ctx, key)
+                if (!f.exists() || !f.isFile || f.length() <= 0L) return null
+                f.setLastModified(System.currentTimeMillis())
+                f.readBytes()
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private fun writeFodMediaCache(ctx: Context, key: String, bytes: ByteArray) {
+        synchronized(FOD_MEDIA_CACHE_LOCK) {
+            try {
+                val target = fodMediaCacheFile(ctx, key)
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                tmp.writeBytes(bytes)
+                if (target.exists()) target.delete()
+                tmp.renameTo(target)
+                val dir = target.parentFile ?: return
+                val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".bin") } ?: return
+                var count = files.size
+                var totalBytes = files.sumOf { it.length().coerceAtLeast(0L) }
+                if (count <= MAX_FOD_MEDIA_CACHE_FILES && totalBytes <= MAX_FOD_MEDIA_CACHE_BYTES) {
+                    return
+                }
+                for (old in files.sortedBy { it.lastModified() }) {
+                    if (count <= MAX_FOD_MEDIA_CACHE_FILES && totalBytes <= MAX_FOD_MEDIA_CACHE_BYTES) {
+                        break
+                    }
+                    val len = old.length().coerceAtLeast(0L)
+                    if (old.delete()) {
+                        count--
+                        totalBytes = (totalBytes - len).coerceAtLeast(0L)
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun readAllUtf8(input: InputStream): String {
         val bos = ByteArrayOutputStream()
         val buf = ByteArray(8192)
@@ -1010,6 +1390,43 @@ object MarketApiClient {
             shortcutsJson = root.optString("shortcutsJson", "[]"),
             sha256 = root.optString("sha256", ""),
             fromCache = fromCache,
+        )
+    }
+
+    private fun parseFodIconSummary(o: JSONObject): MarketFodIconSummary {
+        return MarketFodIconSummary(
+            id = o.optString("id", ""),
+            name = o.optString("name", ""),
+            description = o.optCleanString("description", ""),
+            author = o.optCleanString("author", ""),
+            tags = parseStringArray(o.optJSONArray("tags")),
+            mimeType = o.optCleanString("mimeType", "image/png"),
+            fileExt = o.optCleanString("fileExt", "png").lowercase(),
+            isAnimated = o.optBoolean("isAnimated", false),
+            width = o.optInt("width", 0),
+            height = o.optInt("height", 0),
+            frameCount = o.optInt("frameCount", 1),
+            durationMs = o.optInt("durationMs", 0),
+            recScale = o.optDouble("recScale", 1.0).toFloat().coerceIn(0.50f, 2.50f),
+            recAlpha = o.optDouble("recAlpha", 1.0).toFloat().coerceIn(0.10f, 1.00f),
+            recCropShape = o.optInt("recCropShape", HyperOpenConfig.FOD_ICON_CROP_ORIGINAL).coerceIn(0, 1),
+            recGifPlayMode = o.optInt("recGifPlayMode", HyperOpenConfig.FOD_ICON_GIF_PLAY_ONCE).coerceIn(0, 1),
+            recGifSpeed = o.optDouble("recGifSpeed", 1.0).toFloat().coerceIn(0.50f, 2.00f),
+            recGifMaxFps = o.optInt("recGifMaxFps", 20).coerceIn(8, 30),
+            mediaUrl = o.optCleanString("mediaUrl", ""),
+            reviewReasons = parseStringArray(o.optJSONArray("reviewReasons")),
+            minAppVersionCode = o.optInt("minAppVersionCode", 0),
+            appVersion = o.optCleanString("appVersion", ""),
+            downloads = o.optInt("downloads", 0),
+            reportsCount = o.optInt("reportsCount", 0),
+            status = o.optString("status", "approved"),
+            sha256 = o.optString("sha256", ""),
+            sizeBytes = o.optInt("sizeBytes", 0),
+            createdAt = o.optLong("createdAt", 0L),
+            updatedAt = o.optLong("updatedAt", 0L),
+            authorId = o.optNullableString("authorId"),
+            authorIsOfficial = o.optBoolean("authorIsOfficial", false),
+            authorBadgeLabel = o.optCleanString("authorBadgeLabel", "").trim(),
         )
     }
 }

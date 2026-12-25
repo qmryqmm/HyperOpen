@@ -129,6 +129,16 @@ export async function sha256Hex(text) {
   return out;
 }
 
+export async function sha256HexBytes(bytes) {
+  const buf = await crypto.subtle.digest("SHA-256", bytes);
+  const view = new Uint8Array(buf);
+  let out = "";
+  for (let i = 0; i < view.length; i++) {
+    out += view[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
 export async function constantTimeEqual(a, b) {
   const [ha, hb] = await Promise.all([sha256Buffer(String(a)), sha256Buffer(String(b))]);
   if (typeof crypto?.subtle?.timingSafeEqual === "function") {
@@ -260,6 +270,46 @@ export async function readLimitedJsonBody(request, allowEmpty = false) {
   } catch {
     throw new ValidationError("请求体不是合法的 JSON 格式");
   }
+}
+
+// 按字节上限流式读取原始请求体（供 multipart 图片/动图上传使用）
+export async function readLimitedBytes(request, maxBytes, limitLabel = "请求体超过上限") {
+  const contentLenHeader = request.headers.get("Content-Length");
+  if (contentLenHeader !== null) {
+    const declared = Number(contentLenHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new ValidationError(limitLabel, 413);
+    }
+  }
+  if (!request.body) {
+    return new Uint8Array(0);
+  }
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new ValidationError(limitLabel, 413);
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
 }
 
 // 查询转义、分页解析、ETag 匹配与唯一约束判断

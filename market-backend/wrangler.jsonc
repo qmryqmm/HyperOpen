@@ -23,6 +23,12 @@
       "database_name": "hyperopen-market",
       "database_id": "67521cab-4db5-4a14-bc01-a4048f1ca5cb"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FOD_MEDIA",
+      "bucket_name": "hyperopen-market-media"
+    }
   ]
   // 敏感凭据（严禁写入此文件）：
   //   ADMIN_TOKEN           -> 通过 wrangler secret put ADMIN_TOKEN 配置

@@ -19,6 +19,12 @@ import {
   handleListConfigs,
 } from "./routes/configs.js";
 import {
+  handleCreateFodIcon,
+  handleGetFodIconDetail,
+  handleGetFodIconMedia,
+  handleListFodIcons,
+} from "./routes/fodIcons.js";
+import {
   handleCreateShortcutPack,
   handleGetShortcutDetail,
   handleListShortcuts,
@@ -26,7 +32,7 @@ import {
 import { ValidationError } from "./validator.js";
 
 const ADMIN_HTML_CSP =
-  "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+  "default-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 // 健康检查（验证 D1 连通性）
 async function handleHealth(env) {
@@ -129,6 +135,36 @@ export default {
         const id = decodeURIComponent(shortcutItemMatch[1]);
         if (method === "GET") return await handleGetShortcutDetail(id, url, request, env, ctx);
         if (method === "DELETE") return await handleDeleteItem("shortcut", id, request, env, ctx);
+        return errorResponse(405, "Method Not Allowed");
+      }
+
+      if (pathname === "/api/fod-icons") {
+        if (method === "GET") return await handleListFodIcons(url, request, env, ctx);
+        if (method === "POST") return await handleCreateFodIcon(request, env, ctx);
+        return errorResponse(405, "Method Not Allowed");
+      }
+
+      const fodMediaMatch = /^\/api\/fod-icons\/([^/]+)\/media$/.exec(pathname);
+      if (fodMediaMatch) {
+        if (method === "GET") {
+          return await handleGetFodIconMedia(decodeURIComponent(fodMediaMatch[1]), url, request, env, ctx);
+        }
+        return errorResponse(405, "Method Not Allowed");
+      }
+
+      const fodReportMatch = /^\/api\/fod-icons\/([^/]+)\/report$/.exec(pathname);
+      if (fodReportMatch) {
+        if (method === "POST") {
+          return await handleReportItem("fod_icon", decodeURIComponent(fodReportMatch[1]), request, env, ctx);
+        }
+        return errorResponse(405, "Method Not Allowed");
+      }
+
+      const fodItemMatch = /^\/api\/fod-icons\/([^/]+)$/.exec(pathname);
+      if (fodItemMatch) {
+        const id = decodeURIComponent(fodItemMatch[1]);
+        if (method === "GET") return await handleGetFodIconDetail(id, url, request, env, ctx);
+        if (method === "DELETE") return await handleDeleteItem("fod_icon", id, request, env, ctx);
         return errorResponse(405, "Method Not Allowed");
       }
 

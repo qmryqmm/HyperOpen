@@ -255,4 +255,29 @@ public class GifFrameDecoderTest {
         Arrays.fill(longName, 'a');
         assertFalse(FodIconStore.isValidAssetId(new String(longName)));
     }
+
+    @Test
+    public void fodIconStoreLibraryHelpersValidateExtensionsAndDeduplicateBySha256() {
+        assertTrue(FodIconStore.isSupportedAssetFileName("lib_0123456789abcdef.png"));
+        assertTrue(FodIconStore.isSupportedAssetFileName("aod_123.GIF"));
+        assertTrue(FodIconStore.isSupportedAssetFileName("lock_456.webp"));
+        assertFalse(FodIconStore.isSupportedAssetFileName("lib_0123.tmp"));
+        assertFalse(FodIconStore.isSupportedAssetFileName("fod_icons_meta.json"));
+        assertFalse(FodIconStore.isSupportedAssetFileName("../evil.png"));
+
+        byte[] sampleA = "hyperopen-fod-a".getBytes(StandardCharsets.UTF_8);
+        byte[] sampleACopy = Arrays.copyOf(sampleA, sampleA.length);
+        byte[] sampleB = "hyperopen-fod-b".getBytes(StandardCharsets.UTF_8);
+
+        String idA1 = FodIconStore.buildLibraryAssetId(sampleA, ".png");
+        String idA2 = FodIconStore.buildLibraryAssetId(sampleACopy, "PNG");
+        String idB = FodIconStore.buildLibraryAssetId(sampleB, ".gif");
+
+        assertEquals(idA1, idA2);
+        assertTrue(idA1.startsWith("lib_") && idA1.endsWith(".png"));
+        assertTrue(idB.startsWith("lib_") && idB.endsWith(".gif"));
+        assertFalse(idA1.equals(idB));
+        assertTrue(FodIconStore.isValidAssetId(idA1));
+        assertTrue(FodIconStore.isValidAssetId(idB));
+    }
 }
